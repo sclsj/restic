@@ -221,7 +221,7 @@ func goFSEventsHistoryCallback(
 		if id > hc.lastID {
 			hc.lastID = id
 		}
-		if fl&(FlagEventIdsWrapped|FlagKernelDropped|FlagUserDropped|FlagRootChanged) != 0 {
+		if id == 0 || fl&(FlagEventIdsWrapped|FlagKernelDropped|FlagUserDropped|FlagRootChanged|FlagMount|FlagUnmount) != 0 {
 			hc.fullReq = true
 		}
 		if p != "" {
@@ -335,7 +335,7 @@ func ReplayFromDisk(ctx context.Context, watchPaths []string, sinceEventID uint6
 	for p, fl := range hc.dirty {
 		resp.DirtyPaths = append(resp.DirtyPaths, DirtyEntry{
 			Path:            p,
-			MustScanSubDirs: fl&(FlagMustScanSubDirs|FlagItemRenamed) != 0,
+			MustScanSubDirs: true, // historical events can be coarse
 			Cloned:          fl&FlagItemClonedAtPath != 0,
 			Flags:           fl,
 		})

@@ -4,6 +4,7 @@ package fsevents
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -209,5 +210,47 @@ func TestRenderLaunchdPlistValidXML(t *testing.T) {
 		if !strings.Contains(plist, want) {
 			t.Fatalf("generated launchd plist missing %q:\n%s", want, plist)
 		}
+	}
+}
+
+func TestDaemonJournalNeverTrustsHighestSurvivingEvent(t *testing.T) {
+	wal := filepath.Join(t.TempDir(), "events.wal")
+	roots := []string{"/Users/alice"}
+	anchor := EventRecord{Kind:"coverage-v2", WatchPaths:roots, VolumeUUID:"v", EventID:100}
+	f, err := os.Create(wal)
+	if err != nil { t.Fatal(err) }
+	enc := json.NewEncoder(f)
+	for _, rec := range []EventRecord{anchor,
+		{Kind:"event", EventID:101, Path:"/Users/alice/one"},
+		{Kind:"event", EventID:103, Path:"/Users/alice/three"},
+	} {
+		if err := enc.Encode(rec); err != nil { t.Fatal(err) }
+	}
+	if err := f.Close(); err != nil { t.Fatal(err) }
+	d := &Daemon{cfg:DaemonConfig{JournalPath:wal, WatchPaths:roots}, volumeUUID:"v", dirty:map[string]uint32{}}
+	if err := d.replayJournal(); err != nil { t.Fatal(err) }
+	if d.coverageStart != 100 || d.lastID != 100 || !d.replayedAfterRestart {
+		t.Fatalf("unsafe recovery boundary: start=%d last=%d replay=%v", d.coverageStart,d.lastID,d.replayedAfterRestart)
+	}
+	// A failed write must poison the current epoch and block later writes.
+	d.journal = f // closed file
+	if err := d.writeJournalRecord(EventRecord{Kind:"event", EventID:104}); err == nil {
+		t.Fatal("closed journal write succeeded")
+	}
+	if !d.fullReq || !d.journalFailed {
+		t.Fatal("journal failure did not invalidate coverage")
+	}
+	if err := d.writeJournalRecord(EventRecord{Kind:"event", EventID:105}); err == nil {
+		t.Fatal("failed epoch allowed later write")
+	}
+	// A malformed tail forces a fresh epoch rather than trusting a prefix.
+	f2, err := os.OpenFile(wal, os.O_APPEND|os.O_WRONLY,0600)
+	if err != nil { t.Fatal(err) }
+	if _, err := f2.WriteString("{torn"); err != nil { t.Fatal(err) }
+	if err := f2.Close(); err != nil { t.Fatal(err) }
+	d2 := &Daemon{cfg:d.cfg, volumeUUID:"v", dirty:map[string]uint32{}}
+	if err := d2.replayJournal(); err != nil { t.Fatal(err) }
+	if !d2.fullReq || d2.coverageStart != 0 || d2.lastID != 0 {
+		t.Fatal("torn journal was accepted as a valid epoch")
 	}
 }

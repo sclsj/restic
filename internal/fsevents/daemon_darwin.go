@@ -107,6 +107,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net"
 	"os"
 	"path/filepath"
@@ -165,6 +166,8 @@ type Daemon struct {
 	minEventID           uint64
 	lastID               uint64
 	journal              *os.File
+	journalFailed        bool
+	coverageStart        uint64 // durable start of this watch epoch, never a highest-event hint
 	events               []EventRecord
 	dirty                map[string]uint32
 	fullReq              bool
@@ -203,7 +206,14 @@ func NewDaemon(cfg DaemonConfig) (*Daemon, error) {
 			return nil, err
 		}
 	}
-	volUUID, _ := GetVolumeUUID(cfg.WatchPaths[0])
+	var volUUID string
+	for _, root := range cfg.WatchPaths {
+		uuid, err := GetVolumeUUID(root)
+		if err != nil || uuid == "" || (volUUID != "" && volUUID != uuid) {
+			return nil, fmt.Errorf("fsevents: cannot establish one volume for all watch roots")
+		}
+		volUUID = uuid
+	}
 
 	d := &Daemon{
 		cfg:          cfg,
@@ -225,12 +235,6 @@ func NewDaemon(cfg DaemonConfig) (*Daemon, error) {
 	}
 	d.journal = f
 
-	if volUUID != "" {
-		meta := EventRecord{Kind: "meta", WatchPaths: cfg.WatchPaths, VolumeUUID: volUUID, EventID: d.lastID, UnixNS: time.Now().UnixNano()}
-		if b, mErr := json.Marshal(meta); mErr == nil {
-			_, _ = d.journal.Write(append(b, '\n'))
-		}
-	}
 	return d, nil
 }
 
@@ -244,41 +248,41 @@ func (d *Daemon) replayJournal() error {
 	}
 	defer f.Close()
 
-	var journalUUID string
-	var watchPaths []string
+	// A legacy or torn journal cannot certify coverage. A v2 epoch records
+	// its original start boundary as its first durable record. Restart replays
+	// from that boundary, NOT from the highest surviving event record.
 	sc := bufio.NewScanner(f)
 	sc.Buffer(make([]byte, 64*1024), 4*1024*1024)
+	valid := sc.Scan()
+	var anchor EventRecord
+	if valid {
+		valid = json.Unmarshal(sc.Bytes(), &anchor) == nil &&
+			anchor.Kind == "coverage-v2" && anchor.EventID > 0 &&
+			anchor.VolumeUUID != "" && anchor.VolumeUUID == d.volumeUUID &&
+			slices.Equal(anchor.WatchPaths, d.cfg.WatchPaths)
+	}
+	if err := sc.Err(); err != nil {
+		return err
+	}
+	if !valid {
+		d.fullReq = true
+		return nil
+	}
+	d.coverageStart = anchor.EventID
+	d.minEventID = anchor.EventID
+	d.lastID = anchor.EventID
+	d.replayedAfterRestart = true
+
 	for sc.Scan() {
 		var rec EventRecord
 		if err := json.Unmarshal(sc.Bytes(), &rec); err != nil {
 			d.fullReq = true
-			continue
+			break
 		}
-		if rec.Kind == "meta" {
-			watchPaths = rec.WatchPaths
-			if rec.VolumeUUID != "" {
-				journalUUID = rec.VolumeUUID
-			}
-			if rec.EventID > 0 {
-				if d.minEventID == 0 || rec.EventID < d.minEventID {
-					d.minEventID = rec.EventID
-				}
-				if rec.EventID > d.lastID {
-					d.lastID = rec.EventID
-				}
-			}
-			continue
-		}
-		if rec.Flags&(FlagEventIdsWrapped|FlagKernelDropped|FlagUserDropped|FlagRootChanged) != 0 {
+		if rec.Kind != "event" || rec.EventID == 0 || rec.EventID < anchor.EventID ||
+			rec.Flags&(FlagEventIdsWrapped|FlagKernelDropped|FlagUserDropped|FlagRootChanged|FlagMount|FlagUnmount) != 0 {
 			d.fullReq = true
-		}
-		if rec.EventID > 0 {
-			if d.minEventID == 0 || rec.EventID < d.minEventID {
-				d.minEventID = rec.EventID
-			}
-			if rec.EventID > d.lastID {
-				d.lastID = rec.EventID
-			}
+			break
 		}
 		if rec.Path != "" {
 			d.dirty[rec.Path] |= rec.Flags
@@ -288,21 +292,42 @@ func (d *Daemon) replayJournal() error {
 	if err := sc.Err(); err != nil {
 		return err
 	}
-
-	// If the volume FSEvents UUID changed (reformat/restore), invalidate stale WAL cursors.
-	if !slices.Equal(watchPaths, d.cfg.WatchPaths) || journalUUID != d.volumeUUID {
-		d.dirty = make(map[string]uint32, 1024)
-		d.events = nil
+	if d.fullReq {
+		d.coverageStart = 0
 		d.minEventID = 0
 		d.lastID = 0
-		d.fullReq = true
-		return nil
-	}
-
-	if d.lastID > 0 {
-		d.replayedAfterRestart = true
+		d.events = nil
+		d.dirty = make(map[string]uint32)
+		d.replayedAfterRestart = false
 	}
 	return nil
+}
+
+// writeJournalRecord is called under d.mu during callbacks. Once a write
+// fails, do not append later records or certify another incremental window.
+// A restart must replay the whole original epoch from disk.
+func (d *Daemon) writeJournalRecord(rec EventRecord) error {
+	if d.journalFailed {
+		return fmt.Errorf("fsevents: journal already failed")
+	}
+	b, err := json.Marshal(rec)
+	if err == nil {
+		if d.journal == nil {
+			err = fmt.Errorf("fsevents: missing journal")
+		} else {
+			b = append(b, '\n')
+			n, writeErr := d.journal.Write(b)
+			err = writeErr
+			if err == nil && n != len(b) {
+				err = io.ErrShortWrite
+			}
+		}
+	}
+	if err != nil {
+		d.journalFailed = true
+		d.fullReq = true
+	}
+	return err
 }
 
 func (d *Daemon) markHistoryReady() {
@@ -346,8 +371,13 @@ func goFSEventsCallback(
 				d.lastID = id
 			}
 		}
-		if fl&(FlagEventIdsWrapped|FlagKernelDropped|FlagUserDropped|FlagRootChanged) != 0 {
+		if id == 0 || fl&(FlagEventIdsWrapped|FlagKernelDropped|FlagUserDropped|FlagRootChanged|FlagMount|FlagUnmount) != 0 {
 			d.fullReq = true
+			if id == 0 || fl&(FlagEventIdsWrapped|FlagRootChanged|FlagMount|FlagUnmount) != 0 {
+				// The watched source identity/ordering is no longer proven. Only
+				// a fresh epoch can clear this failure, not a cursor commit.
+				d.journalFailed = true
+			}
 			if id > d.fullReqEventID {
 				d.fullReqEventID = id
 			} else if d.lastID > d.fullReqEventID {
@@ -356,11 +386,9 @@ func goFSEventsCallback(
 		}
 		if p != "" {
 			d.dirty[p] |= fl
-			rec := EventRecord{EventID: id, Path: p, Flags: fl, UnixNS: now}
+			rec := EventRecord{Kind: "event", EventID: id, Path: p, Flags: fl, UnixNS: now}
 			d.events = append(d.events, rec)
-			if b, err := json.Marshal(rec); err == nil && d.journal != nil {
-				_, _ = d.journal.Write(append(b, '\n'))
-			}
+			_ = d.writeJournalRecord(rec) // failure permanently latches full-scan mode for this epoch
 		}
 	}
 }
@@ -377,8 +405,8 @@ func (d *Daemon) Run(ctx context.Context) error {
 
 	sinceWhen := C.fsEventsSinceNow()
 	freshStart := false
-	if d.lastID > 0 && !d.fullReq {
-		sinceWhen = C.FSEventStreamEventId(d.lastID)
+	if d.coverageStart > 0 && !d.fullReq {
+		sinceWhen = C.FSEventStreamEventId(d.coverageStart)
 	} else {
 		freshStart = true
 		// Starting fresh from now: anchor the daemon's coverage window at the current
@@ -394,14 +422,19 @@ func (d *Daemon) Run(ctx context.Context) error {
 			if d.fullReq {
 				d.fullReqEventID = cur
 			}
-			if d.journal != nil {
-				meta := EventRecord{Kind: "meta", WatchPaths: d.cfg.WatchPaths, VolumeUUID: d.volumeUUID, EventID: cur, UnixNS: time.Now().UnixNano()}
-				if b, mErr := json.Marshal(meta); mErr == nil {
-					_, _ = d.journal.Write(append(b, '\n'))
-				}
+			d.coverageStart = cur
+			meta := EventRecord{Kind: "coverage-v2", WatchPaths: d.cfg.WatchPaths, VolumeUUID: d.volumeUUID, EventID: cur, UnixNS: time.Now().UnixNano()}
+			if err := d.writeJournalRecord(meta); err != nil {
+				_ = d.journal.Close()
+				return fmt.Errorf("fsevents: write coverage anchor: %w", err)
+			}
+			if err := d.journal.Sync(); err != nil {
+				_ = d.journal.Close()
+				return fmt.Errorf("fsevents: sync coverage anchor: %w", err)
 			}
 		} else {
-			d.markHistoryReady()
+			_ = d.journal.Close()
+			return fmt.Errorf("fsevents: no valid kernel event boundary")
 		}
 	}
 
@@ -527,7 +560,7 @@ func (d *Daemon) handleClient(conn net.Conn, stream C.FSEventStreamRef) {
 
 		uuidMismatch := req.VolumeUUID != "" && d.volumeUUID != "" && req.VolumeUUID != d.volumeUUID
 		cursorTooOld := d.minEventID > 0 && req.SinceEventID > 0 && req.SinceEventID < d.minEventID
-		resp.FullScanRequired = d.fullReq || !d.historyDone || req.SinceEventID == 0 || uuidMismatch || cursorTooOld
+		resp.FullScanRequired = d.fullReq || d.journalFailed || !d.historyDone || d.coverageStart == 0 || req.SinceEventID == 0 || req.SinceEventID > watermark || uuidMismatch || cursorTooOld
 
 		if !resp.FullScanRequired {
 			coalesced := make(map[string]uint32, len(d.dirty))
@@ -546,7 +579,7 @@ func (d *Daemon) handleClient(conn net.Conn, stream C.FSEventStreamRef) {
 			for p, fl := range coalesced {
 				resp.DirtyPaths = append(resp.DirtyPaths, DirtyEntry{
 					Path:            p,
-					MustScanSubDirs: fl&(FlagMustScanSubDirs|FlagItemRenamed) != 0,
+					MustScanSubDirs: d.replayedAfterRestart || fl&(FlagMustScanSubDirs|FlagItemRenamed) != 0,
 					Cloned:          fl&FlagItemClonedAtPath != 0,
 					Flags:           fl,
 				})
@@ -561,7 +594,7 @@ func (d *Daemon) handleClient(conn net.Conn, stream C.FSEventStreamRef) {
 			kept := d.events[:0]
 			newDirty := make(map[string]uint32, len(d.dirty))
 			for _, ev := range d.events {
-				if ev.EventID > req.CommitEventID {
+				if ev.EventID >= req.CommitEventID {
 					kept = append(kept, ev)
 					newDirty[ev.Path] |= ev.Flags
 				}
@@ -575,11 +608,12 @@ func (d *Daemon) handleClient(conn net.Conn, stream C.FSEventStreamRef) {
 			if req.CommitEventID > d.minEventID {
 				d.minEventID = req.CommitEventID
 			}
-			if d.fullReq && req.CommitEventID >= d.fullReqEventID {
+			if d.fullReq && !d.journalFailed && d.historyDone && d.fullReqEventID > 0 && req.CommitEventID >= d.fullReqEventID {
 				d.fullReq = false
 				d.fullReqEventID = 0
 			}
-			d.replayedAfterRestart = false
+			// Keep restart provenance: historical replay can contain coarse
+			// paths even after a commit, so they must remain recursive.
 		}
 		resp.CurrentEventID = d.lastID
 		resp.MinEventID = d.minEventID

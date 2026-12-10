@@ -84,7 +84,7 @@ func NewDirtyPathIndex(entries []DirtyEntry) *DirtyPathIndex {
 		// macOS 12 APFS firmlink normalization: CoreServices may report events under
 		// "/System/Volumes/Data/Users/..." while restic archives "/Users/..." (or vice versa).
 		// Indexing both forms guarantees clean-subtree checks never miss firmlinked mutations.
-		if norm == apfsDataVolumePrefix {
+		if norm == apfsDataVolumePrefix || norm == "/" {
 			addPath("/", true)
 		} else if strings.HasPrefix(norm, apfsDataVolumePrefix+"/") {
 			stripped := strings.TrimPrefix(norm, apfsDataVolumePrefix)
