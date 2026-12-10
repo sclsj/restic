@@ -410,6 +410,12 @@ func (res *Restorer) RestoreTo(ctx context.Context, dst string) (uint64, error) 
 				return nil
 			}
 
+			// Validate legacy sparse layouts before overwrite checks or modifying files.
+			if raw, ok := node.GenericAttributes[data.TypeDarwinSparseExtents]; ok {
+				if _, err := apfs.LegacySparseLayout(raw, node.Size, node.Content, res.repo.LookupBlobSize); err != nil {
+					return err
+				}
+			}
 			if node.Links > 1 {
 				if idx.Has(node.Inode, node.DeviceID) {
 					// a hardlinked file does not increase the restore size
@@ -768,6 +774,9 @@ func (res *Restorer) verifyFile(ctx context.Context, target string, node *data.N
 
 	var sparseExtents []apfs.Extent
 	if raw, ok := node.GenericAttributes[data.TypeDarwinSparseExtents]; ok {
+		if _, err := apfs.LegacySparseLayout(raw, node.Size, node.Content, res.repo.LookupBlobSize); err != nil {
+			return nil, buf, err
+		}
 		sparseExtents, err = apfs.ParseSparseExtents(raw)
 		if err != nil {
 			return nil, buf, err

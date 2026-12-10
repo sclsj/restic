@@ -6,6 +6,7 @@ import (
 	"context"
 	"sort"
 
+	"github.com/restic/restic/internal/apfs"
 	"github.com/restic/restic/internal/data"
 	"github.com/restic/restic/internal/debug"
 	"github.com/restic/restic/internal/errors"
@@ -36,6 +37,8 @@ type openFile struct {
 	file
 	// cumsize[i] holds the cumulative size of blobs[:i].
 	cumsize []uint64
+	legacyLayout []apfs.LogicalSegment
+	legacySparse bool
 }
 
 func newFile(root *Root, forget forgetFn, inode uint64, node *data.Node) (fusefile *file, err error) {
@@ -75,6 +78,14 @@ func (f *file) Attr(_ context.Context, a *fuse.Attr) error {
 func (f *file) Open(ctx context.Context, _ *fuse.OpenRequest, _ *fuse.OpenResponse) (fs.Handle, error) {
 	debug.Log("open file %v with %d blobs", f.node.Name, len(f.node.Content))
 
+	if raw, ok := f.node.GenericAttributes[data.TypeDarwinSparseExtents]; ok {
+		layout, err := apfs.LegacySparseLayout(raw, f.node.Size, f.node.Content, f.root.repo.LookupBlobSize)
+		if err != nil {
+			return nil, err
+		}
+		return &openFile{file: *f, legacyLayout: layout, legacySparse: true}, nil
+	}
+
 	var bytes uint64
 	cumsize := make([]uint64, 1+len(f.node.Content))
 	for i, id := range f.node.Content {
@@ -94,6 +105,9 @@ func (f *file) Open(ctx context.Context, _ *fuse.OpenRequest, _ *fuse.OpenRespon
 	var of = openFile{file: *f}
 
 	if bytes != f.node.Size {
+		if _, sparse := f.node.GenericAttributes[data.TypeDarwinSparse]; sparse {
+			return nil, errors.Errorf("invalid sparse file length for %q", f.node.Name)
+		}
 		debug.Log("sizes do not match: node.Size %v != size %v, using real size", f.node.Size, bytes)
 		// Make a copy of the node with correct size
 		nodenew := *f.node
@@ -119,7 +133,17 @@ func (f *openFile) getBlobAt(ctx context.Context, i int) (blob []byte, err error
 
 func (f *openFile) Read(ctx context.Context, req *fuse.ReadRequest, resp *fuse.ReadResponse) error {
 	debug.Log("Read(%v, %v, %v), file size %v", f.node.Name, req.Size, req.Offset, f.node.Size)
+	if req.Offset < 0 || req.Size < 0 {
+		return errors.Errorf("invalid read range")
+	}
 	offset := uint64(req.Offset)
+	if offset >= f.node.Size || req.Size == 0 {
+		resp.Data = resp.Data[:0]
+		return nil
+	}
+	if f.legacySparse {
+		return f.readLegacySparse(ctx, offset, req.Size, resp)
+	}
 
 	// as stated in https://godoc.org/bazil.org/fuse/fs#HandleReader there
 	// is no need to check if offset > size
@@ -181,4 +205,42 @@ func (f *file) Getxattr(_ context.Context, req *fuse.GetxattrRequest, resp *fuse
 
 func (f *file) Forget() {
 	f.forget()
+}
+
+func (f *openFile) readLegacySparse(ctx context.Context, offset uint64, count int, resp *fuse.ReadResponse) error {
+	want := int(min(uint64(count), f.node.Size-offset))
+	dst := resp.Data[:want]
+	start := sort.Search(len(f.legacyLayout), func(i int) bool {
+		seg := f.legacyLayout[i]
+		return seg.Offset+seg.Length > offset
+	})
+	written := 0
+	for i := start; i < len(f.legacyLayout) && written < want; i++ {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		seg := f.legacyLayout[i]
+		skip := offset-seg.Offset
+		n := int(min(seg.Length-skip, uint64(want-written)))
+		out := dst[written:written+n]
+		if seg.BlobIndex < 0 {
+			clear(out)
+		} else {
+			blob, err := f.getBlobAt(ctx, seg.BlobIndex)
+			if err != nil {
+				return err
+			}
+			if uint64(len(blob)) != seg.Length {
+				return errors.Errorf("incorrect sparse blob length for %q", f.node.Name)
+			}
+			copy(out, blob[skip:skip+uint64(n)])
+		}
+		offset += uint64(n)
+		written += n
+	}
+	if written != want {
+		return errors.Errorf("incomplete sparse read for %q", f.node.Name)
+	}
+	resp.Data = dst
+	return nil
 }

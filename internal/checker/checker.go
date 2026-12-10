@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"sync"
 
+	"github.com/restic/restic/internal/apfs"
 	"github.com/restic/restic/internal/data"
 	"github.com/restic/restic/internal/debug"
 	"github.com/restic/restic/internal/errors"
@@ -218,6 +219,11 @@ func (c *Checker) checkTree(id restic.ID, tree data.TreeNodeIterator) (errs []er
 		}
 		switch node.Type {
 		case data.NodeTypeFile:
+			if raw, ok := node.GenericAttributes[data.TypeDarwinSparseExtents]; ok {
+				if _, err := apfs.LegacySparseLayout(raw, node.Size, node.Content, c.repo.LookupBlobSize); err != nil {
+					errs = append(errs, &Error{TreeID: id, Err: errors.Errorf("file %q: %v", node.Name, err)})
+				}
+			}
 			if node.Content == nil {
 				errs = append(errs, &Error{TreeID: id, Err: errors.Errorf("file %q has nil blob list", node.Name)})
 			}

@@ -5,6 +5,7 @@ package fuse
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"math/rand"
@@ -453,5 +454,36 @@ func BenchmarkInode(b *testing.B) {
 				sink = inodeFromNode(1, &sub.node)
 			}
 		})
+	}
+}
+
+func TestLegacySparseFuseRead(t *testing.T) {
+	ctx := t.Context()
+	repo := repository.TestRepository(t)
+	var ids restic.IDs
+	rtest.OK(t, repo.WithBlobUploader(ctx, func(ctx context.Context, uploader restic.BlobSaverWithAsync) error {
+		for _, payload := range []string{"head", "tail"} {
+			id, _, _, err := uploader.SaveBlob(ctx, restic.DataBlob, []byte(payload), restic.ID{}, false)
+			if err != nil { return err }
+			ids = append(ids, id)
+		}
+		return nil
+	}))
+	node := &data.Node{Name: "vm", Type: data.NodeTypeFile, Size: 20, Content: ids,
+		GenericAttributes: map[data.GenericAttributeType]json.RawMessage{
+			data.TypeDarwinSparseExtents: json.RawMessage(`[{"offset":0,"length":4},{"offset":4,"length":12,"hole":true},{"offset":16,"length":4}]`),
+		}}
+	root := &Root{repo: repo, blobCache: bloblru.New(blobCacheSize)}
+	f, err := newFile(root, func(){}, 1, node)
+	rtest.OK(t, err)
+	handle, err := f.Open(ctx, nil, nil)
+	rtest.OK(t, err)
+	want := []byte("head\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00tail")
+	for _, tc := range []struct{offset, count int}{{0,20},{2,5},{6,4},{14,6},{18,10},{20,2}} {
+		resp := &fuse.ReadResponse{Data: bytes.Repeat([]byte{0xff}, tc.count)}
+		rtest.OK(t, handle.(fs.HandleReader).Read(ctx, &fuse.ReadRequest{Offset:int64(tc.offset),Size:tc.count}, resp))
+		if !bytes.Equal(resp.Data, want[tc.offset:min(len(want),tc.offset+tc.count)]) {
+			t.Fatalf("offset=%d count=%d: wrong sparse data %x",tc.offset,tc.count,resp.Data)
+		}
 	}
 }

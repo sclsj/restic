@@ -4,6 +4,7 @@ import (
 	"archive/tar"
 	"bytes"
 	"context"
+	"encoding/json"
 	"io"
 	"testing"
 
@@ -164,4 +165,37 @@ func TestDumpSkipsUnorderedNodes(t *testing.T) {
 		names = append(names, hdr.Name)
 	}
 	rtest.Equals(t, []string{"m", "sub/", "sub/m", "sub/z", "z"}, names)
+}
+
+func TestLegacySparseDumpAndMalformedLayout(t *testing.T) {
+	ctx := t.Context()
+	repo := repository.TestRepository(t)
+	var ids restic.IDs
+	rtest.OK(t, repo.WithBlobUploader(ctx, func(ctx context.Context, uploader restic.BlobSaverWithAsync) error {
+		for _, payload := range []string{"head", "tail"} {
+			id, _, _, err := uploader.SaveBlob(ctx, restic.DataBlob, []byte(payload), restic.ID{}, false)
+			if err != nil { return err }
+			ids = append(ids, id)
+		}
+		return nil
+	}))
+	const size = 32*1024*1024
+	node := &data.Node{Name: "vm", Type: data.NodeTypeFile, Size: size, Content: ids,
+		GenericAttributes: map[data.GenericAttributeType]json.RawMessage{
+			data.TypeDarwinSparseExtents: json.RawMessage(`[{"offset":0,"length":4},{"offset":4,"length":33554424,"hole":true},{"offset":33554428,"length":4}]`),
+		}}
+	var out bytes.Buffer
+	rtest.OK(t, New("tar", repo, &out).WriteNode(ctx, node))
+	want := make([]byte, size)
+	copy(want, "head")
+	copy(want[size-4:], "tail")
+	if !bytes.Equal(want, out.Bytes()) {
+		t.Fatalf("legacy dump changed contents or size: got %d bytes", out.Len())
+	}
+	// Missing tail blob must fail before any output.
+	node.Content = ids[:1]
+	out.Reset()
+	if err := New("tar", repo, &out).WriteNode(ctx, node); err == nil || out.Len() != 0 {
+		t.Fatalf("malformed layout was not rejected before output: err=%v size=%d", err, out.Len())
+	}
 }
