@@ -1,0 +1,200 @@
+package fsevents
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"path"
+	"path/filepath"
+	"strings"
+	"time"
+)
+
+const (
+	// macOS 12 APFS Data volume prefix stripped when matching snapshot paths against firmlinks.
+	apfsDataVolumePrefix = "/System/Volumes/Data"
+
+	// Cross-platform copy of kFSEventStreamEventFlagItemRenamed (0x00000800) so renamed
+	// directories always force recursive subtree scanning.
+	flagItemRenamedBit uint32 = 0x00000800
+	flagMustScanBit    uint32 = 0x00000001
+)
+
+// DirtyPathIndex indexes coalesced FSEvents dirty paths so the restic archiver can
+// safely reuse unchanged parent directory subtrees without walking clean directories.
+type DirtyPathIndex struct {
+	// dirtyExact holds normalized paths directly flagged by FSEvents.
+	dirtyExact map[string]struct{}
+	// ancestors holds every ancestor directory leading to a dirty path.
+	ancestors map[string]struct{}
+	// deepScanDirs holds directories whose entire subtree must be scanned (e.g. MustScanSubDirs or directory renames).
+	deepScanDirs []string
+	// entryCount tracks total dirty entries loaded.
+	entryCount int
+}
+
+// NewDirtyPathIndex builds an index from FSEvents DirtyEntry records (either fine-grained
+// live daemon events or coarse folder-level events replayed from macOS /.fseventsd).
+// Empty entries means zero filesystem mutations occurred since the last cursor,
+// allowing clean parent subtrees to be reused immediately.
+func NewDirtyPathIndex(entries []DirtyEntry) *DirtyPathIndex {
+	idx := &DirtyPathIndex{
+		dirtyExact: make(map[string]struct{}, len(entries)*2),
+		ancestors:  make(map[string]struct{}, len(entries)*6),
+		entryCount: len(entries),
+	}
+
+	addPath := func(norm string, mustScanSubDirs bool) {
+		if norm == "" {
+			return
+		}
+		idx.dirtyExact[norm] = struct{}{}
+		if mustScanSubDirs {
+			idx.deepScanDirs = append(idx.deepScanDirs, norm)
+		}
+		// Mark every ancestor directory from norm up to "/" as needing traversal.
+		cur := norm
+		for {
+			idx.ancestors[cur] = struct{}{}
+			if cur == "/" {
+				break
+			}
+			parent := path.Dir(cur)
+			if parent == cur {
+				break
+			}
+			cur = parent
+		}
+	}
+
+	for _, e := range entries {
+		norm := normalizeSnapPath(e.Path)
+		if norm == "" {
+			continue
+		}
+		// Treat both explicit MustScanSubDirs and ItemRenamed as recursive subtree scans
+		// so moved/renamed directories never leave stale or missing descendants.
+		mustScan := e.MustScanSubDirs || (e.Flags&(flagMustScanBit|flagItemRenamedBit) != 0)
+		addPath(norm, mustScan)
+
+		// macOS 12 APFS firmlink normalization: CoreServices may report events under
+		// "/System/Volumes/Data/Users/..." while restic archives "/Users/..." (or vice versa).
+		// Indexing both forms guarantees clean-subtree checks never miss firmlinked mutations.
+		if strings.HasPrefix(norm, apfsDataVolumePrefix+"/") {
+			stripped := strings.TrimPrefix(norm, apfsDataVolumePrefix)
+			addPath(stripped, mustScan)
+		} else if norm != "/" && !strings.HasPrefix(norm, "/System/Volumes/") {
+			addPath(apfsDataVolumePrefix+norm, mustScan)
+		}
+	}
+
+	return idx
+}
+
+// EntryCount returns the number of dirty entries recorded in this index.
+func (d *DirtyPathIndex) EntryCount() int {
+	if d == nil {
+		return 0
+	}
+	return d.entryCount
+}
+
+// ShouldSkipDir reports true when the directory at snPath has NO dirty events
+// inside it, is NOT an ancestor of any dirty path, and is NOT inside any
+// MustScanSubDirs dirty ancestor. When true, the archiver may reuse the parent
+// snapshot's Subtree ID directly without readdir() or descending into snPath.
+func (d *DirtyPathIndex) ShouldSkipDir(snPath string) bool {
+	if d == nil {
+		return false
+	}
+	norm := normalizeSnapPath(snPath)
+	if norm == "" || norm == "/" || norm == apfsDataVolumePrefix {
+		// Always traverse synthetic root and Data volume root so explicit targets are checked cleanly.
+		return false
+	}
+
+	// If snPath itself or any descendant is dirty, we cannot skip it.
+	if _, ok := d.ancestors[norm]; ok {
+		return false
+	}
+	if _, ok := d.dirtyExact[norm]; ok {
+		return false
+	}
+
+	// If any ancestor triggered MustScanSubDirs (e.g. directory rename or kernel drop),
+	// every directory under that prefix must be scanned.
+	for _, prefix := range d.deepScanDirs {
+		if prefix == "/" || norm == prefix || strings.HasPrefix(norm, prefix+"/") {
+			return false
+		}
+	}
+
+	return true
+}
+
+func normalizeSnapPath(p string) string {
+	p = strings.TrimSpace(p)
+	if p == "" {
+		return ""
+	}
+	p = filepath.ToSlash(p)
+	if !strings.HasPrefix(p, "/") {
+		p = "/" + p
+	}
+	return path.Clean(p)
+}
+
+// CursorState persists the committed FSEvents cursor along with the macOS volume UUID
+// and parent snapshot binding so reboots, volume reformats, and stale cursors are safely detected.
+type CursorState struct {
+	EventID      uint64    `json:"event_id"`
+	VolumeUUID   string    `json:"volume_uuid,omitempty"`
+	SnapshotID   string    `json:"snapshot_id,omitempty"`
+	SnapshotTime time.Time `json:"snapshot_time,omitempty"`
+	Mode         string    `json:"mode,omitempty"`
+	UpdatedAt    time.Time `json:"updated_at,omitempty"`
+}
+
+// LoadCursorState reads the persisted CursorState for a repository.
+// Returns a zero CursorState when missing or corrupt (backward compatible with legacy event_id-only files).
+func LoadCursorState(cursorPath string) CursorState {
+	raw, err := os.ReadFile(cursorPath)
+	if err != nil {
+		return CursorState{}
+	}
+	var st CursorState
+	if err := json.Unmarshal(raw, &st); err != nil {
+		return CursorState{}
+	}
+	return st
+}
+
+// SaveCursorState atomically persists the committed CursorState after a clean backup.
+func SaveCursorState(cursorPath string, st CursorState) error {
+	if err := os.MkdirAll(filepath.Dir(cursorPath), 0700); err != nil {
+		return fmt.Errorf("fsevents: mkdir cursor dir: %w", err)
+	}
+	if st.UpdatedAt.IsZero() {
+		st.UpdatedAt = time.Now().UTC()
+	}
+	raw, err := json.MarshalIndent(st, "", "  ")
+	if err != nil {
+		return err
+	}
+	tmp := cursorPath + ".tmp"
+	if err := os.WriteFile(tmp, raw, 0600); err != nil {
+		return err
+	}
+	return os.Rename(tmp, cursorPath)
+}
+
+// LoadCursor reads the last committed FSEvents EventID for a repository.
+// Returns 0 when no cursor exists yet (indicating a baseline scan is required).
+func LoadCursor(cursorPath string) uint64 {
+	return LoadCursorState(cursorPath).EventID
+}
+
+// SaveCursor atomically persists the committed FSEvents EventID after a clean backup.
+func SaveCursor(cursorPath string, eventID uint64) error {
+	return SaveCursorState(cursorPath, CursorState{EventID: eventID})
+}
