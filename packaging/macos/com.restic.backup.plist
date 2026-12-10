@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.restic.backup</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/usr/local/bin/restic-macos</string>
+    <string>-r</string>
+    <string>rclone:box:restic-repo</string>
+    <string>backup</string>
+    <string>--use-fs-snapshot</string>
+    <string>--apfs-snapshot-volume=/System/Volumes/Data</string>
+    <string>--use-fsevents</string>
+    <string>--resume</string>
+    <string>--apfs-sparse</string>
+    <string>--apfs-clone-dedupe</string>
+    <string>--storage-profile=box</string>
+    <string>--exclude-tm-excluded</string>
+    <string>--exclude-cloud-files</string>
+    <string>--prevent-sleep</string>
+    <string>--pause-on-battery</string>
+    <string>--keychain-service=restic-box-repo</string>
+    <string>/Users</string>
+  </array>
+  <key>StartInterval</key>
+  <integer>3600</integer>
+  <key>ProcessType</key>
+  <string>Background</string>
+  <key>LowPriorityIO</key>
+  <true/>
+  <key>Nice</key>
+  <integer>10</integer>
+  <key>StandardOutPath</key>
+  <string>/var/log/restic-backup.log</string>
+  <key>StandardErrorPath</key>
+  <string>/var/log/restic-backup.err</string>
+</dict>
+</plist>

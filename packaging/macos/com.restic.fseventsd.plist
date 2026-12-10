@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.restic.fseventsd</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/usr/local/bin/restic-macos</string>
+    <string>fseventsd</string>
+    <string>--socket=/var/run/restic-fseventsd.sock</string>
+    <string>--journal=/var/db/restic-fseventsd/events.wal</string>
+    <string>--watch=/System/Volumes/Data/Users</string>
+    <string>--latency=500ms</string>
+  </array>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <true/>
+  <key>ProcessType</key>
+  <string>Background</string>
+  <key>LowPriorityIO</key>
+  <true/>
+  <key>StandardOutPath</key>
+  <string>/var/log/restic-fseventsd.log</string>
+  <key>StandardErrorPath</key>
+  <string>/var/log/restic-fseventsd.err</string>
+</dict>
+</plist>

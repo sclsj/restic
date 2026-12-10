@@ -1,0 +1,63 @@
+//go:build !darwin
+
+package apfs
+
+import (
+	"context"
+	"errors"
+
+	"github.com/restic/restic/internal/fs"
+)
+
+const DefaultDataVolume = "/System/Volumes/Data"
+
+type SnapshotConfig struct {
+	VolumePath      string
+	MountBaseDir    string
+	ExistingName    string
+	KeepOnInterrupt bool
+	MessageHandler  func(msg string, args ...any)
+}
+
+type SnapshotHandle struct {
+	Name       string
+	DateStamp  string
+	VolumePath string
+	MountPoint string
+}
+
+func CreateOrResumeSnapshot(_ context.Context, _ SnapshotConfig) (*SnapshotHandle, error) {
+	return nil, errors.New("apfs snapshots are only supported on macOS (darwin)")
+}
+
+func (h *SnapshotHandle) MarkCompleted() {}
+func (h *SnapshotHandle) Cleanup() error { return nil }
+func (h *SnapshotHandle) ResolveSnapshotPath(logicalPath string) string {
+	return logicalPath
+}
+
+type SnapshotFS struct {
+	fs.FS
+	Handle *SnapshotHandle
+}
+
+func NewSnapshotFS(base fs.FS, handle *SnapshotHandle) *SnapshotFS {
+	return &SnapshotFS{FS: base, Handle: handle}
+}
+
+type LocalSnapshotInfo struct {
+	Name       string `json:"name"`
+	DateStamp  string `json:"date_stamp"`
+	VolumePath string `json:"volume_path"`
+	MountPoint string `json:"mount_point,omitempty"`
+	Mounted    bool   `json:"mounted"`
+}
+
+func ListLocalSnapshots(_ context.Context, _, _ string) ([]LocalSnapshotInfo, error) {
+	return nil, errors.New("apfs snapshots are only supported on macOS (darwin)")
+}
+
+func CleanupOrphanedSnapshots(_ context.Context, _, _ string, _ bool) ([]string, error) {
+	return nil, errors.New("apfs snapshots are only supported on macOS (darwin)")
+}
+
