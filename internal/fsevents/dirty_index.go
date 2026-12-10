@@ -159,6 +159,7 @@ type CursorState struct {
 	SnapshotID   string    `json:"snapshot_id,omitempty"`
 	SnapshotTime time.Time `json:"snapshot_time,omitempty"`
 	Mode         string    `json:"mode,omitempty"`
+	Incomplete   bool      `json:"incomplete,omitempty"`
 	UpdatedAt    time.Time `json:"updated_at,omitempty"`
 }
 

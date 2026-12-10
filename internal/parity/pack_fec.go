@@ -131,23 +131,52 @@ func GeneratePackSidecar(packID string, packBytes []byte, dataShards, parityShar
 	return sc, nil
 }
 
+// PackRepairResult captures both shard-level and whole-file integrity status
+// (including trailing garbage or whole-file length/digest mismatches when all
+// covered data shards happen to match).
+type PackRepairResult struct {
+	Repaired        []byte
+	CorruptedShards []int
+	SizeMismatch    bool
+	DigestMismatch  bool
+	NeedsRepair     bool
+}
+
 // VerifyAndRepairPack checks packBytes against its authenticated SHA-256 + Reed-Solomon sidecar.
 // If the pack is intact, it returns (packBytes, nil, nil).
 // If up to ParityShards shards are corrupted or truncated, it repairs them, re-verifies the full
 // SHA-256 digest, and returns the repaired pack bytes along with the corrupted shard indices.
 func VerifyAndRepairPack(packBytes []byte, sc *PackParitySidecar) ([]byte, []int, error) {
-	if err := sc.VerifySidecarIntegrity(); err != nil {
+	res, err := VerifyAndRepairPackDetailed(packBytes, sc)
+	if err != nil {
+		if res != nil {
+			return nil, res.CorruptedShards, err
+		}
 		return nil, nil, err
 	}
+	return res.Repaired, res.CorruptedShards, nil
+}
+
+// VerifyAndRepairPackDetailed checks packBytes against its authenticated SHA-256 + Reed-Solomon
+// sidecar, tracking whole-file size and digest mismatches independently of the bad-shard count.
+func VerifyAndRepairPackDetailed(packBytes []byte, sc *PackParitySidecar) (*PackRepairResult, error) {
+	if err := sc.VerifySidecarIntegrity(); err != nil {
+		return nil, err
+	}
+
+	sizeMismatch := len(packBytes) != sc.OriginalSize
+	digestMismatch := sha256Hex(packBytes) != sc.PackSHA256
 
 	// Fast path: full-pack cryptographic SHA-256 matches and length matches.
-	if len(packBytes) == sc.OriginalSize && sha256Hex(packBytes) == sc.PackSHA256 {
-		return packBytes, nil, nil
+	if !sizeMismatch && !digestMismatch {
+		return &PackRepairResult{
+			Repaired: packBytes,
+		}, nil
 	}
 
 	enc, err := NewEncoder(sc.DataShards, sc.ParityShards)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 
 	total := sc.DataShards + sc.ParityShards
@@ -187,19 +216,27 @@ func VerifyAndRepairPack(packBytes []byte, sc *PackParitySidecar) ([]byte, []int
 		}
 	}
 
+	res := &PackRepairResult{
+		CorruptedShards: corrupted,
+		SizeMismatch:    sizeMismatch,
+		DigestMismatch:  digestMismatch,
+		NeedsRepair:     len(corrupted) > 0 || sizeMismatch || digestMismatch,
+	}
+
 	if err := enc.Reconstruct(shards, valid); err != nil {
-		return nil, corrupted, fmt.Errorf("parity: unrecoverable pack corruption (%d bad shards): %w", len(corrupted), err)
+		return res, fmt.Errorf("parity: unrecoverable pack corruption (%d bad shards): %w", len(corrupted), err)
 	}
 
 	repaired, err := enc.Join(shards, sc.OriginalSize)
 	if err != nil {
-		return nil, corrupted, err
+		return res, err
 	}
 
 	if got := sha256Hex(repaired); got != sc.PackSHA256 {
-		return nil, corrupted, fmt.Errorf("parity: post-repair SHA-256 mismatch (got %s, want %s)", got, sc.PackSHA256)
+		return res, fmt.Errorf("parity: post-repair SHA-256 mismatch (got %s, want %s)", got, sc.PackSHA256)
 	}
-	return repaired, corrupted, nil
+	res.Repaired = repaired
+	return res, nil
 }
 
 // WriteSidecarFile atomically writes a sidecar to disk.

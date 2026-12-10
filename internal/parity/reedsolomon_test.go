@@ -250,3 +250,61 @@ func TestReedSolomonBoundaryPayloadSizes(t *testing.T) {
 	}
 }
 
+// Reproduces P2 bug: "Parity verification reports OK for a pack with trailing corruption"
+// Appending trailing bytes to a protected file leaves all data/parity shards matching,
+// so whole-file SizeMismatch / DigestMismatch MUST set NeedsRepair=true and truncate cleanly.
+func TestVerifyAndRepairPackDetailedTrailingCorruptionAndTruncation(t *testing.T) {
+	orig := make([]byte, 100)
+	for i := range orig {
+		orig[i] = byte((i*31 + 7) % 251)
+	}
+	sc, err := GeneratePackSidecar("pack-100", orig, DefaultDataShards, DefaultParityShards)
+	if err != nil {
+		t.Fatalf("GeneratePackSidecar: %v", err)
+	}
+
+	// 1. Intact file: NeedsRepair=false.
+	resOK, err := VerifyAndRepairPackDetailed(orig, sc)
+	if err != nil {
+		t.Fatalf("intact verify failed: %v", err)
+	}
+	if resOK.NeedsRepair || resOK.SizeMismatch || resOK.DigestMismatch || len(resOK.CorruptedShards) != 0 {
+		t.Fatalf("expected intact result, got %+v", resOK)
+	}
+
+	// 2. Append 14 trailing bytes (114 bytes total): all shards match, but SizeMismatch+DigestMismatch+NeedsRepair MUST be true!
+	withTrailing := append(append([]byte(nil), orig...), []byte("TRAILING14BYTE")...)
+	resTrail, err := VerifyAndRepairPackDetailed(withTrailing, sc)
+	if err != nil {
+		t.Fatalf("trailing corruption repair failed: %v", err)
+	}
+	if !resTrail.NeedsRepair || !resTrail.SizeMismatch || !resTrail.DigestMismatch {
+		t.Fatalf("expected NeedsRepair=true, SizeMismatch=true, DigestMismatch=true for trailing bytes; got %+v", resTrail)
+	}
+	if len(resTrail.Repaired) != len(orig) || !bytes.Equal(resTrail.Repaired, orig) {
+		t.Fatalf("repaired bytes mismatch: got len=%d, want len=%d", len(resTrail.Repaired), len(orig))
+	}
+
+	// 3. Append single 0x00 trailing byte.
+	withZeroByte := append(append([]byte(nil), orig...), 0x00)
+	resZero, err := VerifyAndRepairPackDetailed(withZeroByte, sc)
+	if err != nil || !resZero.NeedsRepair || !resZero.SizeMismatch || !bytes.Equal(resZero.Repaired, orig) {
+		t.Fatalf("single zero trailing byte must trigger repair: res=%+v err=%v", resZero, err)
+	}
+
+	// 4. Truncate by 1 byte.
+	truncated := orig[:len(orig)-1]
+	resTrunc, err := VerifyAndRepairPackDetailed(truncated, sc)
+	if err != nil || !resTrunc.NeedsRepair || !resTrunc.SizeMismatch || !bytes.Equal(resTrunc.Repaired, orig) {
+		t.Fatalf("1-byte truncation must trigger repair: res=%+v err=%v", resTrunc, err)
+	}
+
+	// 5. Combined: 1 corrupted data shard + 14 trailing bytes.
+	both := append([]byte(nil), withTrailing...)
+	both[5] ^= 0xFF
+	resBoth, err := VerifyAndRepairPackDetailed(both, sc)
+	if err != nil || !resBoth.NeedsRepair || !resBoth.SizeMismatch || len(resBoth.CorruptedShards) == 0 || !bytes.Equal(resBoth.Repaired, orig) {
+		t.Fatalf("combined shard + trailing corruption failed: res=%+v err=%v", resBoth, err)
+	}
+}
+

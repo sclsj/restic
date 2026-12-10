@@ -307,3 +307,227 @@ func TestDirtyPathIndexFirmlinkAndRenameEdgeCases(t *testing.T) {
 		t.Fatalf("CursorState mismatch: got %+v, want %+v", got, want)
 	}
 }
+
+// Reproduces P1 bug: "An APFS backup records an event cursor newer than its source"
+func TestClampCursorForAPFSSnapshot(t *testing.T) {
+	// Case 1: Post-snapshot kernel EventID newer than pre-snapshot boundary -> clamped down.
+	plan := ResolveResult{
+		Mode:           ModeFullScanFallback,
+		NextCursor:     9000,
+		ShouldCommitID: 9000,
+	}
+	ClampCursorForAPFSSnapshot(&plan, 5000, true)
+	if plan.NextCursor != 5000 || plan.ShouldCommitID != 5000 {
+		t.Fatalf("expected cursor & commit clamped to 5000, got NextCursor=%d ShouldCommitID=%d", plan.NextCursor, plan.ShouldCommitID)
+	}
+
+	// Case 2: Resumed snapshot with missing/zero pre-snapshot boundary -> clears cursor completely.
+	planResumed := ResolveResult{
+		Mode:           ModeLiveDaemon,
+		NextCursor:     9500,
+		ShouldCommitID: 9500,
+	}
+	ClampCursorForAPFSSnapshot(&planResumed, 0, true)
+	if planResumed.NextCursor != 0 || planResumed.ShouldCommitID != 0 {
+		t.Fatalf("expected zeroed cursor when pre-snapshot boundary unknown, got %+v", planResumed)
+	}
+
+	// Case 3: No APFS snapshot active -> leaves cursor untouched.
+	planLive := ResolveResult{
+		Mode:           ModeLiveDaemon,
+		NextCursor:     9500,
+		ShouldCommitID: 9500,
+	}
+	ClampCursorForAPFSSnapshot(&planLive, 0, false)
+	if planLive.NextCursor != 9500 || planLive.ShouldCommitID != 9500 {
+		t.Fatalf("non-APFS plan should not be modified, got %+v", planLive)
+	}
+}
+
+// Reproduces P1 bugs:
+// - "An incomplete backup can become the next clean incremental baseline"
+// - "A daemon watching another directory can certify a target as clean"
+func TestResolveIncrementalPlanIncompleteParentAndWatchPathCoverage(t *testing.T) {
+	ctx := context.Background()
+	now := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
+	const volUUID = "AAAA-1111"
+
+	// 1. Incomplete parent snapshot must force full scan even when daemon & disk history are healthy.
+	diskCalled := false
+	daemonCalled := false
+	deps := ResolverDeps{
+		QueryDaemon: func(context.Context, uint64, string) (*IPCResponse, error) {
+			daemonCalled = true
+			return &IPCResponse{
+				CurrentEventID: 6000,
+				VolumeUUID:     volUUID,
+				HistoryDone:    true,
+				WatchPaths:     []string{"/Users/alice"},
+			}, nil
+		},
+		ReplayFromDisk: func(context.Context, []string, uint64, string) (*IPCResponse, error) {
+			diskCalled = true
+			return &IPCResponse{CurrentEventID: 6000, VolumeUUID: volUUID, HistoryDone: true}, nil
+		},
+		GetCurrentEventID:  func() uint64 { return 6000 },
+		GetVolumeUUID:      func(string) (string, error) { return volUUID, nil },
+		LookupIDBeforeTime: func(string, time.Time) (uint64, error) { return 5500, nil },
+	}
+	resIncomplete := ResolveIncrementalPlan(ctx, ResolveRequest{
+		Targets:           []string{"/Users/alice"},
+		HasParentSnapshot: true,
+		ParentSnapshotID:  "snap-incomplete",
+		ParentSnapshotAt:  now.Add(-5 * time.Minute),
+		SavedCursor: CursorState{
+			SnapshotID: "snap-incomplete",
+			Incomplete: true,
+			VolumeUUID: volUUID,
+		},
+		Now: now,
+	}, deps)
+	if resIncomplete.Mode != ModeFullScanFallback || resIncomplete.DirtyIndex != nil {
+		t.Fatalf("incomplete parent snapshot must force full scan, got %+v", resIncomplete)
+	}
+	if daemonCalled || diskCalled {
+		t.Fatalf("incomplete parent must short-circuit before daemon/disk replay (daemon=%v disk=%v)", daemonCalled, diskCalled)
+	}
+
+	// 2. Daemon watching a sibling directory on the same volume must NOT certify target as clean!
+	depsSibling := deps
+	depsSibling.QueryDaemon = func(context.Context, uint64, string) (*IPCResponse, error) {
+		return &IPCResponse{
+			CurrentEventID: 6000,
+			VolumeUUID:     volUUID,
+			HistoryDone:    true,
+			WatchPaths:     []string{"/Users/bob"}, // sibling directory!
+			DirtyPaths:     nil,
+		}, nil
+	}
+	resSibling := ResolveIncrementalPlan(ctx, ResolveRequest{
+		Targets:           []string{"/Users/alice"},
+		HasParentSnapshot: true,
+		ParentSnapshotID:  "snap-ok",
+		SavedCursor:       CursorState{EventID: 5000, VolumeUUID: volUUID, SnapshotID: "snap-ok"},
+		Now:               now,
+	}, depsSibling)
+	if resSibling.Mode != ModeFullScanFallback || resSibling.DirtyIndex != nil {
+		t.Fatalf("daemon watching sibling /Users/bob must not certify /Users/alice clean, got %+v", resSibling)
+	}
+
+	// 3. Daemon watching an ancestor via APFS Data firmlink DOES cover /Users/alice.
+	depsFirmlink := deps
+	depsFirmlink.QueryDaemon = func(context.Context, uint64, string) (*IPCResponse, error) {
+		return &IPCResponse{
+			CurrentEventID: 6000,
+			VolumeUUID:     volUUID,
+			HistoryDone:    true,
+			WatchPaths:     []string{"/System/Volumes/Data/Users"},
+			DirtyPaths:     []DirtyEntry{{Path: "/Users/alice/changed.txt"}},
+		}, nil
+	}
+	resFirmlink := ResolveIncrementalPlan(ctx, ResolveRequest{
+		Targets:           []string{"/Users/alice"},
+		HasParentSnapshot: true,
+		ParentSnapshotID:  "snap-ok",
+		SavedCursor:       CursorState{EventID: 5000, VolumeUUID: volUUID, SnapshotID: "snap-ok"},
+		Now:               now,
+	}, depsFirmlink)
+	if resFirmlink.Mode != ModeLiveDaemon || resFirmlink.DirtyIndex == nil {
+		t.Fatalf("expected ModeLiveDaemon when daemon watches firmlinked ancestor, got %+v", resFirmlink)
+	}
+}
+
+// Reproduces P1 bug: "Changing exclusions can leave newly included files out indefinitely"
+func TestResolveIncrementalPlanSelectionChangeForcesFullScan(t *testing.T) {
+	ctx := context.Background()
+	now := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
+	const volUUID = "AAAA-2222"
+
+	deps := ResolverDeps{
+		QueryDaemon: func(context.Context, uint64, string) (*IPCResponse, error) {
+			return &IPCResponse{
+				CurrentEventID: 7000,
+				VolumeUUID:     volUUID,
+				HistoryDone:    true,
+				WatchPaths:     []string{"/Users/alice"},
+				DirtyPaths:     nil,
+			}, nil
+		},
+		ReplayFromDisk: func(context.Context, []string, uint64, string) (*IPCResponse, error) {
+			return &IPCResponse{CurrentEventID: 7000, VolumeUUID: volUUID, HistoryDone: true}, nil
+		},
+		GetCurrentEventID:  func() uint64 { return 7000 },
+		GetVolumeUUID:      func(string) (string, error) { return volUUID, nil },
+		LookupIDBeforeTime: func(string, time.Time) (uint64, error) { return 6500, nil },
+	}
+
+	// Same selection fingerprint -> fast-path live-daemon allowed.
+	resSame := ResolveIncrementalPlan(ctx, ResolveRequest{
+		Targets:           []string{"/Users/alice"},
+		Selection:         "sel-hash-v1",
+		HasParentSnapshot: true,
+		ParentSnapshotID:  "snap-1",
+		SavedCursor: CursorState{
+			Selection:  "sel-hash-v1",
+			EventID:    6000,
+			VolumeUUID: volUUID,
+			SnapshotID: "snap-1",
+		},
+		Now: now,
+	}, deps)
+	if resSame.Mode != ModeLiveDaemon {
+		t.Fatalf("expected ModeLiveDaemon when Selection matches, got %+v", resSame)
+	}
+
+	// Changed selection (e.g. exclusion removed) -> MUST force full scan so newly included files are backed up.
+	resChanged := ResolveIncrementalPlan(ctx, ResolveRequest{
+		Targets:           []string{"/Users/alice"},
+		Selection:         "sel-hash-v2",
+		HasParentSnapshot: true,
+		ParentSnapshotID:  "snap-1",
+		SavedCursor: CursorState{
+			Selection:  "sel-hash-v1",
+			EventID:    6000,
+			VolumeUUID: volUUID,
+			SnapshotID: "snap-1",
+		},
+		Now: now,
+	}, deps)
+	if resChanged.Mode != ModeFullScanFallback || resChanged.DirtyIndex != nil {
+		t.Fatalf("changed selection must force ModeFullScanFallback, got %+v", resChanged)
+	}
+
+	// Missing selection on legacy cursor -> MUST force one clean full scan.
+	resLegacy := ResolveIncrementalPlan(ctx, ResolveRequest{
+		Targets:           []string{"/Users/alice"},
+		Selection:         "sel-hash-v2",
+		HasParentSnapshot: true,
+		ParentSnapshotID:  "snap-1",
+		SavedCursor: CursorState{
+			EventID:    6000,
+			VolumeUUID: volUUID,
+			SnapshotID: "snap-1",
+		},
+		Now: now,
+	}, deps)
+	if resLegacy.Mode != ModeFullScanFallback || resLegacy.DirtyIndex != nil {
+		t.Fatalf("legacy cursor without Selection must force ModeFullScanFallback, got %+v", resLegacy)
+	}
+
+	// Verify Selection and Incomplete round-trip in SaveCursorState / LoadCursorState.
+	cPath := filepath.Join(t.TempDir(), "cursor.json")
+	want := CursorState{
+		Selection:  "sel-hash-v2",
+		EventID:    7000,
+		VolumeUUID: volUUID,
+		SnapshotID: "snap-2",
+		Incomplete: true,
+	}
+	if err := SaveCursorState(cPath, want); err != nil {
+		t.Fatalf("SaveCursorState: %v", err)
+	}
+	got := LoadCursorState(cPath)
+	if got.Selection != want.Selection || got.Incomplete != want.Incomplete {
+		t.Fatalf("CursorState round-trip lost Selection/Incomplete: got %+v, want %+v", got, want)
+	}
+}

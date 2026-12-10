@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path"
+	"path/filepath"
 	"runtime"
 	"sort"
 	"strconv"
@@ -671,7 +672,7 @@ func (arch *Archiver) save(ctx context.Context, snPath, target string, previous 
 		// repo index, reuse previous.Subtree directly without reading or descending on disk.
 		if arch.Options.FSEventsDirtyIndex != nil &&
 			previous != nil && previous.Type == data.NodeTypeDir && previous.Subtree != nil &&
-			arch.Options.FSEventsDirtyIndex.ShouldSkipDir(abstarget) {
+			shouldSkipDirCanonical(arch.Options.FSEventsDirtyIndex, abstarget) {
 			if _, ok := arch.Repo.LookupBlobSize(restic.BlobHandle{Type: restic.TreeBlob, ID: *previous.Subtree}); ok {
 				debug.Log("fsevents: skipping clean directory subtree %q (reusing tree %v)", snPath, previous.Subtree.Str())
 				node, err := arch.nodeFromFileInfo(snPath, target, meta, false)
@@ -729,6 +730,21 @@ func (arch *Archiver) save(ctx context.Context, snPath, target string, previous 
 	debug.Log("return after %.3f", time.Since(start).Seconds())
 
 	return fn, false, nil
+}
+
+// shouldSkipDirCanonical checks both abstarget and its symlink-resolved canonical path
+// against DirtyPathIndex so relative targets or symlinked parent directories never miss
+// FSEvents mutations reported under the real canonical path.
+func shouldSkipDirCanonical(idx *fsevents.DirtyPathIndex, abstarget string) bool {
+	if !idx.ShouldSkipDir(abstarget) {
+		return false
+	}
+	if realPath, err := filepath.EvalSymlinks(abstarget); err == nil && realPath != "" && realPath != abstarget {
+		if !idx.ShouldSkipDir(realPath) {
+			return false
+		}
+	}
+	return true
 }
 
 // fileChanged tries to detect whether a file's content has changed compared
@@ -973,6 +989,7 @@ func (arch *Archiver) runWorkers(ctx context.Context, wg *errgroup.Group, upload
 	arch.fileSaver.APFSSparse = arch.Options.APFSSparse
 	arch.fileSaver.APFSCloneCache = arch.Options.APFSCloneCache
 	arch.fileSaver.ResumeJournal = arch.Options.ResumeJournal
+	arch.fileSaver.Abs = arch.FS.Abs
 	arch.fileSaver.VerifyBlobExists = func(id restic.ID) bool {
 		_, ok := arch.Repo.LookupBlobSize(restic.BlobHandle{Type: restic.DataBlob, ID: id})
 		return ok

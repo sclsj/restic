@@ -21,22 +21,26 @@ var journalCRC32CTable = crc32.MakeTable(crc32.Castagnoli)
 // bound to a pinned APFS snapshot name so an interrupted initial or incremental backup
 // resumes from the exact checkpoint instead of restarting from byte 0.
 type ResumeJournal struct {
-	mu           sync.Mutex
-	path         string
-	file         *os.File
-	Header       ResumeHeader
-	Files        map[string]*data.Node
-	Packs        map[restic.ID]int64
-	UploadTokens map[string]UploadSessionState
+	mu                 sync.Mutex
+	path               string
+	file               *os.File
+	Header             ResumeHeader
+	Files              map[string]*data.Node
+	FileSources        map[string]string
+	Packs              map[restic.ID]int64
+	UploadTokens       map[string]UploadSessionState
+	activeSnapshotName string
+	snapshotDevice     uint64
 }
 
 type ResumeHeader struct {
-	Version          int       `json:"version"`
-	RepoID           string    `json:"repo_id"`
-	APFSSnapshotName string    `json:"apfs_snapshot_name"`
-	VolumePath       string    `json:"volume_path"`
-	FSEventsCursor   uint64    `json:"fsevents_cursor,omitempty"`
-	StartedAt        time.Time `json:"started_at"`
+	Version            int       `json:"version"`
+	RepoID             string    `json:"repo_id"`
+	APFSSnapshotName   string    `json:"apfs_snapshot_name"`
+	VolumePath         string    `json:"volume_path"`
+	FSEventsCursor     uint64    `json:"fsevents_cursor,omitempty"`
+	FSEventsVolumeUUID string    `json:"fsevents_volume_uuid,omitempty"`
+	StartedAt          time.Time `json:"started_at"`
 }
 
 // UploadSessionState stores resumable provider upload metadata for large 32–64 MiB packs.
@@ -52,13 +56,14 @@ type UploadSessionState struct {
 }
 
 type journalEntry struct {
-	Kind    string              `json:"kind"` // "header", "file", "pack", "upload_session"
-	Header  *ResumeHeader       `json:"header,omitempty"`
-	Path    string              `json:"path,omitempty"`
-	Node    *data.Node          `json:"node,omitempty"`
-	PackID  *restic.ID          `json:"pack_id,omitempty"`
-	PackLen int64               `json:"pack_len,omitempty"`
-	Session *UploadSessionState `json:"session,omitempty"`
+	Kind       string              `json:"kind"` // "header", "file", "pack", "upload_session"
+	Header     *ResumeHeader       `json:"header,omitempty"`
+	Path       string              `json:"path,omitempty"`
+	SourcePath string              `json:"source_path,omitempty"`
+	Node       *data.Node          `json:"node,omitempty"`
+	PackID     *restic.ID          `json:"pack_id,omitempty"`
+	PackLen    int64               `json:"pack_len,omitempty"`
+	Session    *UploadSessionState `json:"session,omitempty"`
 }
 
 // journalFrame wraps a JSON-encoded journalEntry with a Castagnoli CRC32C checksum
@@ -78,6 +83,7 @@ func OpenResumeJournal(path string, expectedHeader ResumeHeader) (*ResumeJournal
 		path:         path,
 		Header:       expectedHeader,
 		Files:        make(map[string]*data.Node, 4096),
+		FileSources:  make(map[string]string, 4096),
 		Packs:        make(map[restic.ID]int64, 512),
 		UploadTokens: make(map[string]UploadSessionState, 16),
 	}
@@ -104,13 +110,21 @@ func OpenResumeJournal(path string, expectedHeader ResumeHeader) (*ResumeJournal
 			}
 			switch e.Kind {
 			case "header":
-				if e.Header != nil && e.Header.RepoID == expectedHeader.RepoID {
+				// Only resume WALs bound to the same repository and a non-empty immutable
+				// APFS snapshot (never reuse file entries recorded on a mutable live filesystem).
+				if e.Header != nil &&
+					e.Header.RepoID == expectedHeader.RepoID &&
+					e.Header.APFSSnapshotName != "" &&
+					(expectedHeader.VolumePath == "" || e.Header.VolumePath == "" || e.Header.VolumePath == expectedHeader.VolumePath) {
 					j.Header = *e.Header
 					resumed = true
 				}
 			case "file":
 				if resumed && e.Path != "" && e.Node != nil {
 					j.Files[e.Path] = e.Node
+					if e.SourcePath != "" {
+						j.FileSources[e.Path] = e.SourcePath
+					}
 				}
 			case "pack":
 				if resumed && e.PackID != nil {
@@ -128,6 +142,7 @@ func OpenResumeJournal(path string, expectedHeader ResumeHeader) (*ResumeJournal
 	flags := os.O_CREATE | os.O_WRONLY | os.O_APPEND
 	if !resumed {
 		j.Files = make(map[string]*data.Node, 4096)
+		j.FileSources = make(map[string]string, 4096)
 		j.Packs = make(map[restic.ID]int64, 512)
 		j.UploadTokens = make(map[string]UploadSessionState, 16)
 		flags = os.O_CREATE | os.O_WRONLY | os.O_TRUNC
@@ -186,26 +201,80 @@ func (j *ResumeJournal) SetAPFSSnapshotName(name string) error {
 	return j.file.Sync()
 }
 
-// LookupCompletedFile returns a previously archived Node from the same APFS snapshot.
-func (j *ResumeJournal) LookupCompletedFile(snPath string) (*data.Node, bool) {
+// BindSnapshot binds this journal at runtime to an active mounted immutable APFS snapshot
+// (both its snapshot name and mounted kernel device ID). Journal lookup and recording are
+// disabled unless the file belongs to this exact immutable snapshot.
+func (j *ResumeJournal) BindSnapshot(name string, deviceID uint64) {
 	if j == nil {
-		return nil, false
+		return
 	}
 	j.mu.Lock()
 	defer j.mu.Unlock()
-	n, ok := j.Files[snPath]
-	return n, ok
+	j.activeSnapshotName = name
+	j.snapshotDevice = deviceID
 }
 
-// RecordCompletedFile checkpoints a fully uploaded file node to the WAL.
-func (j *ResumeJournal) RecordCompletedFile(snPath string, node *data.Node) error {
+// SetFSEventsBoundary persists the conservative pre-snapshot FSEvents EventID and volume UUID
+// in the WAL header so a resumed APFS backup never records a cursor newer than its snapshot.
+func (j *ResumeJournal) SetFSEventsBoundary(cursor uint64, volUUID string) error {
 	if j == nil {
 		return nil
 	}
 	j.mu.Lock()
 	defer j.mu.Unlock()
+	j.Header.FSEventsCursor = cursor
+	if volUUID != "" {
+		j.Header.FSEventsVolumeUUID = volUUID
+	}
+	if err := j.appendLocked(journalEntry{Kind: "header", Header: &j.Header}); err != nil {
+		return err
+	}
+	return j.file.Sync()
+}
+
+// LookupCompletedFile returns a previously archived Node ONLY when the journal is bound to
+// the same active immutable APFS snapshot, the opened file resides on that snapshot's kernel
+// device, and its canonical source path matches the recorded path.
+func (j *ResumeJournal) LookupCompletedFile(snPath, absSourcePath string, fileDeviceID uint64) (*data.Node, bool) {
+	if j == nil || absSourcePath == "" {
+		return nil, false
+	}
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	if j.activeSnapshotName == "" || j.Header.APFSSnapshotName == "" || j.Header.APFSSnapshotName != j.activeSnapshotName {
+		return nil, false
+	}
+	if j.snapshotDevice == 0 || fileDeviceID != j.snapshotDevice {
+		return nil, false
+	}
+	n, ok := j.Files[snPath]
+	if !ok || n == nil {
+		return nil, false
+	}
+	recordedSrc, hasSrc := j.FileSources[snPath]
+	if !hasSrc || recordedSrc != absSourcePath {
+		return nil, false
+	}
+	return n, true
+}
+
+// RecordCompletedFile checkpoints a fully uploaded file node to the WAL only when it was
+// read from the bound immutable APFS snapshot.
+func (j *ResumeJournal) RecordCompletedFile(snPath, absSourcePath string, node *data.Node) error {
+	if j == nil || node == nil || absSourcePath == "" {
+		return nil
+	}
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	if j.activeSnapshotName == "" || j.Header.APFSSnapshotName != j.activeSnapshotName {
+		return nil
+	}
+	if j.snapshotDevice == 0 || node.DeviceID != j.snapshotDevice {
+		return nil
+	}
 	j.Files[snPath] = node
-	return j.appendLocked(journalEntry{Kind: "file", Path: snPath, Node: node})
+	j.FileSources[snPath] = absSourcePath
+	return j.appendLocked(journalEntry{Kind: "file", Path: snPath, SourcePath: absSourcePath, Node: node})
 }
 
 // RecordCommittedPack records an immutable pack flushed to the remote backend and fsyncs.

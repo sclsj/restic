@@ -36,6 +36,7 @@ const (
 // ResolveRequest describes the backup context needed to select an FSEvents strategy.
 type ResolveRequest struct {
 	Targets           []string
+	Selection         string
 	HasParentSnapshot bool
 	ParentSnapshotID  string
 	ParentSnapshotAt  time.Time
@@ -165,6 +166,12 @@ func ResolveIncrementalPlan(ctx context.Context, req ResolveRequest, deps Resolv
 	if !req.HasParentSnapshot {
 		return fallback("no parent snapshot (recording baseline FSEvents cursor)", curKernelID, false)
 	}
+	if req.SavedCursor.Incomplete && req.SavedCursor.SnapshotID != "" && req.SavedCursor.SnapshotID == req.ParentSnapshotID {
+		return fallback("parent snapshot was incomplete (had source read errors)", curKernelID, false)
+	}
+	if req.Selection != "" && req.SavedCursor.Selection != req.Selection {
+		return fallback("backup selection/exclusions changed since last FSEvents cursor", curKernelID, false)
+	}
 
 	// Detect volume reformat / restore via persistent FSEvents UUID mismatch.
 	if req.SavedCursor.VolumeUUID != "" && curUUID != "" && req.SavedCursor.VolumeUUID != curUUID {
@@ -262,6 +269,27 @@ func ResolveIncrementalPlan(ctx context.Context, req ResolveRequest, deps Resolv
 	}
 
 	return fallback("no valid FSEvents daemon or on-disk cursor available", curKernelID, false)
+}
+
+// ClampCursorForAPFSSnapshot guarantees that an APFS snapshot backup never saves or
+// commits an FSEvents cursor newer than the conservative EventID captured before the
+// APFS snapshot was created. If preSnapshotCursor is 0 (unknown boundary on a resumed
+// snapshot), both NextCursor and ShouldCommitID are cleared so no edits can be skipped.
+func ClampCursorForAPFSSnapshot(plan *ResolveResult, preSnapshotCursor uint64, hasAPFSSnapshot bool) {
+	if plan == nil || !hasAPFSSnapshot {
+		return
+	}
+	if preSnapshotCursor == 0 {
+		plan.NextCursor = 0
+		plan.ShouldCommitID = 0
+		return
+	}
+	if plan.NextCursor == 0 || plan.NextCursor > preSnapshotCursor {
+		plan.NextCursor = preSnapshotCursor
+	}
+	if plan.ShouldCommitID > preSnapshotCursor {
+		plan.ShouldCommitID = preSnapshotCursor
+	}
 }
 
 func firstNonEmpty(a, b string) string {

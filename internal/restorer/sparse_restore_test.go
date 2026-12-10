@@ -182,3 +182,48 @@ func TestSparseFileRestoreRoundTripAndVerify(t *testing.T) {
 		t.Fatalf("ParseSparseExtents round-trip failed: len=%d err=%v", len(parsed), err)
 	}
 }
+
+// Reproduces P1 bug: "Restore verification can accept corruption inside a sparse hole"
+// Writing 5 nonzero bytes 1/4 of the way into a 32 MiB sparse file (inside a >16 MiB hole)
+// MUST be caught by verifySparseHolesZero instead of skipped by 3-window sampling.
+func TestSparseHoleVerificationDetectsCorruptionInside32MiBHole(t *testing.T) {
+	const (
+		kib       = 1024
+		mib       = 1024 * 1024
+		totalSize = 32 * mib
+	)
+	extents := []apfs.Extent{
+		{LogicalOffset: 0, Length: 16 * kib, PhysicalOffset: 4096},
+		{LogicalOffset: 16 * kib, Length: totalSize - 32*kib, IsHole: true},
+		{LogicalOffset: totalSize - 16*kib, Length: 16 * kib, PhysicalOffset: 8192},
+	}
+
+	p := filepath.Join(t.TempDir(), "vm-32m.img")
+	f, err := os.OpenFile(p, os.O_CREATE|os.O_RDWR|os.O_TRUNC, 0600)
+	if err != nil {
+		t.Fatalf("create sparse file: %v", err)
+	}
+	defer f.Close()
+	if _, err := f.WriteAt(bytes.Repeat([]byte("A"), 16*kib), 0); err != nil {
+		t.Fatalf("write head: %v", err)
+	}
+	if _, err := f.WriteAt(bytes.Repeat([]byte("Z"), 16*kib), int64(totalSize-16*kib)); err != nil {
+		t.Fatalf("write tail: %v", err)
+	}
+	if err := f.Truncate(totalSize); err != nil {
+		t.Fatalf("truncate: %v", err)
+	}
+
+	if err := verifySparseHolesZero(f, extents, p, true); err != nil {
+		t.Fatalf("clean 32 MiB sparse file failed verification: %v", err)
+	}
+
+	// Corrupt 5 bytes at 1/4 of the file (8 MiB — outside start/middle/end 64 KiB windows!).
+	quarterOffset := int64(totalSize / 4)
+	if _, err := f.WriteAt([]byte("CORR!"), quarterOffset); err != nil {
+		t.Fatalf("inject corruption: %v", err)
+	}
+	if err := verifySparseHolesZero(f, extents, p, true); err == nil {
+		t.Fatalf("verifySparseHolesZero missed 5-byte corruption at offset %d inside >16 MiB hole", quarterOffset)
+	}
+}

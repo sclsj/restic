@@ -346,3 +346,77 @@ func TestIncrementalBackupPreservesDarwinSparseExtentsOnUnchangedFile(t *testing
 		t.Fatalf("darwin.sparse_extents dropped on unchanged incremental file: got %q, want %q", string(raw), string(fakeExtents))
 	}
 }
+
+// Reproduces P1 bug: "Relative backup targets miss changes the daemon actually recorded"
+// Backing up relative target "folder" when FSEvents reports the absolute canonical path
+// must detect the edit and archive the new contents ("two"), never reusing "one".
+func TestFSEventsRelativeAndSymlinkedTargetCapturesDaemonEdit(t *testing.T) {
+	ctx := context.Background()
+	repo := repository.TestRepository(t)
+
+	realBase := t.TempDir()
+	if resolved, err := filepath.EvalSymlinks(realBase); err == nil {
+		realBase = resolved
+	}
+	folderDir := filepath.Join(realBase, "folder")
+	if err := os.MkdirAll(folderDir, 0755); err != nil {
+		t.Fatalf("mkdir folder: %v", err)
+	}
+	docPath := filepath.Join(folderDir, "doc")
+	if err := os.WriteFile(docPath, []byte("one"), 0644); err != nil {
+		t.Fatalf("write doc: %v", err)
+	}
+
+	// Backup #1 with relative target "folder".
+	t.Chdir(realBase)
+	arch1 := New(repo, fs.NewLocal(), Options{})
+	snap1, _, _, err := arch1.Snapshot(ctx, []string{"folder"}, SnapshotOptions{Time: time.Now()})
+	if err != nil {
+		t.Fatalf("snap1: %v", err)
+	}
+
+	// Mutate folder/doc from "one" to "two" and report ONLY the canonical absolute path via FSEvents.
+	if err := os.WriteFile(docPath, []byte("two-updated"), 0644); err != nil {
+		t.Fatalf("mutate doc: %v", err)
+	}
+	dirtyIdx := fsevents.NewDirtyPathIndex([]fsevents.DirtyEntry{
+		{Path: docPath, Flags: 0x00010000},
+	})
+
+	arch2 := New(repo, fs.NewLocal(), Options{FSEventsDirtyIndex: dirtyIdx})
+	snap2, _, _, err := arch2.Snapshot(ctx, []string{"folder"}, SnapshotOptions{
+		Time:           time.Now(),
+		ParentSnapshot: snap1,
+	})
+	if err != nil {
+		t.Fatalf("snap2: %v", err)
+	}
+
+	got := readArchivedFileBytes(t, ctx, repo, *snap2.Tree, "/folder/doc")
+	if string(got) != "two-updated" {
+		t.Fatalf("relative target missed daemon-recorded edit: got %q, want %q", string(got), "two-updated")
+	}
+
+	// Also test through a symlinked ancestor directory: linkBase -> realBase.
+	linkParent := t.TempDir()
+	linkBase := filepath.Join(linkParent, "link")
+	if err := os.Symlink(realBase, linkBase); err != nil {
+		t.Fatalf("symlink: %v", err)
+	}
+	t.Chdir(linkBase)
+	if err := os.WriteFile(docPath, []byte("three-via-symlink"), 0644); err != nil {
+		t.Fatalf("mutate doc #2: %v", err)
+	}
+	arch3 := New(repo, fs.NewLocal(), Options{FSEventsDirtyIndex: dirtyIdx})
+	snap3, _, _, err := arch3.Snapshot(ctx, []string{"folder"}, SnapshotOptions{
+		Time:           time.Now(),
+		ParentSnapshot: snap2,
+	})
+	if err != nil {
+		t.Fatalf("snap3: %v", err)
+	}
+	got3 := readArchivedFileBytes(t, ctx, repo, *snap3.Tree, "/folder/doc")
+	if string(got3) != "three-via-symlink" {
+		t.Fatalf("symlinked relative target missed daemon-recorded edit: got %q, want %q", string(got3), "three-via-symlink")
+	}
+}

@@ -217,7 +217,7 @@ func (h *SnapshotHandle) ResolveSnapshotPath(logicalPath string) string {
 	// Normalize macOS root-level symlinks (/var -> /private/var, /tmp -> /private/tmp,
 	// /etc -> /private/etc) so targets under those paths resolve inside the APFS snapshot.
 	for _, sym := range []string{"/var", "/tmp", "/etc"} {
-		if strings.HasPrefix(clean, sym+"/") {
+		if clean == sym || strings.HasPrefix(clean, sym+"/") {
 			clean = "/private" + clean
 			break
 		}

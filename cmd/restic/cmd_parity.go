@@ -108,12 +108,13 @@ func runParityCommand(action, target string, opts ParityOptions) error {
 				failures++
 				continue
 			}
-			_, bad, err := parity.VerifyAndRepairPack(raw, sc)
+			res, err := parity.VerifyAndRepairPackDetailed(raw, sc)
 			if err != nil {
 				fmt.Fprintf(os.Stderr, "CORRUPT (unrecoverable) %s: %v\n", fpath, err)
 				failures++
-			} else if len(bad) > 0 {
-				fmt.Fprintf(os.Stderr, "CORRUPT (repairable: %d shards %v) %s\n", len(bad), bad, fpath)
+			} else if res.NeedsRepair {
+				fmt.Fprintf(os.Stderr, "CORRUPT (repairable: %d shards %v, sizeMismatch=%v, digestMismatch=%v) %s\n",
+					len(res.CorruptedShards), res.CorruptedShards, res.SizeMismatch, res.DigestMismatch, fpath)
 				failures++
 			} else {
 				fmt.Printf("OK %s (sha256=%s)\n", fpath, sc.PackSHA256[:12])
@@ -128,23 +129,23 @@ func runParityCommand(action, target string, opts ParityOptions) error {
 			if err != nil {
 				return err
 			}
-			repaired, bad, err := parity.VerifyAndRepairPack(raw, sc)
+			res, err := parity.VerifyAndRepairPackDetailed(raw, sc)
 			if err != nil {
 				return fmt.Errorf("repair %s: %w", fpath, err)
 			}
-			if len(bad) == 0 {
+			if !res.NeedsRepair {
 				fmt.Printf("OK %s (no repair needed)\n", fpath)
 				continue
 			}
 			tmp := fpath + ".repaired.tmp"
-			if err := os.WriteFile(tmp, repaired, 0600); err != nil {
+			if err := os.WriteFile(tmp, res.Repaired, 0600); err != nil {
 				return err
 			}
 			if err := os.Rename(tmp, fpath); err != nil {
 				return err
 			}
-			fmt.Printf("REPAIRED %s (%d corrupted shards %v reconstructed, sha256=%s)\n",
-				fpath, len(bad), bad, sc.PackSHA256[:12])
+			fmt.Printf("REPAIRED %s (%d corrupted shards %v, sizeMismatch=%v, digestMismatch=%v, sha256=%s)\n",
+				fpath, len(res.CorruptedShards), res.CorruptedShards, res.SizeMismatch, res.DigestMismatch, sc.PackSHA256[:12])
 
 		default:
 			return fmt.Errorf("unknown parity action %q (expected generate|verify|repair)", action)

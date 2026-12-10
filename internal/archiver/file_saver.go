@@ -36,6 +36,7 @@ type fileSaver struct {
 	APFSCloneCache   *apfs.CloneExtentCache
 	ResumeJournal    *ResumeJournal
 	VerifyBlobExists func(id restic.ID) bool
+	Abs              func(string) (string, error)
 }
 
 // newFileSaver returns a new file saver. A worker pool with fileWorkers is
@@ -181,6 +182,13 @@ func (s *fileSaver) saveFile(ctx context.Context, chnker restic.Chunker, chunkSt
 	remaining := 0
 	isCompleted := false
 
+	var absSource string
+	if s.Abs != nil {
+		if abs, aErr := s.Abs(target); aErr == nil {
+			absSource = abs
+		}
+	}
+
 	completeBlob := func() {
 		lock.Lock()
 		defer lock.Unlock()
@@ -195,8 +203,8 @@ func (s *fileSaver) saveFile(ctx context.Context, chnker restic.Chunker, chunkSt
 					panic("completed file with null ID")
 				}
 			}
-			if s.ResumeJournal != nil {
-				_ = s.ResumeJournal.RecordCompletedFile(snPath, fnr.node)
+			if s.ResumeJournal != nil && absSource != "" {
+				_ = s.ResumeJournal.RecordCompletedFile(snPath, absSource, fnr.node)
 			}
 			isCompleted = true
 			finish(fnr)
@@ -233,11 +241,12 @@ func (s *fileSaver) saveFile(ctx context.Context, chnker restic.Chunker, chunkSt
 		return
 	}
 
-	// Resumable backup fast-path: if this file was already durably uploaded against the
-	// same pinned APFS local snapshot AND all referenced blobs are present in the loaded
-	// remote repository index, reuse the journaled Node without re-reading or uploading.
-	if s.ResumeJournal != nil {
-		if prevNode, ok := s.ResumeJournal.LookupCompletedFile(snPath); ok {
+	// Resumable backup fast-path: ONLY reuse a journaled Node when the file is proven
+	// to come from the exact same bound immutable APFS snapshot, same device, same
+	// canonical source path, matching size/inode, AND all referenced blobs exist in the index.
+	if s.ResumeJournal != nil && absSource != "" {
+		if prevNode, ok := s.ResumeJournal.LookupCompletedFile(snPath, absSource, node.DeviceID); ok &&
+			prevNode.Size == node.Size && prevNode.Inode == node.Inode && prevNode.DeviceID == node.DeviceID {
 			allPresent := true
 			if s.VerifyBlobExists != nil {
 				for _, id := range prevNode.Content {
@@ -277,8 +286,8 @@ func (s *fileSaver) saveFile(ctx context.Context, chnker restic.Chunker, chunkSt
 					if !okExt {
 						return
 					}
-					if s.ResumeJournal != nil {
-						_ = s.ResumeJournal.RecordCompletedFile(snPath, node)
+					if s.ResumeJournal != nil && absSource != "" {
+						_ = s.ResumeJournal.RecordCompletedFile(snPath, absSource, node)
 					}
 					fnr.node = node
 					finishReading()
@@ -392,7 +401,7 @@ func (s *fileSaver) saveAPFSExtents(
 	node.Size = uint64(em.LogicalSize)
 
 	zeroBlobs := make(map[int64]restic.ID)
-	useCloneCache := s.APFSCloneCache != nil && s.APFSCloneCache.SnapshotDevice == em.DeviceID
+	useCloneCache := s.APFSCloneCache != nil && s.APFSCloneCache.SnapshotDevice != 0 && s.APFSCloneCache.SnapshotDevice == em.DeviceID
 	for _, ext := range em.Extents {
 		if ext.IsHole {
 			// Include logical zeros in standard restic content. Store each zero
