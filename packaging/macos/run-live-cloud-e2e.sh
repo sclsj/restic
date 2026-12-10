@@ -45,8 +45,9 @@ while [[ $# -gt 0 ]]; do
 done
 
 # When invoked via `sudo ./packaging/macos/run-live-cloud-e2e.sh --with-apfs-snapshot`,
-# preserve the invoking user's rclone.conf and Homebrew/Go toolchain PATH.
-export PATH="/opt/homebrew/bin:/usr/local/go/bin:/usr/local/bin:${PATH}"
+# preserve the invoking user's rclone.conf and append fallback Homebrew/Go paths without
+# shadowing a newer Go toolchain already in PATH.
+export PATH="${PATH}:/opt/homebrew/bin:/usr/local/go/bin:/usr/local/bin"
 if [[ -z "${RCLONE_CONFIG:-}" && -n "${SUDO_USER:-}" ]]; then
   USER_RCLONE_CONF="/Users/${SUDO_USER}/.config/rclone/rclone.conf"
   if [[ -f "${USER_RCLONE_CONF}" ]]; then

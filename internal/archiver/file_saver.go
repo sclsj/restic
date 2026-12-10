@@ -266,11 +266,11 @@ func (s *fileSaver) saveFile(ctx context.Context, chnker restic.Chunker, chunkSt
 		if prov, ok := f.(osFileProvider); ok {
 			if osFile := prov.OSFile(); osFile != nil {
 				if extentMap, qErr := apfs.QueryExtents(osFile); qErr == nil && extentMap != nil && (extentMap.HoleBytes > 0 || s.APFSCloneCache != nil) {
-					if rawExtents, mErr := json.Marshal(extentMap.Extents); mErr == nil {
+					if extentMap.HoleBytes > 0 {
 						if node.GenericAttributes == nil {
 							node.GenericAttributes = make(map[data.GenericAttributeType]json.RawMessage)
 						}
-						node.GenericAttributes[data.TypeDarwinSparseExtents] = rawExtents
+						node.GenericAttributes[data.TypeDarwinSparse] = json.RawMessage("true")
 					}
 					okExt := s.saveAPFSExtents(ctx, chnker, chunkState, osFile, extentMap, node, &fnr, &lock, completeError, completeBlob)
 					_ = f.Close()
@@ -391,14 +391,50 @@ func (s *fileSaver) saveAPFSExtents(
 	node.Content = []restic.ID{}
 	node.Size = uint64(em.LogicalSize)
 
+	zeroBlobs := make(map[int64]restic.ID)
+	useCloneCache := s.APFSCloneCache != nil && s.APFSCloneCache.SnapshotDevice == em.DeviceID
 	for _, ext := range em.Extents {
 		if ext.IsHole {
-			// Sparse zero hole: skip reading, hashing, and uploading completely.
+			// Include logical zeros in standard restic content. Store each zero
+			// blob length once per file, even for multi-gigabyte holes.
+			for left := ext.Length; left > 0; {
+				if err := ctx.Err(); err != nil {
+					completeError(err)
+					return false
+				}
+				n := min(left, int64(chunkReadBufSize))
+				id, ok := zeroBlobs[n]
+				if !ok {
+					buf := s.uploader.BlobBufferPool().Get()
+					buf.Data = buf.Data[:n]
+					clear(buf.Data)
+					var uploadErr error
+					done := make(chan struct{})
+					s.uploader.SaveBlobAsync(ctx, restic.DataBlob, buf, restic.ID{}, false, func(newID restic.ID, known bool, stored int, err error) {
+						id, uploadErr = newID, err
+						if !known && err == nil {
+							fnr.stats.DataBlobs++
+							fnr.stats.DataSize += uint64(n)
+							fnr.stats.DataSizeInRepo += uint64(stored)
+						}
+						close(done)
+					})
+					<-done
+					if uploadErr != nil {
+						completeError(uploadErr)
+						return false
+					}
+					zeroBlobs[n] = id
+				}
+				node.Content = append(node.Content, id)
+				left -= n
+			}
+			s.CompleteBlob(uint64(ext.Length))
 			continue
 		}
 
 		// APFS clonefile physical extent cache hit: reuse previously computed chunk IDs.
-		if s.APFSCloneCache != nil && ext.PhysicalOffset > 0 {
+		if useCloneCache && ext.PhysicalOffset > 0 {
 			if cached, ok := s.APFSCloneCache.Lookup(em.DeviceID, ext.PhysicalOffset, ext.Length); ok {
 				lock.Lock()
 				node.Content = append(node.Content, cached.BlobIDs...)
@@ -415,6 +451,7 @@ func (s *fileSaver) saveAPFSExtents(
 		var extBlobs []restic.ID
 		var wg sync.WaitGroup
 		var extErr error
+		var bytesRead int64
 		var extMu sync.Mutex
 
 		for {
@@ -432,6 +469,7 @@ func (s *fileSaver) saveAPFSExtents(
 			}
 			buf.Data = chunkData
 			chunkSize := len(buf.Data)
+			bytesRead += int64(chunkSize)
 
 			if ctx.Err() != nil {
 				buf.Release()
@@ -471,12 +509,15 @@ func (s *fileSaver) saveAPFSExtents(
 		}
 
 		wg.Wait()
+		if extErr == nil && bytesRead != ext.Length {
+			extErr = io.ErrUnexpectedEOF
+		}
 		if extErr != nil {
 			completeError(extErr)
 			return false
 		}
 
-		if s.APFSCloneCache != nil && ext.PhysicalOffset > 0 {
+		if useCloneCache && ext.PhysicalOffset > 0 {
 			s.APFSCloneCache.Record(em.DeviceID, ext.PhysicalOffset, ext.Length, extBlobs)
 		}
 		lock.Lock()

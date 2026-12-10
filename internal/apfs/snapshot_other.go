@@ -30,8 +30,9 @@ func CreateOrResumeSnapshot(_ context.Context, _ SnapshotConfig) (*SnapshotHandl
 	return nil, errors.New("apfs snapshots are only supported on macOS (darwin)")
 }
 
-func (h *SnapshotHandle) MarkCompleted() {}
-func (h *SnapshotHandle) Cleanup() error { return nil }
+func (h *SnapshotHandle) DeviceID() uint64 { return 0 }
+func (h *SnapshotHandle) MarkCompleted()   {}
+func (h *SnapshotHandle) Cleanup() error   { return nil }
 func (h *SnapshotHandle) ResolveSnapshotPath(logicalPath string) string {
 	return logicalPath
 }
@@ -57,7 +58,6 @@ func ListLocalSnapshots(_ context.Context, _, _ string) ([]LocalSnapshotInfo, er
 	return nil, errors.New("apfs snapshots are only supported on macOS (darwin)")
 }
 
-func CleanupOrphanedSnapshots(_ context.Context, _, _ string, _ bool) ([]string, error) {
+func CleanupOrphanedSnapshots(_ context.Context, _, _ string) ([]string, error) {
 	return nil, errors.New("apfs snapshots are only supported on macOS (darwin)")
 }
-

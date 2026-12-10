@@ -12,7 +12,6 @@ import (
 func newAPFSSnapshotsCommand(globalOptions *global.Options) *cobra.Command {
 	var volumePath string
 	var mountBase string
-	var deleteSnapshots bool
 
 	cmd := &cobra.Command{
 		Use:   "apfs-snapshots",
@@ -61,25 +60,20 @@ restic (--use-fs-snapshot), including pinned snapshots retained on interruption
 
 	cleanupCmd := &cobra.Command{
 		Use:               "cleanup",
-		Short:             "Unmount orphaned restic APFS snapshot mounts and optionally delete snapshots",
+		Short:             "Unmount orphaned restic APFS snapshot mounts",
 		DisableAutoGenTag: true,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			cleaned, err := apfs.CleanupOrphanedSnapshots(cmd.Context(), volumePath, mountBase, deleteSnapshots)
+			cleaned, err := apfs.CleanupOrphanedSnapshots(cmd.Context(), volumePath, mountBase)
 			if len(cleaned) == 0 && err == nil {
 				fmt.Fprintf(globalOptions.Term.OutputWriter(), "No orphaned APFS snapshot mounts found on %s\n", volumePath)
 				return nil
 			}
 			for _, name := range cleaned {
-				action := "unmounted"
-				if deleteSnapshots {
-					action = "unmounted & deleted"
-				}
-				fmt.Fprintf(globalOptions.Term.OutputWriter(), "%s: %s\n", action, name)
+				fmt.Fprintf(globalOptions.Term.OutputWriter(), "%s: unmounted\n", name)
 			}
 			return err
 		},
 	}
-	cleanupCmd.Flags().BoolVar(&deleteSnapshots, "delete", false, "also delete the underlying APFS local snapshots via tmutil deletelocalsnapshots")
 
 	cmd.AddCommand(listCmd, cleanupCmd)
 	return cmd

@@ -840,8 +840,9 @@ func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, te
 	}
 
 	var apfsCloneCache *apfs.CloneExtentCache
-	if runtime.GOOS == "darwin" && opts.APFSCloneDedupe {
+	if apfsHandle != nil && opts.APFSCloneDedupe {
 		apfsCloneCache = apfs.NewCloneExtentCache()
+		apfsCloneCache.SnapshotDevice = apfsHandle.DeviceID()
 	}
 
 	arch := archiver.New(repo, targetFS, archiver.Options{

@@ -7,14 +7,9 @@ import (
 	"github.com/restic/restic/internal/errors"
 )
 
-const (
-	sparseVerifyChunkSize = 64 * 1024
-	sparseFullScanLimit   = 16 << 20 // 16 MiB
-)
+const sparseVerifyChunkSize = 64 * 1024
 
-// verifySparseHolesZero checks that sparse hole extents in a restored file read back as zeros.
-// Holes up to 1 MiB are verified completely; larger holes (e.g. 88 GiB VM gaps) sample start,
-// middle, and end windows so `--verify` stays fast without reading tens of gigabytes of zeros.
+// verifySparseHolesZero verifies the complete logical contents of every hole.
 func verifySparseHolesZero(r io.ReaderAt, extents []apfs.Extent, target string, _ bool) error {
 	buf := make([]byte, sparseVerifyChunkSize)
 
@@ -47,19 +42,8 @@ func verifySparseHolesZero(r io.ReaderAt, extents []apfs.Extent, target string, 
 		if !ext.IsHole || ext.Length <= 0 {
 			continue
 		}
-		if ext.Length <= sparseFullScanLimit {
-			if err := checkRange(ext.LogicalOffset, ext.Length); err != nil {
-				return err
-			}
-			continue
-		}
-		win := int64(sparseVerifyChunkSize)
-		mid := ext.LogicalOffset + (ext.Length-win)/2
-		tail := ext.LogicalOffset + ext.Length - win
-		for _, off := range []int64{ext.LogicalOffset, mid, tail} {
-			if err := checkRange(off, win); err != nil {
-				return err
-			}
+		if err := checkRange(ext.LogicalOffset, ext.Length); err != nil {
+			return err
 		}
 	}
 

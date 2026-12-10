@@ -433,7 +433,8 @@ func (res *Restorer) RestoreTo(ctx context.Context, dst string) (uint64, error) 
 								return pErr
 							}
 						}
-						filerestorer.addFileWithExtents(location, node.Content, int64(node.Size), matches, sparseExtents)
+						file := filerestorer.addFileWithExtents(location, node.Content, int64(node.Size), matches, sparseExtents)
+						_, file.sourceSparse = node.GenericAttributes[data.TypeDarwinSparse]
 					} else {
 						action := ActionFileUpdated
 						if matches == nil {

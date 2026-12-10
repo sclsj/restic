@@ -3,3 +3,4 @@
 /restic.exe
 /.vagrant
 /.vscode
+.DS_Store

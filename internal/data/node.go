@@ -54,6 +54,8 @@ const (
 	// VM images (e.g. 128 GiB logical / 40 GiB allocated) skip unallocated zero holes on backup
 	// and preserve APFS sparseness on restore.
 	TypeDarwinSparseExtents GenericAttributeType = "darwin.sparse_extents"
+	// TypeDarwinSparse marks standard (zero blobs included) content for sparse restoration.
+	TypeDarwinSparse GenericAttributeType = "darwin.sparse"
 	// TypeDarwinCloneGroup stores the APFS physical extent fingerprint for clonefile() restoration.
 	TypeDarwinCloneGroup GenericAttributeType = "darwin.clone_group"
 )
@@ -64,7 +66,7 @@ func init() {
 		TypeCreationTime,
 		TypeFileAttributes,
 		TypeSecurityDescriptor,
-		TypeDarwinSparseExtents,
+		TypeDarwinSparseExtents, TypeDarwinSparse,
 		TypeDarwinCloneGroup,
 	)
 }

@@ -32,6 +32,7 @@ func TestResolveIncrementalPlanAllFourModesAndEdgeCases(t *testing.T) {
 				VolumeUUID:     volUUID,
 				HistoryDone:    true,
 				Mode:           string(ModeLiveDaemon),
+ WatchPaths: []string{"/Users/alice"},
 				DirtyPaths: []DirtyEntry{
 					{Path: "/Users/alice/Projects/app/main.go", Flags: 0x00010000},
 				},
@@ -66,6 +67,7 @@ func TestResolveIncrementalPlanAllFourModesAndEdgeCases(t *testing.T) {
 				VolumeUUID:           volUUID,
 				HistoryDone:          true,
 				ReplayedAfterRestart: true,
+ WatchPaths: []string{"/Users/alice"},
 				Mode:                 string(ModeInterruptedDaemon),
 				DirtyPaths: []DirtyEntry{
 					{Path: "/System/Volumes/Data/Users/alice/Work", MustScanSubDirs: true},

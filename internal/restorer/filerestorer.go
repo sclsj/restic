@@ -29,6 +29,7 @@ type fileInfo struct {
 	blobs         any    // blobs of the file
 	state         *fileState
 	sparseExtents []apfs.Extent
+	sourceSparse  bool
 }
 
 type fileBlobInfo struct {
@@ -99,14 +100,16 @@ func (r *fileRestorer) addFile(location string, content restic.IDs, size int64, 
 	r.addFileWithExtents(location, content, size, state, nil)
 }
 
-func (r *fileRestorer) addFileWithExtents(location string, content restic.IDs, size int64, state *fileState, sparseExtents []apfs.Extent) {
-	r.files = append(r.files, &fileInfo{
+func (r *fileRestorer) addFileWithExtents(location string, content restic.IDs, size int64, state *fileState, sparseExtents []apfs.Extent) *fileInfo {
+	file := &fileInfo{
 		location:      location,
 		blobs:         content,
 		size:          size,
 		state:         state,
 		sparseExtents: sparseExtents,
-	})
+	}
+	r.files = append(r.files, file)
+	return file
 }
 
 func (r *fileRestorer) targetPath(location string) string {
@@ -216,7 +219,7 @@ func (r *fileRestorer) restoreFiles(ctx context.Context) error {
 			// the snapshot would still contain the old data resulting in a corrupt restore.
 			file.sparse = false
 		}
-		if hasSparseHoles {
+		if hasSparseHoles || (file.sourceSparse && file.state == nil) {
 			// Preserve APFS sparse holes on restore instead of preallocating zero blocks.
 			file.sparse = true
 		}

@@ -66,6 +66,7 @@ type SnapshotHandle struct {
 	CreatedAt  time.Time
 
 	mu          sync.Mutex
+	deviceID    uint64
 	pinFD       int // Open O_RDONLY|O_DIRECTORY fd on MountPoint prevents apfs_vfsop_unmount & tmutil pruning
 	closed      bool
 	keepOnClose bool
@@ -135,7 +136,14 @@ func CreateOrResumeSnapshot(ctx context.Context, cfg SnapshotConfig) (*SnapshotH
 		return nil, fmt.Errorf("apfs: failed to acquire kernel pin fd on %q: %w", mountPoint, err)
 	}
 
+	var st syscall.Stat_t
+	if err := syscall.Fstat(pinFD, &st); err != nil {
+		_ = syscall.Close(pinFD)
+		_ = unmountSnapshot(mountPoint)
+		return nil, err
+	}
 	handle := &SnapshotHandle{
+		deviceID:    uint64(st.Dev),
 		Name:        snapName,
 		DateStamp:   dateStamp,
 		VolumePath:  cfg.VolumePath,
@@ -150,15 +158,16 @@ func CreateOrResumeSnapshot(ctx context.Context, cfg SnapshotConfig) (*SnapshotH
 	return handle, nil
 }
 
-// MarkCompleted clears KeepOnInterrupt so Cleanup unmounts and deletes the APFS snapshot.
+func (h *SnapshotHandle) DeviceID() uint64 { return h.deviceID }
+
+// MarkCompleted allows Cleanup to unmount the completed snapshot.
 func (h *SnapshotHandle) MarkCompleted() {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.keepOnClose = false
 }
 
-// Cleanup releases the directory pin, unmounts the snapshot, and deletes it via
-// `tmutil deletelocalsnapshots <date>` unless KeepOnInterrupt is still active.
+// Cleanup releases the directory pin. macOS manages snapshot retention.
 func (h *SnapshotHandle) Cleanup() error {
 	h.mu.Lock()
 	if h.closed {
@@ -185,21 +194,10 @@ func (h *SnapshotHandle) Cleanup() error {
 		_ = syscall.Close(pinFD)
 	}
 
-	var firstErr error
 	if err := unmountSnapshot(h.MountPoint); err != nil {
-		firstErr = fmt.Errorf("apfs: unmount %s: %w", h.MountPoint, err)
+		return err
 	}
-	_ = os.Remove(h.MountPoint)
-
-	if h.DateStamp != "" {
-		if err := deleteLocalSnapshot(h.DateStamp); err != nil && firstErr == nil {
-			firstErr = fmt.Errorf("apfs: delete snapshot %s: %w", h.Name, err)
-		} else if err == nil {
-			h.msgf("apfs: removed local snapshot %s\n", h.Name)
-		}
-	}
-
-	return firstErr
+	return os.Remove(h.MountPoint)
 }
 
 // ResolveSnapshotPath maps a canonical macOS path (e.g. /Users/alice/VM.img or
@@ -219,13 +217,16 @@ func (h *SnapshotHandle) ResolveSnapshotPath(logicalPath string) string {
 	// Normalize macOS root-level symlinks (/var -> /private/var, /tmp -> /private/tmp,
 	// /etc -> /private/etc) so targets under those paths resolve inside the APFS snapshot.
 	for _, sym := range []string{"/var", "/tmp", "/etc"} {
-		if clean == sym || strings.HasPrefix(clean, sym+"/") {
+		if strings.HasPrefix(clean, sym+"/") {
 			clean = "/private" + clean
 			break
 		}
 	}
 
 	// Translate macOS 12 APFS Data-volume firmlinks transparently.
+	if vol != DefaultDataVolume {
+		return clean
+	}
 	for _, prefix := range defaultFirmlinks {
 		if clean == prefix || strings.HasPrefix(clean, prefix+"/") {
 			return filepath.Join(h.MountPoint, clean)
@@ -283,19 +284,7 @@ func mountAPFSSnapshot(ctx context.Context, snapName, volumePath, mountPoint str
 func unmountSnapshot(mountPoint string) error {
 	cmd := exec.Command("/sbin/umount", mountPoint)
 	if out, err := cmd.CombinedOutput(); err != nil {
-		// Retry with force only if standard unmount returned EBUSY briefly
-		cmdForce := exec.Command("/sbin/umount", "-f", mountPoint)
-		if out2, err2 := cmdForce.CombinedOutput(); err2 != nil {
-			return fmt.Errorf("umount failed: %v (%s); force failed: %v (%s)", err, strings.TrimSpace(string(out)), err2, strings.TrimSpace(string(out2)))
-		}
-	}
-	return nil
-}
-
-func deleteLocalSnapshot(dateStamp string) error {
-	cmd := exec.Command("/usr/bin/tmutil", "deletelocalsnapshots", dateStamp)
-	if out, err := cmd.CombinedOutput(); err != nil {
-		return fmt.Errorf("tmutil deletelocalsnapshots %s: %w (%s)", dateStamp, err, strings.TrimSpace(string(out)))
+		return fmt.Errorf("umount %s: %w (%s)", mountPoint, err, strings.TrimSpace(string(out)))
 	}
 	return nil
 }
@@ -324,11 +313,19 @@ func NewSnapshotFS(base fs.FS, handle *SnapshotHandle) *SnapshotFS {
 }
 
 func (s *SnapshotFS) OpenFile(name string, flag int, metadataOnly bool) (fs.File, error) {
-	return s.FS.OpenFile(s.Handle.ResolveSnapshotPath(name), flag, metadataOnly)
+	abs, err := s.FS.Abs(name)
+	if err != nil {
+		return nil, err
+	}
+	return s.FS.OpenFile(s.Handle.ResolveSnapshotPath(abs), flag, metadataOnly)
 }
 
 func (s *SnapshotFS) Lstat(name string) (*fs.ExtendedFileInfo, error) {
-	return s.FS.Lstat(s.Handle.ResolveSnapshotPath(name))
+	abs, err := s.FS.Abs(name)
+	if err != nil {
+		return nil, err
+	}
+	return s.FS.Lstat(s.Handle.ResolveSnapshotPath(abs))
 }
 
 // LocalSnapshotInfo describes an APFS local snapshot and whether restic currently has it mounted.
@@ -385,34 +382,25 @@ func ListLocalSnapshots(ctx context.Context, volumePath, mountBaseDir string) ([
 	return list, nil
 }
 
-// CleanupOrphanedSnapshots unmounts any restic-managed read-only APFS snapshot mounts
-// and optionally deletes the matching APFS local snapshots via `tmutil deletelocalsnapshots`.
-func CleanupOrphanedSnapshots(ctx context.Context, volumePath, mountBaseDir string, deleteSnapshots bool) ([]string, error) {
+// CleanupOrphanedSnapshots attempts a normal unmount. An active backup holds its
+// pin until completion, so the kernel rejects unmounting a busy snapshot.
+func CleanupOrphanedSnapshots(ctx context.Context, volumePath, mountBaseDir string) ([]string, error) {
 	list, err := ListLocalSnapshots(ctx, volumePath, mountBaseDir)
 	if err != nil {
 		return nil, err
 	}
 	var cleaned []string
-	var firstErr error
 	for _, info := range list {
-		if !info.Mounted && !deleteSnapshots {
+		if !info.Mounted {
 			continue
 		}
-		if info.Mounted && info.MountPoint != "" {
-			if uErr := unmountSnapshot(info.MountPoint); uErr != nil && firstErr == nil {
-				firstErr = fmt.Errorf("apfs: unmount %s: %w", info.MountPoint, uErr)
-				continue
-			}
-			_ = os.Remove(info.MountPoint)
+		if err := unmountSnapshot(info.MountPoint); err != nil {
+			return cleaned, err
 		}
-		if deleteSnapshots && info.DateStamp != "" {
-			if dErr := deleteLocalSnapshot(info.DateStamp); dErr != nil && firstErr == nil {
-				firstErr = fmt.Errorf("apfs: delete %s: %w", info.Name, dErr)
-				continue
-			}
+		if err := os.Remove(info.MountPoint); err != nil {
+			return cleaned, err
 		}
 		cleaned = append(cleaned, info.Name)
 	}
-	return cleaned, firstErr
+	return cleaned, nil
 }
-

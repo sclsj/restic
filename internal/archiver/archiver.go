@@ -602,11 +602,15 @@ func (arch *Archiver) save(ctx context.Context, snPath, target string, previous 
 
 				// copy list of blobs and preserve APFS sparse extent metadata for unchanged files
 				node.Content = previous.Content
-				if rawSparse, ok := previous.GenericAttributes[data.TypeDarwinSparseExtents]; ok && len(rawSparse) > 0 {
+				for _, attr := range []data.GenericAttributeType{data.TypeDarwinSparseExtents, data.TypeDarwinSparse} {
+					rawSparse, ok := previous.GenericAttributes[attr]
+					if !ok {
+						continue
+					}
 					if node.GenericAttributes == nil {
 						node.GenericAttributes = make(map[data.GenericAttributeType]json.RawMessage)
 					}
-					node.GenericAttributes[data.TypeDarwinSparseExtents] = rawSparse
+					node.GenericAttributes[attr] = rawSparse
 				}
 
 				fn = newFutureNodeWithResult(futureNodeResult{
@@ -667,7 +671,7 @@ func (arch *Archiver) save(ctx context.Context, snPath, target string, previous 
 		// repo index, reuse previous.Subtree directly without reading or descending on disk.
 		if arch.Options.FSEventsDirtyIndex != nil &&
 			previous != nil && previous.Type == data.NodeTypeDir && previous.Subtree != nil &&
-			arch.Options.FSEventsDirtyIndex.ShouldSkipDir(snPath) {
+			arch.Options.FSEventsDirtyIndex.ShouldSkipDir(abstarget) {
 			if _, ok := arch.Repo.LookupBlobSize(restic.BlobHandle{Type: restic.TreeBlob, ID: *previous.Subtree}); ok {
 				debug.Log("fsevents: skipping clean directory subtree %q (reusing tree %v)", snPath, previous.Subtree.Str())
 				node, err := arch.nodeFromFileInfo(snPath, target, meta, false)

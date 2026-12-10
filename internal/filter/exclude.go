@@ -115,17 +115,17 @@ func (opts *ExcludePatternOptions) Empty() bool {
 	return len(opts.Excludes) == 0 && len(opts.InsensitiveExcludes) == 0 && len(opts.ExcludeFiles) == 0 && len(opts.InsensitiveExcludeFiles) == 0
 }
 
-func (opts ExcludePatternOptions) CollectPatterns(warnf func(msg string, args ...any)) ([]RejectByNameFunc, error) {
-	var fs []RejectByNameFunc
+// ResolveFiles captures the effective patterns once for filtering and snapshot comparison.
+func (opts *ExcludePatternOptions) ResolveFiles() error {
 	// add patterns from file
 	if len(opts.ExcludeFiles) > 0 {
 		excludePatterns, err := readPatternsFromFiles(opts.ExcludeFiles)
 		if err != nil {
-			return nil, err
+			return err
 		}
 
 		if err := ValidatePatterns(excludePatterns); err != nil {
-			return nil, errors.Fatalf("--exclude-file: %s", err)
+			return errors.Fatalf("--exclude-file: %s", err)
 		}
 
 		opts.Excludes = append(opts.Excludes, excludePatterns...)
@@ -134,16 +134,26 @@ func (opts ExcludePatternOptions) CollectPatterns(warnf func(msg string, args ..
 	if len(opts.InsensitiveExcludeFiles) > 0 {
 		excludes, err := readPatternsFromFiles(opts.InsensitiveExcludeFiles)
 		if err != nil {
-			return nil, err
+			return err
 		}
 
 		if err := ValidatePatterns(excludes); err != nil {
-			return nil, errors.Fatalf("--iexclude-file: %s", err)
+			return errors.Fatalf("--iexclude-file: %s", err)
 		}
 
 		opts.InsensitiveExcludes = append(opts.InsensitiveExcludes, excludes...)
 	}
 
+	opts.ExcludeFiles = nil
+	opts.InsensitiveExcludeFiles = nil
+	return nil
+}
+
+func (opts ExcludePatternOptions) CollectPatterns(warnf func(msg string, args ...any)) ([]RejectByNameFunc, error) {
+	if err := opts.ResolveFiles(); err != nil {
+		return nil, err
+	}
+	var fs []RejectByNameFunc
 	if len(opts.InsensitiveExcludes) > 0 {
 		if err := ValidatePatterns(opts.InsensitiveExcludes); err != nil {
 			return nil, errors.Fatalf("--iexclude: %s", err)

@@ -85,7 +85,7 @@ static dispatch_queue_t startStreamOnSerialQueue(FSEventStreamRef stream, const 
 		return NULL;
 	}
 	FSEventStreamSetDispatchQueue(stream, queue);
-	FSEventStreamStart(stream);
+	if (!FSEventStreamStart(stream)) { dispatch_release(queue); return NULL; }
 	return queue;
 }
 
@@ -111,6 +111,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime/cgo"
+	"slices"
 	"sync"
 	"time"
 	"unsafe"
@@ -143,12 +144,13 @@ type DaemonConfig struct {
 
 // EventRecord is persisted as NDJSON in the crash-safe FSEvents WAL journal.
 type EventRecord struct {
-	Kind       string `json:"kind,omitempty"` // "" / "event" or "meta"
-	VolumeUUID string `json:"volume_uuid,omitempty"`
-	EventID    uint64 `json:"id"`
-	Path       string `json:"path,omitempty"`
-	Flags      uint32 `json:"flags,omitempty"`
-	UnixNS     int64  `json:"ts"`
+	WatchPaths []string `json:"watch_paths,omitempty"`
+	Kind       string   `json:"kind,omitempty"` // "" / "event" or "meta"
+	VolumeUUID string   `json:"volume_uuid,omitempty"`
+	EventID    uint64   `json:"id"`
+	Path       string   `json:"path,omitempty"`
+	Flags      uint32   `json:"flags,omitempty"`
+	UnixNS     int64    `json:"ts"`
 }
 
 // Daemon subscribes to macOS CoreServices FSEventStream and records changed paths
@@ -166,6 +168,7 @@ type Daemon struct {
 	events               []EventRecord
 	dirty                map[string]uint32
 	fullReq              bool
+	fullReqEventID       uint64
 	replayedAfterRestart bool
 	historyDone          bool
 	historyReady         chan struct{}
@@ -190,6 +193,16 @@ func NewDaemon(cfg DaemonConfig) (*Daemon, error) {
 		return nil, err
 	}
 
+	for i, root := range cfg.WatchPaths {
+		abs, err := filepath.Abs(root)
+		if err != nil {
+			return nil, err
+		}
+		cfg.WatchPaths[i], err = filepath.EvalSymlinks(abs)
+		if err != nil {
+			return nil, err
+		}
+	}
 	volUUID, _ := GetVolumeUUID(cfg.WatchPaths[0])
 
 	d := &Daemon{
@@ -213,7 +226,7 @@ func NewDaemon(cfg DaemonConfig) (*Daemon, error) {
 	d.journal = f
 
 	if volUUID != "" {
-		meta := EventRecord{Kind: "meta", VolumeUUID: volUUID, EventID: d.lastID, UnixNS: time.Now().UnixNano()}
+		meta := EventRecord{Kind: "meta", WatchPaths: cfg.WatchPaths, VolumeUUID: volUUID, EventID: d.lastID, UnixNS: time.Now().UnixNano()}
 		if b, mErr := json.Marshal(meta); mErr == nil {
 			_, _ = d.journal.Write(append(b, '\n'))
 		}
@@ -232,18 +245,32 @@ func (d *Daemon) replayJournal() error {
 	defer f.Close()
 
 	var journalUUID string
+	var watchPaths []string
 	sc := bufio.NewScanner(f)
 	sc.Buffer(make([]byte, 64*1024), 4*1024*1024)
 	for sc.Scan() {
 		var rec EventRecord
 		if err := json.Unmarshal(sc.Bytes(), &rec); err != nil {
+			d.fullReq = true
 			continue
 		}
 		if rec.Kind == "meta" {
+			watchPaths = rec.WatchPaths
 			if rec.VolumeUUID != "" {
 				journalUUID = rec.VolumeUUID
 			}
+			if rec.EventID > 0 {
+				if d.minEventID == 0 || rec.EventID < d.minEventID {
+					d.minEventID = rec.EventID
+				}
+				if rec.EventID > d.lastID {
+					d.lastID = rec.EventID
+				}
+			}
 			continue
+		}
+		if rec.Flags&(FlagEventIdsWrapped|FlagKernelDropped|FlagUserDropped|FlagRootChanged) != 0 {
+			d.fullReq = true
 		}
 		if rec.EventID > 0 {
 			if d.minEventID == 0 || rec.EventID < d.minEventID {
@@ -263,7 +290,7 @@ func (d *Daemon) replayJournal() error {
 	}
 
 	// If the volume FSEvents UUID changed (reformat/restore), invalidate stale WAL cursors.
-	if journalUUID != "" && d.volumeUUID != "" && journalUUID != d.volumeUUID {
+	if !slices.Equal(watchPaths, d.cfg.WatchPaths) || journalUUID != d.volumeUUID {
 		d.dirty = make(map[string]uint32, 1024)
 		d.events = nil
 		d.minEventID = 0
@@ -312,7 +339,7 @@ func goFSEventsCallback(
 
 		p := C.GoString(paths[i])
 		if id > 0 {
-			if d.minEventID == 0 {
+			if d.minEventID == 0 || id < d.minEventID {
 				d.minEventID = id
 			}
 			if id > d.lastID {
@@ -321,6 +348,11 @@ func goFSEventsCallback(
 		}
 		if fl&(FlagEventIdsWrapped|FlagKernelDropped|FlagUserDropped|FlagRootChanged) != 0 {
 			d.fullReq = true
+			if id > d.fullReqEventID {
+				d.fullReqEventID = id
+			} else if d.lastID > d.fullReqEventID {
+				d.fullReqEventID = d.lastID
+			}
 		}
 		if p != "" {
 			d.dirty[p] |= fl
@@ -344,14 +376,33 @@ func (d *Daemon) Run(ctx context.Context) error {
 	}
 
 	sinceWhen := C.fsEventsSinceNow()
+	freshStart := false
 	if d.lastID > 0 && !d.fullReq {
 		sinceWhen = C.FSEventStreamEventId(d.lastID)
 	} else {
-		// Starting fresh from now: record current kernel EventID and mark history immediately ready.
-		if cur := GetCurrentEventID(); cur > d.lastID {
-			d.lastID = cur
+		freshStart = true
+		// Starting fresh from now: anchor the daemon's coverage window at the current
+		// kernel EventID and subscribe from that ID so no mutations are missed before
+		// FSEventStreamStart and later events do not shift minEventID past valid cursors.
+		cur := GetCurrentEventID()
+		if cur > 0 {
+			sinceWhen = C.FSEventStreamEventId(cur)
+			d.minEventID = cur
+			if cur > d.lastID {
+				d.lastID = cur
+			}
+			if d.fullReq {
+				d.fullReqEventID = cur
+			}
+			if d.journal != nil {
+				meta := EventRecord{Kind: "meta", WatchPaths: d.cfg.WatchPaths, VolumeUUID: d.volumeUUID, EventID: cur, UnixNS: time.Now().UnixNano()}
+				if b, mErr := json.Marshal(meta); mErr == nil {
+					_, _ = d.journal.Write(append(b, '\n'))
+				}
+			}
+		} else {
+			d.markHistoryReady()
 		}
-		d.markHistoryReady()
 	}
 
 	h := cgo.NewHandle(d)
@@ -365,6 +416,10 @@ func (d *Daemon) Run(ctx context.Context) error {
 	qLabel := C.CString("com.restic.fseventsd")
 	defer C.free(unsafe.Pointer(qLabel))
 	queue := C.startStreamOnSerialQueue(stream, qLabel)
+	if queue == nil {
+		C.FSEventStreamRelease(stream)
+		return fmt.Errorf("fsevents: unable to start stream")
+	}
 
 	defer func() {
 		C.stopAndReleaseStream(stream, queue)
@@ -373,6 +428,15 @@ func (d *Daemon) Run(ctx context.Context) error {
 			_ = d.journal.Close()
 		}
 	}()
+
+	if freshStart {
+		// Flush the fresh stream so FlagHistoryDone is delivered before serving IPC calls.
+		C.FSEventStreamFlushSync(stream)
+		select {
+		case <-d.historyReady:
+		case <-time.After(1 * time.Second):
+		}
+	}
 
 	_ = os.Remove(d.cfg.SocketPath)
 	if err := os.MkdirAll(filepath.Dir(d.cfg.SocketPath), 0755); err != nil {
@@ -393,6 +457,8 @@ func (d *Daemon) Run(ctx context.Context) error {
 		_ = ln.Close()
 	}()
 
+	var clients sync.WaitGroup
+	defer clients.Wait()
 	for {
 		conn, err := ln.Accept()
 		if err != nil {
@@ -401,12 +467,13 @@ func (d *Daemon) Run(ctx context.Context) error {
 			}
 			continue
 		}
-		go d.handleClient(conn)
+		clients.Go(func() { d.handleClient(conn, stream) })
 	}
 }
 
-func (d *Daemon) handleClient(conn net.Conn) {
+func (d *Daemon) handleClient(conn net.Conn, stream C.FSEventStreamRef) {
 	defer conn.Close()
+	_ = conn.SetDeadline(time.Now().Add(10 * time.Second))
 	var req IPCRequest
 	if err := json.NewDecoder(conn).Decode(&req); err != nil {
 		return
@@ -414,19 +481,19 @@ func (d *Daemon) handleClient(conn net.Conn) {
 
 	// Gate query requests until post-crash/post-reboot historical replay finishes so
 	// backups never receive an incomplete dirty set right after daemon startup.
+	var watermark uint64
 	if req.Op == "query" {
 		select {
 		case <-d.historyReady:
 		case <-time.After(5 * time.Second):
 		}
+		// Flush through a boundary sampled before the flush. Callbacks take d.mu.
+		watermark = GetCurrentEventID()
+		C.FSEventStreamFlushSync(stream)
 	}
 
 	d.mu.Lock()
 	var resp IPCResponse
-	curKernel := GetCurrentEventID()
-	if curKernel > d.lastID {
-		d.lastID = curKernel
-	}
 
 	switch req.Op {
 	case "status":
@@ -446,7 +513,8 @@ func (d *Daemon) handleClient(conn net.Conn) {
 		}
 
 	case "query":
-		resp.CurrentEventID = d.lastID
+		resp.WatchPaths = d.cfg.WatchPaths
+		resp.CurrentEventID = watermark
 		resp.MinEventID = d.minEventID
 		resp.VolumeUUID = d.volumeUUID
 		resp.HistoryDone = d.historyDone
@@ -458,7 +526,7 @@ func (d *Daemon) handleClient(conn net.Conn) {
 		}
 
 		uuidMismatch := req.VolumeUUID != "" && d.volumeUUID != "" && req.VolumeUUID != d.volumeUUID
-		cursorTooOld := d.minEventID > 0 && req.SinceEventID > 0 && req.SinceEventID < d.minEventID-1
+		cursorTooOld := d.minEventID > 0 && req.SinceEventID > 0 && req.SinceEventID < d.minEventID
 		resp.FullScanRequired = d.fullReq || !d.historyDone || req.SinceEventID == 0 || uuidMismatch || cursorTooOld
 
 		if !resp.FullScanRequired {
@@ -487,14 +555,34 @@ func (d *Daemon) handleClient(conn net.Conn) {
 		}
 
 	case "commit":
-		if req.CommitEventID >= d.lastID {
-			d.dirty = make(map[string]uint32, 1024)
-			d.events = nil
-			d.minEventID = d.lastID
-			d.fullReq = false
+		if req.CommitEventID > 0 {
+			// Prune events already covered by the committed backup while retaining any
+			// mutations that arrived after CommitEventID (e.g. during upload).
+			kept := d.events[:0]
+			newDirty := make(map[string]uint32, len(d.dirty))
+			for _, ev := range d.events {
+				if ev.EventID > req.CommitEventID {
+					kept = append(kept, ev)
+					newDirty[ev.Path] |= ev.Flags
+				}
+			}
+			if len(kept) == 0 {
+				d.events = nil
+			} else {
+				d.events = kept
+			}
+			d.dirty = newDirty
+			if req.CommitEventID > d.minEventID {
+				d.minEventID = req.CommitEventID
+			}
+			if d.fullReq && req.CommitEventID >= d.fullReqEventID {
+				d.fullReq = false
+				d.fullReqEventID = 0
+			}
 			d.replayedAfterRestart = false
 		}
 		resp.CurrentEventID = d.lastID
+		resp.MinEventID = d.minEventID
 		resp.VolumeUUID = d.volumeUUID
 		resp.HistoryDone = d.historyDone
 	}

@@ -3,6 +3,8 @@ package fsevents
 import (
 	"context"
 	"fmt"
+	"path/filepath"
+	"strings"
 	"time"
 )
 
@@ -59,11 +61,11 @@ type ResolveResult struct {
 // ResolverDeps abstracts OS / IPC dependencies so all 4 FSEvents modes and edge cases
 // can be deterministically verified on both macOS and Linux.
 type ResolverDeps struct {
-	QueryDaemon          func(ctx context.Context, sinceID uint64, volUUID string) (*IPCResponse, error)
-	ReplayFromDisk       func(ctx context.Context, watchPaths []string, sinceID uint64, expectedUUID string) (*IPCResponse, error)
-	GetCurrentEventID    func() uint64
-	GetVolumeUUID        func(path string) (string, error)
-	LookupIDBeforeTime   func(path string, t time.Time) (uint64, error)
+	QueryDaemon        func(ctx context.Context, sinceID uint64, volUUID string) (*IPCResponse, error)
+	ReplayFromDisk     func(ctx context.Context, watchPaths []string, sinceID uint64, expectedUUID string) (*IPCResponse, error)
+	GetCurrentEventID  func() uint64
+	GetVolumeUUID      func(path string) (string, error)
+	LookupIDBeforeTime func(path string, t time.Time) (uint64, error)
 }
 
 // DefaultResolverDeps wires real macOS CoreServices + Unix socket client implementations.
@@ -82,11 +84,45 @@ func DefaultResolverDeps(client *Client) ResolverDeps {
 	}
 }
 
+// coversTargets accepts only watches on the requested directory or an ancestor.
+func coversTargets(roots, targets []string) bool {
+	if len(roots) == 0 || len(targets) == 0 {
+		return false
+	}
+	canonical := func(p string) string {
+		p = normalizeSnapPath(p)
+		if p == apfsDataVolumePrefix {
+			return "/"
+		}
+		if strings.HasPrefix(p, apfsDataVolumePrefix+"/") {
+			return strings.TrimPrefix(p, apfsDataVolumePrefix)
+		}
+		return p
+	}
+	for _, target := range targets {
+		covered := false
+		for _, root := range roots {
+			if !filepath.IsAbs(root) || !filepath.IsAbs(target) {
+				continue
+			}
+			r, t := canonical(root), canonical(target)
+			if r == "/" || r == t || strings.HasPrefix(t, r+"/") {
+				covered = true
+				break
+			}
+		}
+		if !covered {
+			return false
+		}
+	}
+	return true
+}
+
 // ResolveIncrementalPlan chooses the fastest provably-safe incremental strategy among:
-//   1. Live running fseventsd daemon (fine-grained file-level events)
-//   2. Interrupted/restarted fseventsd recovery (uncommitted cursor or reboot replay)
-//   3. Direct macOS /.fseventsd on-disk historical replay (coarse folder-level, matched to cursor or parent snapshot time)
-//   4. Full stat-based scan fallback (never silently misses mutations)
+//  1. Live running fseventsd daemon (fine-grained file-level events)
+//  2. Interrupted/restarted fseventsd recovery (uncommitted cursor or reboot replay)
+//  3. Direct macOS /.fseventsd on-disk historical replay (coarse folder-level, matched to cursor or parent snapshot time)
+//  4. Full stat-based scan fallback (never silently misses mutations)
 func ResolveIncrementalPlan(ctx context.Context, req ResolveRequest, deps ResolverDeps) ResolveResult {
 	now := req.Now
 	if now.IsZero() {
@@ -163,7 +199,7 @@ func ResolveIncrementalPlan(ctx context.Context, req ResolveRequest, deps Resolv
 			if resp.VolumeUUID != "" && curUUID != "" && resp.VolumeUUID != curUUID {
 				return fallback("daemon volume UUID mismatch", nextID, true)
 			}
-			if resp.FullScanRequired {
+			if resp.FullScanRequired || !resp.HistoryDone || !coversTargets(resp.WatchPaths, req.Targets) {
 				return fallback("daemon reported wrapped/dropped events or incomplete history window", nextID, true)
 			}
 			mode := ModeLiveDaemon

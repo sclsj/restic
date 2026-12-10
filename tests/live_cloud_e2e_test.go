@@ -279,9 +279,8 @@ func TestLiveCloudBackToBack(t *testing.T) {
 				if !strings.Contains(out1, "apfs: created local snapshot com.apple.TimeMachine.") {
 					t.Fatalf("%s: expected APFS local snapshot creation in output:\n%s", rem.name, out1)
 				}
-				if !strings.Contains(out1, "apfs: removed local snapshot com.apple.TimeMachine.") {
-					t.Fatalf("%s: expected APFS local snapshot cleanup in output:\n%s", rem.name, out1)
-				}
+				// Note: tmutil deletelocalsnapshots is disabled for now (macOS manages local
+				// snapshot retention) because it blocks ~3m per snapshot via backupd.
 			}
 
 			// 3. Repository integrity check (`check --read-data`) on the live cloud remote.

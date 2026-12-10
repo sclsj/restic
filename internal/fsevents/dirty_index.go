@@ -133,7 +133,7 @@ func (d *DirtyPathIndex) ShouldSkipDir(snPath string) bool {
 }
 
 func normalizeSnapPath(p string) string {
-	p = strings.TrimSpace(p)
+
 	if p == "" {
 		return ""
 	}
@@ -141,12 +141,19 @@ func normalizeSnapPath(p string) string {
 	if !strings.HasPrefix(p, "/") {
 		p = "/" + p
 	}
-	return path.Clean(p)
+	p = path.Clean(p)
+	for _, alias := range []string{"/tmp", "/var", "/etc"} {
+		if p == alias || strings.HasPrefix(p, alias+"/") {
+			return "/private" + p
+		}
+	}
+	return p
 }
 
 // CursorState persists the committed FSEvents cursor along with the macOS volume UUID
 // and parent snapshot binding so reboots, volume reformats, and stale cursors are safely detected.
 type CursorState struct {
+	Selection    string    `json:"selection,omitempty"`
 	EventID      uint64    `json:"event_id"`
 	VolumeUUID   string    `json:"volume_uuid,omitempty"`
 	SnapshotID   string    `json:"snapshot_id,omitempty"`

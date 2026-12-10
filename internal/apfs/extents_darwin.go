@@ -21,9 +21,10 @@ const (
 )
 
 // Darwin's <sys/fcntl.h> defines `struct log2phys` under `#pragma pack(4)` as 20 bytes:
-//   [0:4]   uint32 l2p_flags
-//   [4:12]  int64  l2p_contigbytes (input: max requested; output: actual contiguous bytes)
-//   [12:20] int64  l2p_devoffset   (input: logical offset; output: physical disk offset)
+//
+//	[0:4]   uint32 l2p_flags
+//	[4:12]  int64  l2p_contigbytes (input: max requested; output: actual contiguous bytes)
+//	[12:20] int64  l2p_devoffset   (input: logical offset; output: physical disk offset)
 type packedLog2Phys [20]byte
 
 // QueryExtents inspects an open APFS file descriptor using SEEK_DATA / SEEK_HOLE
@@ -47,6 +48,7 @@ func QueryExtents(f *os.File) (*ExtentMap, error) {
 	}
 
 	fd := int(f.Fd())
+	defer func() { _, _ = syscall.Seek(fd, 0, io.SeekStart) }()
 	var pos int64
 
 	for pos < size {
@@ -122,7 +124,5 @@ func QueryExtents(f *os.File) (*ExtentMap, error) {
 		pos = holeOff
 	}
 
-	// Reset file offset to 0 for callers expecting sequential reads.
-	_, _ = syscall.Seek(fd, 0, io.SeekStart)
 	return em, nil
 }

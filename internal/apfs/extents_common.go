@@ -87,10 +87,11 @@ type CachedExtentBlobs struct {
 // unmodified physical extents share identical (DeviceID, PhysicalOffset, Length) tuples
 // inside the read-only APFS snapshot and are resolved directly without disk reads or hashing.
 type CloneExtentCache struct {
-	mu      sync.RWMutex
-	entries map[PhysicalExtentKey]CachedExtentBlobs
-	Hits    uint64
-	Saved   uint64
+	SnapshotDevice uint64
+	mu             sync.RWMutex
+	entries        map[PhysicalExtentKey]CachedExtentBlobs
+	Hits           uint64
+	Saved          uint64
 }
 
 func NewCloneExtentCache() *CloneExtentCache {
