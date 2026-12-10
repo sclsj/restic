@@ -40,10 +40,11 @@ func TestResolveIncrementalPlanAllFourModesAndEdgeCases(t *testing.T) {
 		}
 		res := ResolveIncrementalPlan(ctx, ResolveRequest{
 			Targets:           []string{"/Users/alice"},
+			Selection:         "test-selection",
 			HasParentSnapshot: true,
 			ParentSnapshotID:  "snap-1",
 			ParentSnapshotAt:  now.Add(-2 * time.Hour),
-			SavedCursor:       CursorState{EventID: 4200, VolumeUUID: volUUID, SnapshotID: "snap-1"},
+			SavedCursor:       CursorState{BaselineVersion: BaselineVersion, Selection: "test-selection", EventID: 4200, VolumeUUID: volUUID, SnapshotID: "snap-1"},
 			Now:               now,
 		}, deps)
 
@@ -76,9 +77,10 @@ func TestResolveIncrementalPlanAllFourModesAndEdgeCases(t *testing.T) {
 		}
 		res := ResolveIncrementalPlan(ctx, ResolveRequest{
 			Targets:           []string{"/Users/alice"},
+			Selection:         "test-selection",
 			HasParentSnapshot: true,
 			ParentSnapshotID:  "snap-1",
-			SavedCursor:       CursorState{EventID: 4100, VolumeUUID: volUUID, SnapshotID: "snap-1"},
+			SavedCursor:       CursorState{BaselineVersion: BaselineVersion, Selection: "test-selection", EventID: 4100, VolumeUUID: volUUID, SnapshotID: "snap-1"},
 			Now:               now,
 		}, deps)
 
@@ -116,9 +118,10 @@ func TestResolveIncrementalPlanAllFourModesAndEdgeCases(t *testing.T) {
 		}
 		res := ResolveIncrementalPlan(ctx, ResolveRequest{
 			Targets:           []string{"/Users/alice"},
+			Selection:         "test-selection",
 			HasParentSnapshot: true,
 			ParentSnapshotID:  "snap-1",
-			SavedCursor:       CursorState{EventID: 4300, VolumeUUID: volUUID, SnapshotID: "snap-1"},
+			SavedCursor:       CursorState{BaselineVersion: BaselineVersion, Selection: "test-selection", EventID: 4300, VolumeUUID: volUUID, SnapshotID: "snap-1"},
 			Now:               now,
 		}, deps)
 
@@ -133,46 +136,28 @@ func TestResolveIncrementalPlanAllFourModesAndEdgeCases(t *testing.T) {
 		}
 	})
 
-	// Mode 3b: Daemon NOT running + NO saved cursor (or cursor bound to a different snapshot)
-	// -> anchor directly to parent snapshot timestamp via LookupIDBeforeTime!
-	t.Run("Mode3b_DiskHistoryAnchoredToParentSnapshotTime", func(t *testing.T) {
+	// Timestamp-only replay is no longer authorized without an exact certificate.
+	t.Run("Mode3b_RejectTimestampOnlyParent", func(t *testing.T) {
 		deps := baseDeps()
-		deps.QueryDaemon = func(context.Context, uint64, string) (*IPCResponse, error) {
-			return nil, errors.New("daemon stopped")
+		deps.LookupIDBeforeTime = func(string, time.Time) (uint64, error) {
+			t.Fatal("timestamp must not authorize reuse")
+			return 0, nil
 		}
-		var probedTime time.Time
-		deps.LookupIDBeforeTime = func(_ string, tm time.Time) (uint64, error) {
-			probedTime = tm
-			return 3800, nil
+		deps.ReplayFromDisk = func(context.Context, []string, uint64, string) (*IPCResponse, error) {
+			t.Fatal("unverified parent must not reach replay")
+			return nil, nil
 		}
-		deps.ReplayFromDisk = func(_ context.Context, _ []string, sinceID uint64, _ string) (*IPCResponse, error) {
-			if sinceID != 3800 {
-				t.Fatalf("expected sinceID=3800 from snapshot time lookup, got %d", sinceID)
-			}
-			return &IPCResponse{
-				CurrentEventID: 5000,
-				VolumeUUID:     volUUID,
-				HistoryDone:    true,
-				DirtyPaths:     []DirtyEntry{{Path: "/Users/alice/Code"}},
-			}, nil
-		}
-		snapTime := now.Add(-6 * time.Hour)
 		res := ResolveIncrementalPlan(ctx, ResolveRequest{
 			Targets:           []string{"/Users/alice"},
+			Selection:         "test-selection",
 			HasParentSnapshot: true,
 			ParentSnapshotID:  "snap-2",
-			ParentSnapshotAt:  snapTime,
-			// Saved cursor belongs to an older pruned snapshot -> must ignore it and use snap-2 timestamp!
-			SavedCursor: CursorState{EventID: 9999, VolumeUUID: volUUID, SnapshotID: "snap-old"},
-			Now:         now,
+			ParentSnapshotAt:  now.Add(-6 * time.Hour),
+			SavedCursor: CursorState{BaselineVersion: BaselineVersion, Selection: "test-selection", EventID: 4000, VolumeUUID: volUUID, SnapshotID: "snap-old"},
+			Now: now,
 		}, deps)
-
-		if res.Mode != ModeDiskHistory || res.DirtyIndex == nil {
-			t.Fatalf("expected ModeDiskHistory via parent snapshot time, got %+v", res)
-		}
-		wantProbe := snapTime.Add(-SnapshotTimeSafetyMargin)
-		if !probedTime.Equal(wantProbe) {
-			t.Fatalf("expected safety-margined probe time %v, got %v", wantProbe, probedTime)
+		if res.Mode != ModeFullScanFallback || res.DirtyIndex != nil {
+			t.Fatalf("unverified parent must be traversed, got %+v", res)
 		}
 	})
 
@@ -195,9 +180,10 @@ func TestResolveIncrementalPlanAllFourModesAndEdgeCases(t *testing.T) {
 	t.Run("Mode4b_VolumeUUIDMismatchFallback", func(t *testing.T) {
 		res := ResolveIncrementalPlan(ctx, ResolveRequest{
 			Targets:           []string{"/Users/alice"},
+			Selection:         "test-selection",
 			HasParentSnapshot: true,
 			ParentSnapshotID:  "snap-1",
-			SavedCursor:       CursorState{EventID: 4000, VolumeUUID: "OLD-UUID-9999", SnapshotID: "snap-1"},
+			SavedCursor:       CursorState{BaselineVersion: BaselineVersion, Selection: "test-selection", EventID: 4000, VolumeUUID: "OLD-UUID-9999", SnapshotID: "snap-1"},
 			Now:               now,
 		}, baseDeps())
 		if res.Mode != ModeFullScanFallback || res.DirtyIndex != nil {
@@ -217,9 +203,10 @@ func TestResolveIncrementalPlanAllFourModesAndEdgeCases(t *testing.T) {
 		}
 		res := ResolveIncrementalPlan(ctx, ResolveRequest{
 			Targets:           []string{"/Users/alice"},
+			Selection:         "test-selection",
 			HasParentSnapshot: true,
 			ParentSnapshotID:  "snap-1",
-			SavedCursor:       CursorState{EventID: 4000, VolumeUUID: volUUID, SnapshotID: "snap-1"},
+			SavedCursor:       CursorState{BaselineVersion: BaselineVersion, Selection: "test-selection", EventID: 4000, VolumeUUID: volUUID, SnapshotID: "snap-1"},
 			Now:               now,
 		}, deps)
 		if res.Mode != ModeFullScanFallback || res.DirtyIndex != nil {
@@ -235,6 +222,7 @@ func TestResolveIncrementalPlanAllFourModesAndEdgeCases(t *testing.T) {
 		}
 		res := ResolveIncrementalPlan(ctx, ResolveRequest{
 			Targets:           []string{"/Users/alice"},
+			Selection:         "test-selection",
 			HasParentSnapshot: true,
 			ParentSnapshotID:  "snap-ancient",
 			ParentSnapshotAt:  now.Add(-90 * 24 * time.Hour),
@@ -250,6 +238,7 @@ func TestResolveIncrementalPlanAllFourModesAndEdgeCases(t *testing.T) {
 	t.Run("Mode4e_ForceFullScan", func(t *testing.T) {
 		res := ResolveIncrementalPlan(ctx, ResolveRequest{
 			Targets:           []string{"/Users/alice"},
+			Selection:         "test-selection",
 			HasParentSnapshot: true,
 			ForceFullScan:     true,
 			SavedCursor:       CursorState{EventID: 4200, VolumeUUID: volUUID},
@@ -375,6 +364,7 @@ func TestResolveIncrementalPlanIncompleteParentAndWatchPathCoverage(t *testing.T
 	}
 	resIncomplete := ResolveIncrementalPlan(ctx, ResolveRequest{
 		Targets:           []string{"/Users/alice"},
+		Selection:         "test-selection",
 		HasParentSnapshot: true,
 		ParentSnapshotID:  "snap-incomplete",
 		ParentSnapshotAt:  now.Add(-5 * time.Minute),
@@ -405,9 +395,10 @@ func TestResolveIncrementalPlanIncompleteParentAndWatchPathCoverage(t *testing.T
 	}
 	resSibling := ResolveIncrementalPlan(ctx, ResolveRequest{
 		Targets:           []string{"/Users/alice"},
+		Selection:         "test-selection",
 		HasParentSnapshot: true,
 		ParentSnapshotID:  "snap-ok",
-		SavedCursor:       CursorState{EventID: 5000, VolumeUUID: volUUID, SnapshotID: "snap-ok"},
+		SavedCursor:       CursorState{BaselineVersion: BaselineVersion, Selection: "test-selection", EventID: 5000, VolumeUUID: volUUID, SnapshotID: "snap-ok"},
 		Now:               now,
 	}, depsSibling)
 	if resSibling.Mode != ModeFullScanFallback || resSibling.DirtyIndex != nil {
@@ -427,9 +418,10 @@ func TestResolveIncrementalPlanIncompleteParentAndWatchPathCoverage(t *testing.T
 	}
 	resFirmlink := ResolveIncrementalPlan(ctx, ResolveRequest{
 		Targets:           []string{"/Users/alice"},
+		Selection:         "test-selection",
 		HasParentSnapshot: true,
 		ParentSnapshotID:  "snap-ok",
-		SavedCursor:       CursorState{EventID: 5000, VolumeUUID: volUUID, SnapshotID: "snap-ok"},
+		SavedCursor:       CursorState{BaselineVersion: BaselineVersion, Selection: "test-selection", EventID: 5000, VolumeUUID: volUUID, SnapshotID: "snap-ok"},
 		Now:               now,
 	}, depsFirmlink)
 	if resFirmlink.Mode != ModeLiveDaemon || resFirmlink.DirtyIndex == nil {
@@ -468,6 +460,7 @@ func TestResolveIncrementalPlanSelectionChangeForcesFullScan(t *testing.T) {
 		HasParentSnapshot: true,
 		ParentSnapshotID:  "snap-1",
 		SavedCursor: CursorState{
+			BaselineVersion: BaselineVersion,
 			Selection:  "sel-hash-v1",
 			EventID:    6000,
 			VolumeUUID: volUUID,
@@ -486,6 +479,7 @@ func TestResolveIncrementalPlanSelectionChangeForcesFullScan(t *testing.T) {
 		HasParentSnapshot: true,
 		ParentSnapshotID:  "snap-1",
 		SavedCursor: CursorState{
+			BaselineVersion: BaselineVersion,
 			Selection:  "sel-hash-v1",
 			EventID:    6000,
 			VolumeUUID: volUUID,
@@ -529,5 +523,122 @@ func TestResolveIncrementalPlanSelectionChangeForcesFullScan(t *testing.T) {
 	got := LoadCursorState(cPath)
 	if got.Selection != want.Selection || got.Incomplete != want.Incomplete {
 		t.Fatalf("CursorState round-trip lost Selection/Incomplete: got %+v, want %+v", got, want)
+	}
+}
+
+func TestBaselineCertificateFailsClosed(t *testing.T) {
+	const uuid = "volume-1"
+	base := ResolveRequest{
+		Targets: []string{"/Users/alice"}, Selection: "selection",
+		HasParentSnapshot: true, ParentSnapshotID: "parent",
+		SavedCursor: CursorState{BaselineVersion: BaselineVersion, Selection: "selection",
+			EventID: 100, VolumeUUID: uuid, SnapshotID: "parent"},
+	}
+	cases := []struct {
+		name string
+		mutate func(*ResolveRequest)
+	}{
+		{"missing cache", func(r *ResolveRequest) { r.SavedCursor = CursorState{} }},
+		{"old schema", func(r *ResolveRequest) { r.SavedCursor.BaselineVersion = 0 }},
+		{"other parent same selection", func(r *ResolveRequest) { r.ParentSnapshotID = "other" }},
+		{"unknown parent", func(r *ResolveRequest) { r.ParentSnapshotID = "" }},
+		{"incomplete", func(r *ResolveRequest) { r.SavedCursor.Incomplete = true }},
+		{"missing selection", func(r *ResolveRequest) { r.Selection = "" }},
+		{"changed selection", func(r *ResolveRequest) { r.Selection = "changed" }},
+		{"unknown UUID", func(r *ResolveRequest) { r.SavedCursor.VolumeUUID = "" }},
+		{"future cursor", func(r *ResolveRequest) { r.SavedCursor.EventID = 201 }},
+		{"zero cursor", func(r *ResolveRequest) { r.SavedCursor.EventID = 0 }},
+		{"older immutable source", func(r *ResolveRequest) {
+			r.SnapshotSource = true
+			r.SourceBoundary = 99
+			r.SourceVolumeUUID = uuid
+		}},
+		{"unknown immutable source boundary", func(r *ResolveRequest) {
+			r.SnapshotSource = true
+			r.SourceVolumeUUID = uuid
+		}},
+		{"other immutable source volume", func(r *ResolveRequest) {
+			r.SnapshotSource = true
+			r.SourceBoundary = 150
+			r.SourceVolumeUUID = "other"
+		}},
+		{"multiple volumes", func(r *ResolveRequest) { r.Targets = []string{"/Users/alice", "/Volumes/other"} }},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			req := base
+			tc.mutate(&req)
+			deps := ResolverDeps{
+				GetCurrentEventID: func() uint64 { return 200 },
+				GetVolumeUUID: func(path string) (string, error) {
+					if path == "/Volumes/other" { return "other", nil }
+					return uuid, nil
+				},
+				QueryDaemon: func(context.Context, uint64, string) (*IPCResponse, error) {
+					t.Fatal("invalid baseline reached daemon")
+					return nil, nil
+				},
+				ReplayFromDisk: func(context.Context, []string, uint64, string) (*IPCResponse, error) {
+					t.Fatal("invalid baseline reached disk replay")
+					return nil, nil
+				},
+				LookupIDBeforeTime: func(string, time.Time) (uint64, error) {
+					t.Fatal("invalid baseline reached timestamp lookup")
+					return 0, nil
+				},
+			}
+			got := ResolveIncrementalPlan(context.Background(), req, deps)
+			if got.Mode != ModeFullScanFallback || got.DirtyIndex != nil {
+				t.Fatalf("unsafe reuse: %+v", got)
+			}
+		})
+	}
+}
+
+func TestCertifiedBaselineRejectsUnprovenDelivery(t *testing.T) {
+	const uuid = "volume-1"
+	req := ResolveRequest{
+		Targets: []string{"/Users/alice"}, Selection: "selection",
+		HasParentSnapshot: true, ParentSnapshotID: "parent",
+		SavedCursor: CursorState{BaselineVersion: BaselineVersion, Selection: "selection",
+			EventID: 100, VolumeUUID: uuid, SnapshotID: "parent"},
+	}
+	for _, tc := range []struct {
+		name string
+		mutate func(*IPCResponse)
+	}{
+		{"missing watermark", func(r *IPCResponse) { r.CurrentEventID = 0 }},
+		{"old watermark", func(r *IPCResponse) { r.CurrentEventID = 199 }},
+		{"missing volume identity", func(r *IPCResponse) { r.VolumeUUID = "" }},
+		{"history starts too late", func(r *IPCResponse) { r.MinEventID = 101 }},
+		{"incomplete replay", func(r *IPCResponse) { r.HistoryDone = false }},
+		{"unrelated watch", func(r *IPCResponse) { r.WatchPaths = []string{"/Users/bob"} }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			resp := IPCResponse{CurrentEventID: 200, MinEventID: 90, VolumeUUID: uuid,
+				HistoryDone: true, WatchPaths: []string{"/Users/alice"}}
+			tc.mutate(&resp)
+			deps := ResolverDeps{
+				GetCurrentEventID: func() uint64 { return 200 },
+				GetVolumeUUID: func(string) (string, error) { return uuid, nil },
+				QueryDaemon: func(context.Context, uint64, string) (*IPCResponse, error) { return &resp, nil },
+			}
+			got := ResolveIncrementalPlan(context.Background(), req, deps)
+			if got.DirtyIndex != nil || got.Mode != ModeFullScanFallback {
+				t.Fatalf("unsafe delivery accepted: %+v", got)
+			}
+		})
+	}
+}
+
+func TestDirtyPathIndexConservativeUnicodeAndCase(t *testing.T) {
+	idx := NewDirtyPathIndex([]DirtyEntry{{Path: "/Users/alice/Folder/caf\u00e9/doc.txt"}})
+	for _, p := range []string{"/Users/alice/folder", "/Users/alice/FOLDER/cafe\u0301"} {
+		if idx.ShouldSkipDir(p) {
+			t.Fatalf("possibly equivalent dirty directory %q must be traversed", p)
+		}
+	}
+	if !idx.ShouldSkipDir("/Users/alice/Other") {
+		t.Fatal("unrelated clean directory should remain eligible")
 	}
 }

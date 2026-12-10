@@ -8,6 +8,9 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"golang.org/x/text/cases"
+	"golang.org/x/text/unicode/norm"
 )
 
 const (
@@ -45,6 +48,7 @@ func NewDirtyPathIndex(entries []DirtyEntry) *DirtyPathIndex {
 	}
 
 	addPath := func(norm string, mustScanSubDirs bool) {
+		norm = dirtyPathKey(norm)
 		if norm == "" {
 			return
 		}
@@ -80,7 +84,9 @@ func NewDirtyPathIndex(entries []DirtyEntry) *DirtyPathIndex {
 		// macOS 12 APFS firmlink normalization: CoreServices may report events under
 		// "/System/Volumes/Data/Users/..." while restic archives "/Users/..." (or vice versa).
 		// Indexing both forms guarantees clean-subtree checks never miss firmlinked mutations.
-		if strings.HasPrefix(norm, apfsDataVolumePrefix+"/") {
+		if norm == apfsDataVolumePrefix {
+			addPath("/", true)
+		} else if strings.HasPrefix(norm, apfsDataVolumePrefix+"/") {
 			stripped := strings.TrimPrefix(norm, apfsDataVolumePrefix)
 			addPath(stripped, mustScan)
 		} else if norm != "/" && !strings.HasPrefix(norm, "/System/Volumes/") {
@@ -113,6 +119,10 @@ func (d *DirtyPathIndex) ShouldSkipDir(snPath string) bool {
 		return false
 	}
 
+	// Fold only for invalidation, never to establish watch coverage.
+	// Collisions on a case-sensitive volume only cause extra traversal.
+	norm = dirtyPathKey(norm)
+
 	// If snPath itself or any descendant is dirty, we cannot skip it.
 	if _, ok := d.ancestors[norm]; ok {
 		return false
@@ -130,6 +140,11 @@ func (d *DirtyPathIndex) ShouldSkipDir(snPath string) bool {
 	}
 
 	return true
+}
+
+// dirtyPathKey widens invalidation to possible equivalent Unicode and case spellings.
+func dirtyPathKey(p string) string {
+	return norm.NFD.String(cases.Fold().String(norm.NFD.String(p)))
 }
 
 func normalizeSnapPath(p string) string {
@@ -152,7 +167,11 @@ func normalizeSnapPath(p string) string {
 
 // CursorState persists the committed FSEvents cursor along with the macOS volume UUID
 // and parent snapshot binding so reboots, volume reformats, and stale cursors are safely detected.
+// BaselineVersion invalidates certificates produced under older safety rules.
+const BaselineVersion = 1
+
 type CursorState struct {
+	BaselineVersion int `json:"baseline_version,omitempty"`
 	Selection    string    `json:"selection,omitempty"`
 	EventID      uint64    `json:"event_id"`
 	VolumeUUID   string    `json:"volume_uuid,omitempty"`
@@ -189,11 +208,23 @@ func SaveCursorState(cursorPath string, st CursorState) error {
 	if err != nil {
 		return err
 	}
-	tmp := cursorPath + ".tmp"
-	if err := os.WriteFile(tmp, raw, 0600); err != nil {
+	f, err := os.CreateTemp(filepath.Dir(cursorPath), ".restic-fsevents-cursor-*")
+	if err != nil {
 		return err
 	}
-	return os.Rename(tmp, cursorPath)
+	defer os.Remove(f.Name())
+	if _, err := f.Write(raw); err != nil {
+		_ = f.Close()
+		return err
+	}
+	if err := f.Sync(); err != nil {
+		_ = f.Close()
+		return err
+	}
+	if err := f.Close(); err != nil {
+		return err
+	}
+	return os.Rename(f.Name(), cursorPath)
 }
 
 // LoadCursor reads the last committed FSEvents EventID for a repository.

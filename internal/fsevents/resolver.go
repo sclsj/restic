@@ -39,7 +39,10 @@ type ResolveRequest struct {
 	Selection         string
 	HasParentSnapshot bool
 	ParentSnapshotID  string
-	ParentSnapshotAt  time.Time
+	ParentSnapshotAt  time.Time // informational; never authorizes subtree reuse
+	SnapshotSource    bool
+	SourceBoundary    uint64
+	SourceVolumeUUID  string
 	ForceFullScan     bool
 	SavedCursor       CursorState
 	MaxDiskHistoryAge time.Duration
@@ -119,156 +122,126 @@ func coversTargets(roots, targets []string) bool {
 	return true
 }
 
-// ResolveIncrementalPlan chooses the fastest provably-safe incremental strategy among:
-//  1. Live running fseventsd daemon (fine-grained file-level events)
-//  2. Interrupted/restarted fseventsd recovery (uncommitted cursor or reboot replay)
-//  3. Direct macOS /.fseventsd on-disk historical replay (coarse folder-level, matched to cursor or parent snapshot time)
-//  4. Full stat-based scan fallback (never silently misses mutations)
-func ResolveIncrementalPlan(ctx context.Context, req ResolveRequest, deps ResolverDeps) ResolveResult {
-	now := req.Now
-	if now.IsZero() {
-		now = time.Now().UTC()
+// baselineRejection is the fail-closed authorization gate. A local cursor is
+// a certificate for one exact successfully committed parent, not a hint about
+// another snapshot's completeness or selection. Missing certificates (including
+// old versions and lost caches) require a traversal.
+func baselineRejection(req ResolveRequest, volumeUUID string, currentID uint64) string {
+	c := req.SavedCursor
+	switch {
+	case req.ForceFullScan:
+		return "--force or unsafe source requested traversal"
+	case !req.HasParentSnapshot:
+		return "no parent snapshot"
+	case c.Incomplete:
+		return "previous baseline was incomplete"
+	case c.BaselineVersion != BaselineVersion:
+		return "missing or obsolete baseline certificate"
+	case req.ParentSnapshotID == "" || c.SnapshotID != req.ParentSnapshotID:
+		return "baseline certificate belongs to a different parent"
+	case req.Selection == "" || c.Selection != req.Selection:
+		return "backup selection cannot be proven equivalent"
+	case volumeUUID == "" || c.VolumeUUID != volumeUUID:
+		return "source volume identity cannot be proven equivalent"
+	case c.EventID == 0 || currentID == 0 || c.EventID > currentID:
+		return "invalid or unknown baseline event boundary"
+	case req.SnapshotSource && (req.SourceBoundary == 0 || req.SourceVolumeUUID != volumeUUID || c.EventID > req.SourceBoundary):
+		return "parent boundary is not valid for the immutable source snapshot"
+	default:
+		return ""
 	}
-	maxAge := req.MaxDiskHistoryAge
-	if maxAge <= 0 {
-		maxAge = DefaultMaxDiskHistoryAge
-	}
+}
 
+// ResolveIncrementalPlan authorizes reuse only with an exact certified baseline
+// and complete event coverage. A parent timestamp is deliberately NOT a
+// substitute: timestamps prove neither completeness nor equivalent selection.
+func ResolveIncrementalPlan(ctx context.Context, req ResolveRequest, deps ResolverDeps) ResolveResult {
 	var curUUID string
 	if len(req.Targets) > 0 && deps.GetVolumeUUID != nil {
-		curUUID, _ = deps.GetVolumeUUID(req.Targets[0])
+		for _, target := range req.Targets {
+			uuid, err := deps.GetVolumeUUID(target)
+			if err != nil || uuid == "" || (curUUID != "" && curUUID != uuid) {
+				curUUID = ""
+				break
+			}
+			curUUID = uuid
+		}
 	}
 	var curKernelID uint64
 	if deps.GetCurrentEventID != nil {
 		curKernelID = deps.GetCurrentEventID()
 	}
 
-	fallback := func(reason string, nextID uint64, usedDaemon bool) ResolveResult {
-		if nextID == 0 {
-			nextID = curKernelID
+	// Traversals establish their boundary before reading source data, never
+	// at a later daemon response. Unknown volumes cannot be certified.
+	fallback := func(reason string, usedDaemon bool) ResolveResult {
+		id := curKernelID
+		if curUUID == "" {
+			id = 0
 		}
 		return ResolveResult{
 			Mode:           ModeFullScanFallback,
 			Reason:         reason,
-			DirtyIndex:     nil,
-			NextCursor:     nextID,
+			NextCursor:     id,
 			VolumeUUID:     curUUID,
 			UsedDaemon:     usedDaemon,
-			ShouldCommitID: nextID,
+			ShouldCommitID: id,
 		}
 	}
-
-	// Explicit --force or first backup with no parent snapshot always requires a full baseline scan,
-	// while still recording the current kernel FSEvents cursor + VolumeUUID for the NEXT incremental run.
-	if req.ForceFullScan {
-		return fallback("--force requested", curKernelID, false)
+	if reason := baselineRejection(req, curUUID, curKernelID); reason != "" {
+		return fallback(reason, false)
 	}
-	if !req.HasParentSnapshot {
-		return fallback("no parent snapshot (recording baseline FSEvents cursor)", curKernelID, false)
-	}
-	if req.SavedCursor.Incomplete && req.SavedCursor.SnapshotID != "" && req.SavedCursor.SnapshotID == req.ParentSnapshotID {
-		return fallback("parent snapshot was incomplete (had source read errors)", curKernelID, false)
-	}
-	if req.Selection != "" && req.SavedCursor.Selection != req.Selection {
-		return fallback("backup selection/exclusions changed since last FSEvents cursor", curKernelID, false)
-	}
-
-	// Detect volume reformat / restore via persistent FSEvents UUID mismatch.
-	if req.SavedCursor.VolumeUUID != "" && curUUID != "" && req.SavedCursor.VolumeUUID != curUUID {
-		return fallback(
-			fmt.Sprintf("volume FSEvents UUID changed (%s -> %s)", req.SavedCursor.VolumeUUID, curUUID),
-			curKernelID,
-			false,
-		)
-	}
-
-	// Determine the anchor EventID: prefer saved cursor matching parent snapshot (or uncommitted cursor
-	// from an interrupted run), otherwise derive from parentSnapshot.Time via /.fseventsd!
 	sinceID := req.SavedCursor.EventID
-	anchorSource := "saved cursor"
-
-	// If the saved cursor came from a DIFFERENT snapshot than the parent snapshot we are diffing
-	// against (e.g. parent was pruned or --parent was manually chosen), ignore the mismatched cursor
-	// and re-anchor to the actual parent snapshot's timestamp.
-	if sinceID > 0 && req.SavedCursor.SnapshotID != "" && req.ParentSnapshotID != "" &&
-		req.SavedCursor.SnapshotID != req.ParentSnapshotID {
-		sinceID = 0
-		anchorSource = "parent snapshot timestamp (cursor bound to different snapshot)"
+	validResponse := func(resp *IPCResponse) bool {
+		return resp != nil && !resp.FullScanRequired && resp.HistoryDone &&
+			resp.VolumeUUID == curUUID && resp.CurrentEventID >= curKernelID &&
+			resp.CurrentEventID >= sinceID
 	}
-
-	// 1) Try live / restarted restic fseventsd daemon first when we have a valid saved cursor.
-	if deps.QueryDaemon != nil && sinceID > 0 {
+	if deps.QueryDaemon != nil {
 		if resp, err := deps.QueryDaemon(ctx, sinceID, curUUID); err == nil && resp != nil {
-			nextID := resp.CurrentEventID
-			if nextID == 0 {
-				nextID = curKernelID
-			}
-			if resp.VolumeUUID != "" && curUUID != "" && resp.VolumeUUID != curUUID {
-				return fallback("daemon volume UUID mismatch", nextID, true)
-			}
-			if resp.FullScanRequired || !resp.HistoryDone || !coversTargets(resp.WatchPaths, req.Targets) {
-				return fallback("daemon reported wrapped/dropped events or incomplete history window", nextID, true)
+			if !validResponse(resp) || resp.MinEventID > sinceID || !coversTargets(resp.WatchPaths, req.Targets) {
+				return fallback("daemon cannot establish complete event coverage", true)
 			}
 			mode := ModeLiveDaemon
-			reason := fmt.Sprintf("live fseventsd daemon (%d dirty entries since cursor %d)", len(resp.DirtyPaths), sinceID)
 			if resp.ReplayedAfterRestart || resp.Mode == string(ModeInterruptedDaemon) {
 				mode = ModeInterruptedDaemon
-				reason = fmt.Sprintf("recovered fseventsd after restart/interruption (%d dirty entries since cursor %d)", len(resp.DirtyPaths), sinceID)
 			}
 			return ResolveResult{
 				Mode:           mode,
-				Reason:         reason,
+				Reason:         fmt.Sprintf("certified daemon history (%d dirty entries since cursor %d)", len(resp.DirtyPaths), sinceID),
 				DirtyIndex:     NewDirtyPathIndex(resp.DirtyPaths),
 				DirtyCount:     len(resp.DirtyPaths),
-				NextCursor:     nextID,
-				VolumeUUID:     firstNonEmpty(resp.VolumeUUID, curUUID),
+				NextCursor:     resp.CurrentEventID,
+				VolumeUUID:     curUUID,
 				UsedDaemon:     true,
-				ShouldCommitID: nextID,
+				ShouldCommitID: resp.CurrentEventID,
 			}
 		}
 	}
-
-	// 2) Daemon not running (or no saved cursor yet): attempt direct on-disk /.fseventsd replay!
-	if sinceID == 0 && !req.ParentSnapshotAt.IsZero() && deps.LookupIDBeforeTime != nil && len(req.Targets) > 0 {
-		age := now.Sub(req.ParentSnapshotAt)
-		if age < 0 || age <= maxAge {
-			probeTime := req.ParentSnapshotAt.Add(-SnapshotTimeSafetyMargin)
-			if lookedUp, err := deps.LookupIDBeforeTime(req.Targets[0], probeTime); err == nil && lookedUp > 0 {
-				if curKernelID == 0 || lookedUp <= curKernelID {
-					sinceID = lookedUp
-					anchorSource = fmt.Sprintf("parent snapshot time %s (-%s margin)", req.ParentSnapshotAt.UTC().Format(time.RFC3339), SnapshotTimeSafetyMargin)
-				}
-			}
-		} else {
-			return fallback(fmt.Sprintf("parent snapshot age %s exceeds /.fseventsd retention limit %s", age.Round(time.Minute), maxAge), curKernelID, false)
-		}
-	}
-
-	if sinceID > 0 && deps.ReplayFromDisk != nil && len(req.Targets) > 0 {
+	if deps.ReplayFromDisk != nil {
 		resp, err := deps.ReplayFromDisk(ctx, req.Targets, sinceID, curUUID)
-		if err == nil && resp != nil {
-			nextID := resp.CurrentEventID
-			if nextID == 0 {
-				nextID = curKernelID
-			}
-			if !resp.FullScanRequired && resp.HistoryDone {
-				return ResolveResult{
-					Mode:           ModeDiskHistory,
-					Reason:         fmt.Sprintf("direct /.fseventsd disk replay from %s (cursor %d -> %d, %d coarse dirty paths)", anchorSource, sinceID, nextID, len(resp.DirtyPaths)),
-					DirtyIndex:     NewDirtyPathIndex(resp.DirtyPaths),
-					DirtyCount:     len(resp.DirtyPaths),
-					NextCursor:     nextID,
-					VolumeUUID:     firstNonEmpty(resp.VolumeUUID, curUUID),
-					UsedDaemon:     false,
-					ShouldCommitID: 0,
-				}
-			}
-			return fallback("on-disk /.fseventsd replay flagged wrapped/dropped/incomplete history", nextID, false)
+		if err != nil {
+			return fallback(fmt.Sprintf("on-disk event replay unavailable (%v)", err), false)
 		}
-		return fallback(fmt.Sprintf("on-disk /.fseventsd replay unavailable (%v)", err), curKernelID, false)
+		if !validResponse(resp) {
+			return fallback("on-disk replay cannot establish complete event coverage", false)
+		}
+		// Disk history may contain coarse directory events; recursively
+		// invalidate every reported path rather than miss changed descendants.
+		entries := append([]DirtyEntry(nil), resp.DirtyPaths...)
+		for i := range entries {
+			entries[i].MustScanSubDirs = true
+		}
+		return ResolveResult{
+			Mode:       ModeDiskHistory,
+			Reason:     fmt.Sprintf("certified disk history (%d dirty entries since cursor %d)", len(entries), sinceID),
+			DirtyIndex: NewDirtyPathIndex(entries),
+			DirtyCount: len(entries),
+			NextCursor: resp.CurrentEventID,
+			VolumeUUID: curUUID,
+		}
 	}
-
-	return fallback("no valid FSEvents daemon or on-disk cursor available", curKernelID, false)
+	return fallback("no valid FSEvents history available", false)
 }
 
 // ClampCursorForAPFSSnapshot guarantees that an APFS snapshot backup never saves or
@@ -280,11 +253,15 @@ func ClampCursorForAPFSSnapshot(plan *ResolveResult, preSnapshotCursor uint64, h
 		return
 	}
 	if preSnapshotCursor == 0 {
+		plan.Mode = ModeFullScanFallback
+		plan.Reason = "unknown immutable source boundary"
+		plan.DirtyIndex = nil
+		plan.DirtyCount = 0
 		plan.NextCursor = 0
 		plan.ShouldCommitID = 0
 		return
 	}
-	if plan.NextCursor == 0 || plan.NextCursor > preSnapshotCursor {
+	if plan.NextCursor > preSnapshotCursor {
 		plan.NextCursor = preSnapshotCursor
 	}
 	if plan.ShouldCommitID > preSnapshotCursor {

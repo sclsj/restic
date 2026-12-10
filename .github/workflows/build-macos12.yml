@@ -18,16 +18,19 @@ jobs:
         with:
           go-version-file: go.mod
 
-      - name: Run Go unit tests (macOS CGo)
+      - name: Install local integration-test dependencies
+        run: |
+          brew install rclone
+          go install github.com/restic/rest-server/cmd/rest-server@master
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+
+      - name: Run complete Go test suite (macOS CGo)
         env:
           CGO_ENABLED: "1"
           MACOSX_DEPLOYMENT_TARGET: "12.0"
+          RESTIC_TEST_FUSE: "false"
         run: |
-          go test -v ./internal/parity/... ./internal/apfs/... ./internal/fsevents/... ./internal/macos/...
-          go test -v ./internal/archiver -run "TestResumeJournal|TestFSEventsIncrementalBackupAllFourModes|TestIncrementalBackupPreservesDarwinSparseExtentsOnUnchangedFile"
-          go test -v ./internal/repository -run "TestResolveStorageProfile|TestAdaptiveThrottleController"
-          go test -v ./internal/backend/rclone -run TestApplyMeasuredProfile
-          go test -v ./internal/restorer -run "TestBuildCoalescedRestorePlan|TestSparseFileRestoreRoundTripAndVerify"
+          go test -count=1 -v ./...
           go test -tags=livecloud -c -o /tmp/livecloud.test ./tests && rm -f /tmp/livecloud.test
 
       - name: Build universal macOS 12 binary (arm64 + amd64)

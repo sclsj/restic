@@ -695,6 +695,7 @@ func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, te
 	targetFS := fs.NewLocal()
 	var apfsHandle *apfs.SnapshotHandle
 	var apfsCursorBound uint64
+	var apfsCursorVolumeUUID string
 	if runtime.GOOS == "darwin" && opts.UseFsSnapshot {
 		// Capture a conservative FSEvents EventID BEFORE creating a fresh APFS snapshot so
 		// the cursor saved on backup completion can never advance past the snapshot's state.
@@ -730,8 +731,13 @@ func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, te
 			// Resuming a pinned snapshot: use the EventID captured before that snapshot was
 			// originally created (0 if absent, which suppresses saving a newer cursor).
 			apfsCursorBound = resumeJournal.Header.FSEventsCursor
+			apfsCursorVolumeUUID = resumeJournal.Header.FSEventsVolumeUUID
+			// A parent selected before remounting this old source can be newer.
+			// Avoid all parent reuse (including stat-based reuse) on resume.
+			parentSnapshot = nil
 		} else {
 			apfsCursorBound = preSnapCursor
+			apfsCursorVolumeUUID = preSnapVolUUID
 			if resumeJournal != nil {
 				if resumeJournal.Header.APFSSnapshotName == "" {
 					_ = resumeJournal.SetAPFSSnapshotName(apfsHandle.Name)
@@ -769,7 +775,7 @@ func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, te
 	// macOS FSEvents 4-mode incremental planning:
 	//   1) live running restic fseventsd daemon (fine-grained file events)
 	//   2) restarted/interrupted fseventsd recovery (uncommitted cursor / post-reboot HistoryDone)
-	//   3) direct macOS /.fseventsd on-disk replay (coarse folder-level, anchored to saved cursor or parent snapshot time)
+	//   3) direct macOS /.fseventsd on-disk replay (coarse folder-level, anchored to a certified parent cursor)
 	//   4) safe full stat-based scan fallback (UUID mismatch, wrapped/dropped events, stale snapshot, or --force)
 	var fseventsClient *fsevents.Client
 	var fseventsCursorPath string
@@ -803,9 +809,16 @@ func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, te
 			HasParentSnapshot: parentSnapshot != nil,
 			ParentSnapshotID:  parentID,
 			ParentSnapshotAt:  parentTime,
-			ForceFullScan:     opts.Force,
+			ForceFullScan:     opts.Force || resumeSnapName != "" || opts.WithAtime,
+			SnapshotSource:    apfsHandle != nil,
+			SourceBoundary:    apfsCursorBound,
+			SourceVolumeUUID:  apfsCursorVolumeUUID,
 			SavedCursor:       savedCursor,
 		}, fsevents.DefaultResolverDeps(fseventsClient))
+		if apfsHandle != nil && (resumeSnapName != "" || apfsCursorVolumeUUID == "" || apfsCursorVolumeUUID != fseventsPlan.VolumeUUID) {
+			// Never certify resumed or unidentifiable immutable sources.
+			apfsCursorBound = 0
+		}
 		fsevents.ClampCursorForAPFSSnapshot(&fseventsPlan, apfsCursorBound, apfsHandle != nil)
 		fseventsDirtyIndex = fseventsPlan.DirtyIndex
 
@@ -966,21 +979,28 @@ func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, te
 		_ = resumeJournal.CloseAndRemove()
 		resumeJournal = nil
 	}
-	if success {
-		if fseventsClient != nil && fseventsPlan.UsedDaemon && fseventsPlan.ShouldCommitID > 0 {
-			_ = fseventsClient.CommitCursor(ctx, fseventsPlan.ShouldCommitID)
-		}
-		if fseventsCursorPath != "" && fseventsPlan.NextCursor > 0 && !opts.DryRun {
-			_ = fsevents.SaveCursorState(fseventsCursorPath, fsevents.CursorState{
+	if success && werr == nil && !opts.DryRun && !id.IsNull() {
+		if fseventsCursorPath != "" && fseventsPlan.NextCursor > 0 && fseventsPlan.VolumeUUID != "" {
+			// Certify only a real, successfully committed repository snapshot.
+			// Write before pruning history. On failure the old certificate
+			// cannot authorize reuse of the new parent.
+			if err := fsevents.SaveCursorState(fseventsCursorPath, fsevents.CursorState{
+				BaselineVersion: fsevents.BaselineVersion,
 				Selection:    fseventsSelection,
 				EventID:      fseventsPlan.NextCursor,
 				VolumeUUID:   fseventsPlan.VolumeUUID,
 				SnapshotID:   id.String(),
 				SnapshotTime: timeStamp,
 				Mode:         string(fseventsPlan.Mode),
-			})
+			}); err != nil {
+				printer.E("warning: unable to certify FSEvents baseline: %v", err)
+			} else if fseventsClient != nil && fseventsPlan.UsedDaemon && fseventsPlan.ShouldCommitID > 0 {
+				if err := fseventsClient.CommitCursor(ctx, fseventsPlan.ShouldCommitID); err != nil {
+					printer.E("warning: unable to commit FSEvents cursor: %v", err)
+				}
+			}
 		}
-	} else if fseventsCursorPath != "" && !opts.DryRun {
+	} else if !success && fseventsCursorPath != "" && !opts.DryRun && !id.IsNull() {
 		// Source read errors occurred: do NOT commit the daemon cursor and explicitly mark
 		// this snapshot incomplete so the next backup cannot reuse its subtrees via FSEvents.
 		_ = fsevents.SaveCursorState(fseventsCursorPath, fsevents.CursorState{
@@ -1034,6 +1054,11 @@ func computeBackupSelectionFingerprint(opts BackupOptions, canonicalTargets []st
 	}
 	payload := struct {
 		Targets             []string `json:"targets"`
+		UseFsSnapshot       bool     `json:"use_fs_snapshot"`
+		APFSSnapshotVolume  string   `json:"apfs_snapshot_volume"`
+		WithAtime           bool     `json:"with_atime"`
+		IgnoreInode         bool     `json:"ignore_inode"`
+		IgnoreCtime         bool     `json:"ignore_ctime"`
 		Excludes            []string `json:"excludes"`
 		InsensitiveExcludes []string `json:"iexcludes"`
 		ExcludeCaches       bool     `json:"exclude_caches"`
@@ -1044,6 +1069,11 @@ func computeBackupSelectionFingerprint(opts BackupOptions, canonicalTargets []st
 		ExcludeCloudFiles   bool     `json:"exclude_cloud_files"`
 	}{
 		Targets:             sortedCopy(canonicalTargets),
+		UseFsSnapshot:       opts.UseFsSnapshot,
+		APFSSnapshotVolume:  opts.APFSSnapshotVolume,
+		WithAtime:           opts.WithAtime,
+		IgnoreInode:         opts.IgnoreInode,
+		IgnoreCtime:         opts.IgnoreCtime,
 		Excludes:            sortedCopy(opts.Excludes),
 		InsensitiveExcludes: sortedCopy(opts.InsensitiveExcludes),
 		ExcludeCaches:       opts.ExcludeCaches,
