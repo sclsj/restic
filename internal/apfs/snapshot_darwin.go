@@ -17,6 +17,7 @@ import (
 
 	"github.com/restic/restic/internal/debug"
 	"github.com/restic/restic/internal/fs"
+	"golang.org/x/sys/unix"
 )
 
 const (
@@ -67,6 +68,7 @@ type SnapshotHandle struct {
 
 	mu          sync.Mutex
 	deviceID    uint64
+	sourceDeviceID uint64
 	pinFD       int // Open O_RDONLY|O_DIRECTORY fd on MountPoint prevents apfs_vfsop_unmount & tmutil pruning
 	closed      bool
 	keepOnClose bool
@@ -84,8 +86,31 @@ func CreateOrResumeSnapshot(ctx context.Context, cfg SnapshotConfig) (*SnapshotH
 	if cfg.MountBaseDir == "" {
 		cfg.MountBaseDir = "/var/run/restic-apfs"
 		if err := os.MkdirAll(cfg.MountBaseDir, 0700); err != nil {
-			cfg.MountBaseDir = os.TempDir()
+			cfg.MountBaseDir = fallbackMountBase()
 		}
+	}
+	if err := ensurePrivateMountBase(cfg.MountBaseDir); err != nil {
+		return nil, err
+	}
+	var sourceFS syscall.Statfs_t
+	if err := syscall.Statfs(cfg.VolumePath, &sourceFS); err != nil {
+		return nil, fmt.Errorf("apfs: stat source volume: %w", err)
+	}
+	sourceRoot, err := filepath.EvalSymlinks(cfg.VolumePath)
+	if err != nil {
+		return nil, err
+	}
+	kernelRoot, err := filepath.EvalSymlinks(statfsString(sourceFS.Mntonname[:]))
+	if err != nil || sourceRoot != kernelRoot || statfsString(sourceFS.Fstypename[:]) != "apfs" {
+		return nil, fmt.Errorf("apfs: source must be an APFS volume mount root")
+	}
+	sourceName := statfsString(sourceFS.Mntfromname[:])
+	if !strings.HasPrefix(sourceName, "/dev/") || strings.Contains(sourceName, "@") {
+		return nil, fmt.Errorf("apfs: source is not an identifiable live APFS volume")
+	}
+	var sourceStat syscall.Stat_t
+	if err := syscall.Stat(cfg.VolumePath, &sourceStat); err != nil {
+		return nil, err
 	}
 	msgf := cfg.MessageHandler
 	if msgf == nil {
@@ -115,35 +140,67 @@ func CreateOrResumeSnapshot(ctx context.Context, cfg SnapshotConfig) (*SnapshotH
 		msgf("apfs: created local snapshot %s on %s\n", snapName, cfg.VolumePath)
 	}
 
+	if dateStamp == "" || snapName != SnapshotPrefix+dateStamp+".local" {
+		return nil, fmt.Errorf("apfs: unsupported snapshot identity %q", snapName)
+	}
 	mountPoint := filepath.Join(cfg.MountBaseDir, "snap-"+dateStamp)
 	if err := os.MkdirAll(mountPoint, 0700); err != nil {
 		return nil, fmt.Errorf("apfs: mkdir mount point %q: %w", mountPoint, err)
 	}
 
+	fi, err := os.Lstat(mountPoint)
+	if err != nil || !fi.IsDir() || fi.Mode()&os.ModeSymlink != 0 {
+		return nil, fmt.Errorf("apfs: unsafe snapshot mount point %q", mountPoint)
+	}
+	mountPoint, err = filepath.EvalSymlinks(mountPoint)
+	if err != nil {
+		return nil, err
+	}
+	mountedByUs := false
 	if !isMounted(mountPoint) {
 		if err := mountAPFSSnapshot(ctx, snapName, cfg.VolumePath, mountPoint); err != nil {
 			_ = os.Remove(mountPoint)
 			return nil, err
 		}
+		mountedByUs = true
 	}
 
 	// Open a read-only directory FD on the mount root. On macOS 12 APFS, a mounted
 	// snapshot with an open VFS vnode reference returns EBUSY to both `diskspaced`
 	// low-space thinning and `tmutil thinlocalsnapshots`, preventing automatic pruning.
-	pinFD, err := syscall.Open(mountPoint, syscall.O_RDONLY|syscall.O_DIRECTORY|syscall.O_CLOEXEC, 0)
+	pinFD, err := syscall.Open(mountPoint, syscall.O_RDONLY|syscall.O_DIRECTORY|syscall.O_CLOEXEC|syscall.O_NOFOLLOW, 0)
 	if err != nil {
-		_ = unmountSnapshot(mountPoint)
+		if mountedByUs { _ = unmountSnapshot(mountPoint) }
 		return nil, fmt.Errorf("apfs: failed to acquire kernel pin fd on %q: %w", mountPoint, err)
 	}
 
+	var mountedFS syscall.Statfs_t
+	if err := syscall.Fstatfs(pinFD, &mountedFS); err == nil {
+		err = verifySnapshotMount(mountedFS, mountPoint, snapName, sourceName)
+		if err != nil {
+			_ = syscall.Close(pinFD)
+			if mountedByUs { _ = unmountSnapshot(mountPoint) }
+			return nil, err
+		}
+	} else {
+		_ = syscall.Close(pinFD)
+		if mountedByUs { _ = unmountSnapshot(mountPoint) }
+		return nil, err
+	}
 	var st syscall.Stat_t
 	if err := syscall.Fstat(pinFD, &st); err != nil {
 		_ = syscall.Close(pinFD)
-		_ = unmountSnapshot(mountPoint)
+		if mountedByUs { _ = unmountSnapshot(mountPoint) }
 		return nil, err
+	}
+	if st.Dev == sourceStat.Dev {
+		_ = syscall.Close(pinFD)
+		if mountedByUs { _ = unmountSnapshot(mountPoint) }
+		return nil, fmt.Errorf("apfs: snapshot device is not distinct from live source")
 	}
 	handle := &SnapshotHandle{
 		deviceID:    uint64(st.Dev),
+		sourceDeviceID: uint64(sourceStat.Dev),
 		Name:        snapName,
 		DateStamp:   dateStamp,
 		VolumePath:  cfg.VolumePath,
@@ -156,6 +213,46 @@ func CreateOrResumeSnapshot(ctx context.Context, cfg SnapshotConfig) (*SnapshotH
 
 	debug.Log("apfs: mounted and pinned %s at %s (fd=%d)", snapName, mountPoint, pinFD)
 	return handle, nil
+}
+
+func fallbackMountBase() string {
+	return filepath.Join(os.TempDir(), fmt.Sprintf("restic-apfs-%d", os.Geteuid()))
+}
+
+func ensurePrivateMountBase(dir string) error {
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		return err
+	}
+	fi, err := os.Lstat(dir)
+	if err != nil {
+		return err
+	}
+	st, ok := fi.Sys().(*syscall.Stat_t)
+	if !ok || !fi.IsDir() || fi.Mode().Perm()&0077 != 0 || int(st.Uid) != os.Geteuid() {
+		return fmt.Errorf("apfs: mount base %q must be a private directory owned by the current user", dir)
+	}
+	return nil
+}
+
+func statfsString(s []int8) string {
+	b := make([]byte, 0, len(s))
+	for _, c := range s {
+		if c == 0 {
+			break
+		}
+		b = append(b, byte(c))
+	}
+	return string(b)
+}
+
+func verifySnapshotMount(st syscall.Statfs_t, mountPoint, snapName, sourceName string) error {
+	actualMount, err := filepath.EvalSymlinks(statfsString(st.Mntonname[:]))
+	if err != nil || actualMount != mountPoint ||
+		statfsString(st.Fstypename[:]) != "apfs" || st.Flags&unix.MNT_RDONLY == 0 ||
+		statfsString(st.Mntfromname[:]) != snapName+"@"+sourceName {
+		return fmt.Errorf("apfs: mount %q is not the expected read-only snapshot %q of %q", mountPoint, snapName, sourceName)
+	}
+	return nil
 }
 
 func (h *SnapshotHandle) DeviceID() uint64 { return h.deviceID }
@@ -312,20 +409,133 @@ func NewSnapshotFS(base fs.FS, handle *SnapshotHandle) *SnapshotFS {
 	return &SnapshotFS{FS: base, Handle: handle}
 }
 
-func (s *SnapshotFS) OpenFile(name string, flag int, metadataOnly bool) (fs.File, error) {
+// resolveChecked must never turn an uncovered path into a live filesystem read.
+// Resolve symlinks within the immutable tree before handing a path to fs.Local;
+// the last symlink is retained when callers ask to archive the link itself.
+func (s *SnapshotFS) resolveChecked(name string, noFollow bool) (string, error) {
 	abs, err := s.FS.Abs(name)
+	if err != nil {
+		return "", err
+	}
+	h := s.Handle
+	if h.deviceID == 0 || h.sourceDeviceID == 0 {
+		return "", fmt.Errorf("apfs: snapshot device identity is missing")
+	}
+	mapped := h.ResolveSnapshotPath(abs)
+	// Resolve the mount root, including macOS's /var and /tmp aliases.
+	root, err := filepath.EvalSymlinks(h.MountPoint)
+	if err != nil {
+		return "", err
+	}
+	inside := func(p, base string) bool {
+		rel, err := filepath.Rel(base, p)
+		return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
+	}
+	if !inside(mapped, h.MountPoint) {
+		return "", fmt.Errorf("apfs: source %q is outside the selected snapshot volume", abs)
+	}
+	// A live mount may cover a directory in the snapshot's backing volume.
+	// Reject rather than accidentally back up the hidden mountpoint directory.
+	live := abs
+	if h.VolumePath == DefaultDataVolume {
+		for _, alias := range []string{"/tmp", "/var", "/etc"} {
+			if live == alias || strings.HasPrefix(live, alias+"/") {
+				live = "/private"+live
+				break
+			}
+		}
+	}
+	var liveStat syscall.Stat_t
+	if err := syscall.Lstat(live, &liveStat); err == nil {
+		if uint64(liveStat.Dev) != h.sourceDeviceID {
+			return "", fmt.Errorf("apfs: source %q is on a different volume", abs)
+		}
+	} else if !os.IsNotExist(err) {
+		return "", fmt.Errorf("apfs: cannot verify source volume for %q: %w", abs, err)
+	}
+	var resolved string
+	if mapped == h.MountPoint {
+		resolved = root
+	} else if noFollow {
+		parent, err := filepath.EvalSymlinks(filepath.Dir(mapped))
+		if err != nil {
+			return "", err
+		}
+		resolved = filepath.Join(parent, filepath.Base(mapped))
+	} else {
+		resolved, err = filepath.EvalSymlinks(mapped)
+		if err != nil {
+			return "", err
+		}
+	}
+	if !inside(resolved, root) {
+		return "", fmt.Errorf("apfs: source %q escapes its snapshot through a symlink", abs)
+	}
+	return resolved, nil
+}
+
+type snapshotFile struct {
+	fs.File
+	deviceID uint64
+}
+
+func (f *snapshotFile) Stat() (*fs.ExtendedFileInfo, error) {
+	fi, err := f.File.Stat()
 	if err != nil {
 		return nil, err
 	}
-	return s.FS.OpenFile(s.Handle.ResolveSnapshotPath(abs), flag, metadataOnly)
+	if fi.DeviceID != f.deviceID {
+		return nil, fmt.Errorf("apfs: opened file belongs to a different device")
+	}
+	return fi, nil
+}
+
+func (f *snapshotFile) MakeReadable() error {
+	if err := f.File.MakeReadable(); err != nil {
+		return err
+	}
+	_, err := f.Stat()
+	return err
+}
+
+// Preserve access to the underlying descriptor for immutable extent queries.
+func (f *snapshotFile) OSFile() *os.File {
+	if provider, ok := f.File.(interface{ OSFile() *os.File }); ok {
+		return provider.OSFile()
+	}
+	return nil
+}
+
+func (s *SnapshotFS) OpenFile(name string, flag int, metadataOnly bool) (fs.File, error) {
+	resolved, err := s.resolveChecked(name, flag&fs.O_NOFOLLOW != 0)
+	if err != nil {
+		return nil, err
+	}
+	file, err := s.FS.OpenFile(resolved, flag, metadataOnly)
+	if err != nil {
+		return nil, err
+	}
+	checked := &snapshotFile{File:file, deviceID:s.Handle.deviceID}
+	if _, err := checked.Stat(); err != nil {
+		_ = file.Close()
+		return nil, err
+	}
+	return checked, nil
 }
 
 func (s *SnapshotFS) Lstat(name string) (*fs.ExtendedFileInfo, error) {
-	abs, err := s.FS.Abs(name)
+	resolved, err := s.resolveChecked(name, true)
 	if err != nil {
 		return nil, err
 	}
-	return s.FS.Lstat(s.Handle.ResolveSnapshotPath(abs))
+	fi, err := s.FS.Lstat(resolved)
+	if err != nil {
+		return nil, err
+	}
+	if fi.DeviceID != s.Handle.deviceID {
+		return nil, fmt.Errorf("apfs: source %q is not on the snapshot device", name)
+	}
+	return fi, nil
 }
 
 // LocalSnapshotInfo describes an APFS local snapshot and whether restic currently has it mounted.
@@ -368,10 +578,18 @@ func ListLocalSnapshots(ctx context.Context, volumePath, mountBaseDir string) ([
 			VolumePath: volumePath,
 		}
 		if stamp != "" {
-			for _, base := range []string{mountBaseDir, os.TempDir()} {
+			for _, base := range []string{mountBaseDir, fallbackMountBase()} {
 				mp := filepath.Join(base, "snap-"+stamp)
 				if isMounted(mp) {
-					info.MountPoint = mp
+					// Never infer ownership from a timestamp alone. Verify the
+					// mount is the exact expected snapshot of this volume.
+					var mountedFS, liveFS syscall.Statfs_t
+					canonical, err := filepath.EvalSymlinks(mp)
+					if err != nil || syscall.Statfs(mp, &mountedFS) != nil || syscall.Statfs(volumePath, &liveFS) != nil ||
+						verifySnapshotMount(mountedFS, canonical, info.Name, statfsString(liveFS.Mntfromname[:])) != nil {
+						continue
+					}
+					info.MountPoint = canonical
 					info.Mounted = true
 					break
 				}

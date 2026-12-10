@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"syscall"
 
 	"github.com/restic/restic/internal/fs"
 )
@@ -44,7 +45,13 @@ func TestSnapshotFSResolvesRelativeAndSymlinkPathsIntoSnapshot(t *testing.T) {
 		t.Fatalf("write snap doc: %v", err)
 	}
 
+	var fakeStat syscall.Stat_t
+	if err := syscall.Stat(snapMount, &fakeStat); err != nil { t.Fatal(err) }
+	var liveStat syscall.Stat_t
+	if err := syscall.Stat(liveDir, &liveStat); err != nil { t.Fatal(err) }
 	handle := &SnapshotHandle{
+		deviceID: uint64(fakeStat.Dev),
+		sourceDeviceID: uint64(liveStat.Dev),
 		Name:       "com.apple.TimeMachine.2026-12-10-050000.local",
 		DateStamp:  "2026-12-10-050000",
 		VolumePath: DefaultDataVolume,
@@ -95,5 +102,52 @@ func TestSnapshotFSResolvesRelativeAndSymlinkPathsIntoSnapshot(t *testing.T) {
 	n, _ := f.Read(buf)
 	if got := string(buf[:n]); got != "SNAPSHOT-IMMUTABLE" {
 		t.Fatalf("SnapshotFS.OpenFile relative bypassed snapshot: got %q, want %q", got, "SNAPSHOT-IMMUTABLE")
+	}
+	// Even a same-device absolute symlink must not escape the snapshot.
+	if err := os.Symlink(folderDir, filepath.Join(filepath.Dir(snapDocDir), "escape")); err != nil { t.Fatal(err) }
+	if f, err := sfs.OpenFile("escape/doc.txt", 0, false); err == nil {
+		_ = f.Close()
+		t.Fatal("intermediate symlink escaped snapshot")
+	}
+	if _, err := sfs.Lstat("escape/doc.txt"); err == nil { t.Fatal("Lstat escaped snapshot") }
+	if fi, err := sfs.Lstat("escape"); err != nil || fi.Mode&os.ModeSymlink == 0 { t.Fatalf("final symlink must be archivable: %v %v", fi, err) }
+	if f, err := sfs.OpenFile("/usr/bin/sh", 0, false); err == nil {
+		_ = f.Close()
+		t.Fatal("uncovered path read from live filesystem")
+	}
+	wrong := &SnapshotHandle{VolumePath: handle.VolumePath, MountPoint: handle.MountPoint, deviceID: handle.deviceID+1, sourceDeviceID: handle.sourceDeviceID}
+	if f, err := NewSnapshotFS(fs.NewLocal(), wrong).OpenFile("folder/doc.txt", 0, false); err == nil {
+		_ = f.Close()
+		t.Fatal("unverified device accepted")
+	}
+}
+
+func TestVerifySnapshotMountIdentity(t *testing.T) {
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil { t.Fatal(err) }
+	var st syscall.Statfs_t
+	set := func(dst []int8, s string) {
+		clear(dst)
+		for i := range s { dst[i] = int8(s[i]) }
+	}
+	set(st.Mntonname[:], root)
+	set(st.Fstypename[:], "apfs")
+	set(st.Mntfromname[:], "snapshot@/dev/disk1s1")
+	st.Flags = 1 // MNT_RDONLY
+	if err := verifySnapshotMount(st, root, "snapshot", "/dev/disk1s1"); err != nil { t.Fatal(err) }
+	for _, tc := range []struct{
+		name string
+		mutate func(*syscall.Statfs_t)
+	}{
+		{"wrong snapshot", func(s *syscall.Statfs_t) { set(s.Mntfromname[:], "other@/dev/disk1s1") }},
+		{"wrong volume", func(s *syscall.Statfs_t) { set(s.Mntfromname[:], "snapshot@/dev/disk2s1") }},
+		{"not read-only", func(s *syscall.Statfs_t) { s.Flags = 0 }},
+		{"wrong filesystem", func(s *syscall.Statfs_t) { set(s.Fstypename[:], "hfs") }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			bad := st
+			tc.mutate(&bad)
+			if err := verifySnapshotMount(bad, root, "snapshot", "/dev/disk1s1"); err == nil { t.Fatal("wrong mount identity accepted") }
+		})
 	}
 }
