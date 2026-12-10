@@ -1,0 +1,43 @@
+name: Build and Test macOS 12 Universal Binary
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build-macos:
+    runs-on: macos-14
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Go 1.26
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Run Go unit tests (macOS CGo)
+        env:
+          CGO_ENABLED: "1"
+          MACOSX_DEPLOYMENT_TARGET: "12.0"
+        run: |
+          go test -v ./internal/parity/... ./internal/apfs/... ./internal/fsevents/... ./internal/macos/...
+          go test -v ./internal/archiver -run TestResumeJournal
+          go test -v ./internal/repository -run "TestResolveStorageProfile|TestAdaptiveThrottleController"
+          go test -v ./internal/restorer -run TestBuildCoalescedRestorePlan
+
+      - name: Build universal macOS 12 binary (arm64 + amd64)
+        run: |
+          chmod +x ./packaging/macos/build-macos12.sh
+          ./packaging/macos/build-macos12.sh
+          ./dist-macos12/restic-macos version
+          ./dist-macos12/restic-macos parity --help
+          ./dist-macos12/restic-macos fseventsd --help
+
+      - name: Upload macOS universal binary artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: restic-macos12-universal
+          path: dist-macos12/restic-macos
