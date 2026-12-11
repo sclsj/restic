@@ -226,6 +226,8 @@ func goFSEventsHistoryCallback(
 		}
 		if p != "" {
 			hc.dirty[p] |= fl
+		} else {
+			hc.fullReq = true
 		}
 	}
 }
@@ -262,19 +264,7 @@ func ReplayFromDisk(ctx context.Context, watchPaths []string, sinceEventID uint6
 		}, nil
 	}
 
-	// If no kernel FSEvents have occurred anywhere on the machine since sinceEventID,
-	// zero dirty paths exist and we don't even need to open a stream.
-	if sinceEventID == curID {
-		return &IPCResponse{
-			CurrentEventID:   curID,
-			VolumeUUID:       volUUID,
-			FullScanRequired: false,
-			HistoryDone:      true,
-			Mode:             string(ModeDiskHistory),
-			DirtyPaths:       nil,
-		}, nil
-	}
-
+	// Even equal event IDs are not a proof of delivery: establish a stream and flush it.
 	cfArr := C.histCreateCFPathArray(C.int(len(watchPaths)))
 	defer C.histReleaseCFPathArray(cfArr)
 	for _, p := range watchPaths {
@@ -299,6 +289,10 @@ func ReplayFromDisk(ctx context.Context, watchPaths []string, sinceEventID uint6
 	qLabel := C.CString("com.restic.fsevents.history")
 	defer C.free(unsafe.Pointer(qLabel))
 	queue := C.histStartStream(stream, qLabel)
+	if queue == nil {
+		C.FSEventStreamRelease(stream)
+		return nil, fmt.Errorf("fsevents: unable to start history stream")
+	}
 	defer C.histStopStream(stream, queue)
 
 	timeoutCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
@@ -316,13 +310,12 @@ func ReplayFromDisk(ctx context.Context, watchPaths []string, sinceEventID uint6
 		}, fmt.Errorf("fsevents: disk history replay timed out waiting for HistoryDone: %w", timeoutCtx.Err())
 	}
 
+	// Only certify a boundary sampled before synchronous delivery.
+	finalID := GetCurrentEventID()
+	C.FSEventStreamFlushSync(stream)
 	hc.mu.Lock()
 	defer hc.mu.Unlock()
-
-	finalID := curID
-	if hc.lastID > finalID {
-		finalID = hc.lastID
-	}
+	if finalID < curID { hc.fullReq = true }
 
 	resp := &IPCResponse{
 		CurrentEventID:   finalID,

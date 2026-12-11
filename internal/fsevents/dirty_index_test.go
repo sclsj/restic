@@ -90,3 +90,14 @@ func TestFSEventsCursorPersistenceRoundTrip(t *testing.T) {
 		t.Fatalf("expected 0 on corrupt cursor file, got %d", got)
 	}
 }
+
+func TestDirtyIndexRejectsUnknownAndDirectoryEvents(t *testing.T) {
+	for _, event := range []DirtyEntry{{Path:""},{Path:"relative/path"},{Path:"/system/volumes/data"}} {
+		if NewDirtyPathIndex([]DirtyEntry{event}).ShouldSkipDir("/Users/alice/documents") {
+			t.Fatalf("unknown or volume-root event allowed reuse: %+v",event)
+		}
+	}
+	idx:=NewDirtyPathIndex([]DirtyEntry{{Path:"/system/volumes/data/Users/alice/folder",Flags:flagItemIsDirBit}})
+	if idx.ShouldSkipDir("/Users/alice/folder/descendant") {t.Fatal("directory event did not invalidate descendants")}
+	if !idx.ShouldSkipDir("/Users/alice/other") {t.Fatal("unrelated subtree unnecessarily invalidated")}
+}

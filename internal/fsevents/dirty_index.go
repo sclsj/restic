@@ -21,6 +21,7 @@ const (
 	// directories always force recursive subtree scanning.
 	flagItemRenamedBit uint32 = 0x00000800
 	flagMustScanBit    uint32 = 0x00000001
+	flagItemIsDirBit   uint32 = 0x00020000
 )
 
 // DirtyPathIndex indexes coalesced FSEvents dirty paths so the restic archiver can
@@ -72,24 +73,26 @@ func NewDirtyPathIndex(entries []DirtyEntry) *DirtyPathIndex {
 	}
 
 	for _, e := range entries {
-		norm := normalizeSnapPath(e.Path)
-		if norm == "" {
+		if !filepath.IsAbs(e.Path) {
+			// Invalid or unlocatable events cannot certify any subtree.
+			addPath("/", true)
 			continue
 		}
+		norm := dirtyPathKey(normalizeSnapPath(e.Path))
 		// Treat both explicit MustScanSubDirs and ItemRenamed as recursive subtree scans
 		// so moved/renamed directories never leave stale or missing descendants.
-		mustScan := e.MustScanSubDirs || (e.Flags&(flagMustScanBit|flagItemRenamedBit) != 0)
+		mustScan := e.MustScanSubDirs || (e.Flags&(flagMustScanBit|flagItemRenamedBit|flagItemIsDirBit) != 0)
 		addPath(norm, mustScan)
 
 		// macOS 12 APFS firmlink normalization: CoreServices may report events under
 		// "/System/Volumes/Data/Users/..." while restic archives "/Users/..." (or vice versa).
 		// Indexing both forms guarantees clean-subtree checks never miss firmlinked mutations.
-		if norm == apfsDataVolumePrefix || norm == "/" {
+		if norm == dirtyPathKey(apfsDataVolumePrefix) || norm == "/" {
 			addPath("/", true)
-		} else if strings.HasPrefix(norm, apfsDataVolumePrefix+"/") {
-			stripped := strings.TrimPrefix(norm, apfsDataVolumePrefix)
+		} else if strings.HasPrefix(norm, dirtyPathKey(apfsDataVolumePrefix)+"/") {
+			stripped := strings.TrimPrefix(norm, dirtyPathKey(apfsDataVolumePrefix))
 			addPath(stripped, mustScan)
-		} else if norm != "/" && !strings.HasPrefix(norm, "/System/Volumes/") {
+		} else if norm != "/" && !strings.HasPrefix(norm, dirtyPathKey("/System/Volumes/")) {
 			addPath(apfsDataVolumePrefix+norm, mustScan)
 		}
 	}
@@ -158,7 +161,7 @@ func normalizeSnapPath(p string) string {
 	}
 	p = path.Clean(p)
 	for _, alias := range []string{"/tmp", "/var", "/etc"} {
-		if p == alias || strings.HasPrefix(p, alias+"/") {
+		if strings.EqualFold(p, alias) || (len(p) > len(alias) && strings.EqualFold(p[:len(alias)], alias) && p[len(alias)] == '/') {
 			return "/private" + p
 		}
 	}
@@ -168,7 +171,7 @@ func normalizeSnapPath(p string) string {
 // CursorState persists the committed FSEvents cursor along with the macOS volume UUID
 // and parent snapshot binding so reboots, volume reformats, and stale cursors are safely detected.
 // BaselineVersion invalidates certificates produced under older safety rules.
-const BaselineVersion = 2
+const BaselineVersion = 3
 
 type CursorState struct {
 	BaselineVersion int `json:"baseline_version,omitempty"`

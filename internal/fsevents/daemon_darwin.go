@@ -379,16 +379,15 @@ func goFSEventsCallback(
 
 		p := C.GoString(paths[i])
 		if id > 0 {
-			if d.minEventID == 0 || id < d.minEventID {
-				d.minEventID = id
-			}
+			// The retained-history floor is monotonic. A delayed callback must
+			// never undo pruning and reauthorize an older cursor.
 			if id > d.lastID {
 				d.lastID = id
 			}
 		}
-		if id == 0 || fl&(FlagEventIdsWrapped|FlagKernelDropped|FlagUserDropped|FlagRootChanged|FlagMount|FlagUnmount) != 0 {
+		if p == "" || id == 0 || fl&(FlagEventIdsWrapped|FlagKernelDropped|FlagUserDropped|FlagRootChanged|FlagMount|FlagUnmount) != 0 {
 			d.fullReq = true
-			if id == 0 || fl&(FlagEventIdsWrapped|FlagRootChanged|FlagMount|FlagUnmount) != 0 {
+			if p == "" || id == 0 || fl&(FlagEventIdsWrapped|FlagRootChanged|FlagMount|FlagUnmount) != 0 {
 				// The watched source identity/ordering is no longer proven. Only
 				// a fresh epoch can clear this failure, not a cursor commit.
 				d.journalFailed = true

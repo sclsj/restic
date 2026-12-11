@@ -606,6 +606,17 @@ func (s *SnapshotFS) ArchiveOnlyAncestor(name string) bool {
 		s.Handle.ResolveSnapshotPath(abs) == abs
 }
 
+// MetadataPath resolves metadata-only platform filters against the immutable
+// source. Never pass a live pathname to a snapshot-specific exclusion filter.
+func (s *SnapshotFS) MetadataPath(name string) (string,error) {
+	p,err:=s.resolveChecked(name,true)
+	if err!=nil {return "",err}
+	fi,err:=s.FS.Lstat(p)
+	if err!=nil {return "",err}
+	if fi.DeviceID!=s.Handle.deviceID {return "",fmt.Errorf("apfs: metadata outside snapshot")}
+	return p,nil
+}
+
 func (s *SnapshotFS) OpenFile(name string, flag int, metadataOnly bool) (fs.File, error) {
 	resolved, err := s.resolveChecked(name, flag&fs.O_NOFOLLOW != 0)
 	if err != nil {

@@ -112,6 +112,12 @@ func IsDatalessCloudPlaceholder(path string) bool {
 // IsTimeMachineExcluded checks whether a path carries the macOS Time Machine exclusion xattr
 // or matches system ephemeral paths (/private/var/vm, .Spotlight-V100, .fseventsd).
 func IsTimeMachineExcluded(path string) bool {
+	return IsTimeMachineExcludedAt(path,path)
+}
+
+// IsTimeMachineExcludedAt separates the logical path policy from xattrs on
+// the actual backing filesystem (which may be a mounted APFS snapshot).
+func IsTimeMachineExcludedAt(path, metadataPath string) bool {
 	base := filepath.Base(path)
 	switch base {
 	case ".Spotlight-V100", ".fseventsd", ".Trashes", ".DocumentRevisions-V100", "MobileBackups":
@@ -121,7 +127,7 @@ func IsTimeMachineExcluded(path string) bool {
 	if strings.HasPrefix(clean, "/private/var/vm") || strings.HasPrefix(clean, "/System/Volumes/VM") {
 		return true
 	}
-	val, err := xattr.LGet(path, TimeMachineExcludeXattr)
+	val, err := xattr.LGet(metadataPath, TimeMachineExcludeXattr)
 	return err == nil && len(val) > 0
 }
 

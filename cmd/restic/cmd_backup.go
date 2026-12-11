@@ -793,8 +793,14 @@ func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, te
 	var fseventsPlan fsevents.ResolveResult
 	var fseventsDirtyIndex *fsevents.DirtyPathIndex
 	var fseventsSelection string
+	var fseventsTargets []string
+	var fseventsCoverageOK bool
 	if runtime.GOOS == "darwin" && opts.UseFSEvents && !opts.Stdin {
 		canonicalTargets := canonicalizeFSEventsTargets(targets)
+		fseventsTargets = canonicalTargets
+		coverageErr := fsevents.ValidateSourceCoverage(canonicalTargets)
+		fseventsCoverageOK = coverageErr == nil
+		if coverageErr != nil && !gopts.JSON { printer.P("fsevents: source coverage unavailable: %v\n",coverageErr) }
 		fseventsSelection = computeBackupSelectionFingerprint(opts, canonicalTargets, targets...)
 		repoIDStr := repo.Config().ID.String()
 		cursorDir := gopts.CacheDir
@@ -822,7 +828,7 @@ func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, te
 			HasParentSnapshot: parentSnapshot != nil,
 			ParentSnapshotID:  parentID,
 			ParentSnapshotAt:  parentTime,
-			ForceFullScan:     opts.Force || resumeSnapName != "" || opts.WithAtime,
+			ForceFullScan:     opts.Force || resumeSnapName != "" || opts.WithAtime || !fseventsCoverageOK || opts.ExcludeCloudFiles || len(opts.ExcludeIfPresent)>0 || opts.ExcludeCaches,
 			SnapshotSource:    apfsHandle != nil,
 			SourceBoundary:    apfsCursorBound,
 			SourceVolumeUUID:  apfsCursorVolumeUUID,
@@ -833,6 +839,12 @@ func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, te
 			apfsCursorBound = 0
 		}
 		fsevents.ClampCursorForAPFSSnapshot(&fseventsPlan, apfsCursorBound, apfsHandle != nil)
+		if !fseventsCoverageOK || opts.ExcludeCloudFiles || len(opts.ExcludeIfPresent)>0 || opts.ExcludeCaches {
+			// Dynamic policies or cross-volume sources cannot establish a
+			// certified baseline without a stronger coverage proof.
+			fseventsPlan.NextCursor=0
+			fseventsPlan.ShouldCommitID=0
+		}
 		fseventsDirtyIndex = fseventsPlan.DirtyIndex
 
 		if !gopts.JSON {
@@ -881,14 +893,22 @@ func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, te
 	}
 
 	if runtime.GOOS == "darwin" {
+		metadataPath := func(item string) (string,error) {
+			if source,ok:=targetFS.(interface{MetadataPath(string)(string,error)});ok {return source.MetadataPath(item)}
+			return item,nil
+		}
 		if opts.ExcludeTMExcluded {
 			rejectByNameFuncs = append(rejectByNameFuncs, func(item string) bool {
-				return macos.IsTimeMachineExcluded(item)
+				p,err:=metadataPath(item)
+				// A mapping failure must not exclude a source silently. The
+				// normal archiver read will report the inaccessible path.
+				return err==nil && macos.IsTimeMachineExcludedAt(item,p)
 			})
 		}
 		if opts.ExcludeCloudFiles {
 			rejectByNameFuncs = append(rejectByNameFuncs, func(item string) bool {
-				return macos.IsDatalessCloudPlaceholder(item)
+				p,err:=metadataPath(item)
+				return err==nil && macos.IsDatalessCloudPlaceholder(p)
 			})
 		}
 	}
@@ -995,7 +1015,7 @@ func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, te
 		resumeJournal = nil
 	}
 	if success.Load() && werr == nil && !opts.DryRun && !id.IsNull() {
-		if fseventsCursorPath != "" && fseventsPlan.NextCursor > 0 && fseventsPlan.VolumeUUID != "" {
+		if fseventsCursorPath != "" && fseventsPlan.NextCursor > 0 && fseventsPlan.VolumeUUID != "" && fseventsCoverageOK && fsevents.ValidateSourceCoverage(fseventsTargets)==nil {
 			// Certify only a real, successfully committed repository snapshot.
 			// Write before pruning history. On failure the old certificate
 			// cannot authorize reuse of the new parent.
