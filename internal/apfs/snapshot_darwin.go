@@ -81,7 +81,7 @@ type SnapshotHandle struct {
 }
 
 // CreateOrResumeSnapshot creates a fresh APFS local snapshot via
-// `tmutil localsnapshot /System/Volumes/Data/` (or attaches to ExistingName on resume),
+// `tmutil localsnapshot` (or attaches to ExistingName on resume),
 // mounts it read-only via `mount_apfs -s`, and holds a kernel-level directory pin
 // so macOS diskspaced / tmutil thinlocalsnapshots cannot purge it mid-backup.
 func CreateOrResumeSnapshot(ctx context.Context, cfg SnapshotConfig) (*SnapshotHandle, error) {
@@ -419,14 +419,15 @@ func (h *SnapshotHandle) ResolveSnapshotPath(logicalPath string) string {
 }
 
 func createLocalSnapshot(ctx context.Context, volumePath string) (string, string, error) {
-	// Ensure trailing slash matches `tmutil localsnapshot /System/Volumes/Data/`
-	volArg := strings.TrimRight(volumePath, "/") + "/"
-	cmd := exec.CommandContext(ctx, "/usr/bin/tmutil", "localsnapshot", volArg)
+	// The documented localsnapshot verb takes no mount-point argument. It
+	// may create snapshots of multiple Time Machine source volumes. We
+	// independently require a newly created UUID on the requested volume.
+	cmd := exec.CommandContext(ctx, "/usr/bin/tmutil", "localsnapshot")
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
 	if err := cmd.Run(); err != nil {
-		return "", "", fmt.Errorf("apfs: tmutil localsnapshot %s failed: %w (%s)", volArg, err, strings.TrimSpace(stderr.String()))
+		return "", "", fmt.Errorf("apfs: tmutil localsnapshot failed for requested source %s: %w (stdout=%q stderr=%q); check Time Machine source eligibility and Full Disk Access", volumePath, err, strings.TrimSpace(stdout.String()), strings.TrimSpace(stderr.String()))
 	}
 
 	out := stdout.String()

@@ -1,0 +1,48 @@
+# Final macOS validation checklist
+
+This procedure is for the final validation handoff, not a request to run it now.
+Use an isolated checkout of the exact candidate commit and disposable test
+repositories. Do not use an existing production repository, home directory,
+or live backup as a test fixture.
+
+## Automated gates
+
+- Full Go suite and critical-package race tests.
+- Real FSEvents disk replay, daemon restart, and actual CLI restore comparison.
+- Legacy sparse layout, clone byte verification, journal process death and
+  commit-boundary lost-acknowledgement tests.
+- Benchmark report and universal binary build; record actual runner OS.
+- Privileged APFS test: actual new UUID, read-only mount, immutable contents
+  after live change, reject wrong UUID, remount exact UUID. A failure is a
+  release blocker for APFS, even when other gates pass.
+
+## Final target-machine gates (deferred)
+
+On the target Mac, record `sw_vers`, `uname -m`, `go version` and
+`rclone version`. Run the following only after a candidate has been selected:
+
+1. Build the candidate with `bash packaging/macos/build-macos12.sh`.
+2. Run the isolated nonprivileged CLI test:
+   `bash packaging/macos/test-local-cli.sh ./dist-macos12/restic-macos`.
+3. Compile the privileged APFS test to a private temporary directory and run it
+   with explicit root approval and Full Disk Access:
+   `go test -c -o "$PRIVATE_TEST_DIR/apfs-test" ./internal/apfs`, then
+   `sudo env RESTIC_TEST_PRIVILEGED_APFS=1 "$PRIVATE_TEST_DIR/apfs-test" -test.v -test.run '^TestPrivilegedSnapshotMountAndResume$' -test.timeout 5m`.
+   Set PRIVATE_TEST_DIR using mktemp -d first. This creates a real local
+   snapshot and does not delete any Time Machine snapshots.
+4. Run the live-cloud suite only against explicitly selected, disposable
+   remote test folders. The script requires explicit Box/OneDrive remote names.
+   Run without APFS first, then with APFS after the privileged test passes.
+   Use --keep-remote to retain evidence when desired. Failed repositories are
+   retained. Never supply existing repository paths; no production repository
+   should be used or modified.
+5. Confirm full restored file inventory and logical hashes, sparse size,
+   hardlinks, xattrs, exclusions, repository check --read-data and failure
+   handling. Record which optimized modes actually ran rather than treating
+   a fallback as evidence that the optimization worked.
+6. Report test failures and logs without passwords, access tokens, rclone
+   configuration contents or private filenames. Keep the old binary and
+   independent backups until the candidate has been validated.
+
+This is a verification checklist, not a proof of all OS/cloud behaviors.
+Provider-level multipart upload continuation is not implemented.

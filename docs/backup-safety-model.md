@@ -99,3 +99,27 @@ during a REST upload against a disposable local directory. It verifies prior
 objects, requires the interrupted operation to report failure, reopens the
 backend, and verifies the retried content. It exercises process and transport
 failure, but not the actual Box or Microsoft Graph service.
+
+## Hosted verification and release gate
+
+The privileged integration probe must execute actual snapshot creation, mount,
+read-after-live-mutation, unmount, wrong-UUID rejection, and correct-UUID resume.
+A failed probe is not equivalent to a pass. Hosted macOS 26.x runners are not
+Monterey 12.x; root privileges alone do not guarantee Time Machine eligibility
+or Full Disk Access. The production create command uses the documented
+`tmutil localsnapshot` verb (no mount-point argument) and separately verifies
+that a new snapshot UUID appeared on the requested source volume. It can create
+snapshots on other Time Machine source volumes too; the program never deletes
+those snapshots. A failed create or identity check returns an error, not a live
+filesystem fallback.
+
+The disposable nonprivileged CLI integration (`packaging/macos/test-local-cli.sh`)
+checks actual daemon events, offline edits, exclusion changes, restores and
+hardlinks. The benchmark compares filesystem operation counts as well as time;
+identical tree IDs are not required when synthetic ancestors change metadata.
+
+Do not designate a build production-ready merely because unit tests pass. The
+release candidate must pass the full ordinary and race suites, the real CLI
+integration, and content comparisons. Privileged APFS and real cloud tests
+must be reported separately with the actual OS and provider. A hosted failure
+before snapshot creation leaves that feature unverified, not waived.
