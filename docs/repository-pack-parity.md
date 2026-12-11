@@ -10,7 +10,7 @@ Fixed 10 data + 2 parity shards (roughly 20% extra raw storage, plus a small bin
 
 ## Publication
 
-Finalize original encrypted pack -> hash -> save original pack -> generate and save sidecar -> verify acknowledged sidecar size -> store pack in index -> snapshot publication through the existing archiver. Failed sidecar upload or size mismatch prevents publishing this pack in the index. The backend Save contract is the durability assumption; size checking is not a full read-back integrity test. Interrupted operations may leave orphan packs/sidecars. Never delete automatically in this iteration. Existing packs are not retroactively protected. Deduplication can reuse unprotected old packs. A sidecar for a completely missing pack cannot restore it: two parity shards cannot reconstruct ten missing data shards.
+Finalize original encrypted pack -> hash -> save original pack -> generate and save sidecar -> verify uploaded sidecar length and SHA-256 by readback -> store pack in index -> snapshot publication through the existing archiver. Failed sidecar upload or readback mismatch prevents publishing this pack in the index. The sidecar is read back with a bounded reader and compared to the exact ciphertext digest before indexing. This detects same-length corruption and adds approximately 20% of new pack bytes as download traffic. It does not guarantee that the provider will retain the verified object indefinitely. Interrupted operations may leave orphan packs/sidecars. Never delete automatically in this iteration. Existing packs are not retroactively protected. Deduplication can reuse unprotected old packs. A sidecar for a completely missing pack cannot restore it: two parity shards cannot reconstruct ten missing data shards.
 
 ## Reads
 
@@ -18,4 +18,12 @@ Finalize original encrypted pack -> hash -> save original pack -> generate and s
 
 ## Verification still required
 
-Run full hosted suite, fault injection before/after parity save, real rclone local rehearsal with FEC, then actual disposable Box and OneDrive corruption/recovery. Never corrupt production objects. Test exact restore and unrecoverable failures, stock compatibility, prune/repack lifecycle and sidecar inventory before production recommendation.
+The initial hosted suite passed. The transport harness now tests new disposable repositories through actual rclone object operations, with two-shard corruption, truncation, unrecoverable three-shard damage, tampered sidecars, read-only recovery, and final raw integrity check. Run hosted rehearsal first, then actual providers. Never corrupt production objects. Test exact restore and unrecoverable failures, stock compatibility, prune/repack lifecycle and sidecar inventory before production recommendation.
+
+## Transport validation
+
+```sh
+bash packaging/macos/run-live-cloud-e2e.sh --pack-parity-test --box Box: --onedrive OneDriveB: --keep-remote
+```
+
+No sudo or APFS snapshots are required. Stop other processes sharing the same rotating OAuth credentials during testing. The harness uses unique newly initialized repository paths; it never selects an existing repository to corrupt. A successful restore with FEC must leave the damaged cloud object unchanged; a raw check must report it. After negative cases, original ciphertext and parity bytes are restored by the test and a raw check must pass. Hosted tests use disposable local rclone backends, not live providers. Existing repositories still need a separate verified backfill and lifecycle management command; do not mistake this fresh-repository transport test for coverage of an existing repository.

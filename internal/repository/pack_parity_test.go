@@ -66,19 +66,28 @@ func TestEncryptedPackParityRecovery(t *testing.T){
 	if _,err:=reopened.LoadBlob(t.Context(),bh,nil);err==nil{t.Fatal("tampered parity accepted")}
 }
 
-type parityFailBackend struct{backend.Backend; partial bool}
+type parityFailBackend struct{backend.Backend; mode string}
 func (b *parityFailBackend) SupportsPackParity()bool{return true}
 func (b *parityFailBackend) Save(ctx context.Context,h backend.Handle,rd backend.RewindReader)error{
 	if h.Type==backend.ParityFile{
-		if b.partial{return b.Backend.Save(ctx,h,backend.NewByteReader([]byte("partial"),b.Hasher()))}
+		switch b.mode{
+		case "partial":
+			return b.Backend.Save(ctx,h,backend.NewByteReader([]byte("partial"),b.Hasher()))
+		case "same-size":
+			raw,err:=io.ReadAll(rd);if err!=nil{return err}
+			raw[len(raw)/2]^=1
+			return b.Backend.Save(ctx,h,backend.NewByteReader(raw,b.Hasher()))
+		case "lost-ack":
+			if err:=b.Backend.Save(ctx,h,rd);err!=nil{return err}
+		}
 		return fmt.Errorf("injected parity upload failure")
 	}
 	return b.Backend.Save(ctx,h,rd)
 }
 func TestParityFailurePreventsIndexPublication(t *testing.T){
-	for _,partial:=range []bool{false,true}{
-		t.Run(fmt.Sprint(partial),func(t *testing.T){
-			b:=&parityFailBackend{Backend:TestBackend(t),partial:partial}
+	for _,mode:=range []string{"fail","partial","same-size","lost-ack"}{
+		t.Run(mode,func(t *testing.T){
+			b:=&parityFailBackend{Backend:TestBackend(t),mode:mode}
 			r,_:=TestRepositoryWithBackend(t,b,2,Options{PackParity:true})
 			raw:=[]byte("must not publish")
 			if err:=saveParityFixture(t,r,raw);err==nil{t.Fatal("failed parity upload reported success")}

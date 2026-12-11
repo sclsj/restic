@@ -3,6 +3,7 @@ package repository
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"fmt"
 	"io"
 	"os"
@@ -40,11 +41,20 @@ func (r *Repository) savePackParity(ctx context.Context,id restic.ID,f *os.File)
 	sealed:=r.key.Seal(append([]byte(nil),nonce...),nonce,plaintext,nil)
 	h:=parityHandle(id)
 	if err:=r.be.Save(ctx,h,backend.NewByteReader(sealed,r.be.Hasher()));err!=nil{return fmt.Errorf("parity upload for %v: %w",id,err)}
-	// The backend's successful Save is the publication acknowledgement.
-	// A size check also catches a provider returning success for truncation.
-	fi,err:=r.be.Stat(ctx,h)
-	if err!=nil{return fmt.Errorf("parity stat for %v: %w",id,err)}
-	if fi.Size!=int64(len(sealed)){return fmt.Errorf("parity upload for %v: unexpected size",id)}
+	// Verify the actual uploaded object, not merely its size. Parity is
+	// never auto-cached by the repository cache. Bound reads to the expected
+	// length plus one, and recompute the digest on every retry.
+	want:=sha256.Sum256(sealed)
+	err=r.be.Load(ctx,h,0,0,func(rd io.Reader)error{
+		hash:=sha256.New()
+		n,e:=io.Copy(hash,io.LimitReader(rd,int64(len(sealed))+1))
+		if e!=nil{return e}
+		if n!=int64(len(sealed))||!bytes.Equal(hash.Sum(nil),want[:]){
+			return fmt.Errorf("parity: uploaded object differs from original")
+		}
+		return nil
+	})
+	if err!=nil{return fmt.Errorf("parity readback for %v: %w",id,err)}
 	return nil
 }
 

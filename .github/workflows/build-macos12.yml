@@ -90,6 +90,16 @@ jobs:
             -restic-bin="$PWD/dist-macos12/restic-macos" \
             -box-remote="$root/box" -onedrive-remote="$root/onedrive"
 
+      - name: Rehearse actual encrypted pack corruption through rclone
+        run: |
+          set -euo pipefail
+          root="$(mktemp -d /private/tmp/restic-rclone-fec-XXXXXX)"
+          trap 'rm -rf "$root"' EXIT
+          mkdir "$root/box" "$root/onedrive"
+          RCLONE_CONFIG=/dev/null go test -v -count=1 -tags=livecloud -timeout=15m ./tests -run '^TestLiveCloudPackParity$' \
+            -restic-bin="$PWD/dist-macos12/restic-macos" \
+            -box-remote="$root/box" -onedrive-remote="$root/onedrive"
+
       - name: Upload macOS universal binary artifact
         uses: actions/upload-artifact@v4
         with:

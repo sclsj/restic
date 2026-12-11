@@ -26,6 +26,7 @@ Options:
   --bin <path>              path to restic-macos binary (default: ./dist-macos12/restic-macos)
   --with-apfs-snapshot      also enable --use-fs-snapshot (requires sudo / Full Disk Access)
   --snapshot-diff-benchmark run dedicated five-backup comparison benchmark (requires --with-apfs-snapshot)
+  --pack-parity-test        test encrypted pack corruption and read recovery (no sudo required)
   --keep-remote             keep temporary cloud test folders after completion
   -h, --help                show this help
 
@@ -41,6 +42,7 @@ while [[ $# -gt 0 ]]; do
     --bin) RESTIC_BIN="$2"; shift 2 ;;
     --with-apfs-snapshot) EXTRA_FLAGS+=("-with-apfs-snapshot"); shift ;;
     --snapshot-diff-benchmark) TEST_NAME=TestLiveCloudSnapshotDiff; shift ;;
+    --pack-parity-test) TEST_NAME=TestLiveCloudPackParity; shift ;;
     --keep-remote) EXTRA_FLAGS+=("-keep-remote"); shift ;;
     -h|--help) usage; exit 0 ;;
     *) echo "Unknown option: $1" >&2; usage; exit 1 ;;
@@ -90,6 +92,9 @@ if [[ ! -x "${RESTIC_BIN}" ]]; then
   exit 1
 fi
 
+if [[ "$TEST_NAME" == TestLiveCloudPackParity && " ${EXTRA_FLAGS[*]} " == *" -with-apfs-snapshot "* ]]; then
+  echo "Parity corruption test does not use APFS snapshots; omit --with-apfs-snapshot." >&2; exit 1
+fi
 if [[ "$TEST_NAME" == TestLiveCloudSnapshotDiff ]]; then
   if [[ "$(id -u)" != 0 || " ${EXTRA_FLAGS[*]} " != *" -with-apfs-snapshot "* ]]; then
     echo "Snapshot-diff benchmark requires sudo and --with-apfs-snapshot." >&2; exit 1
