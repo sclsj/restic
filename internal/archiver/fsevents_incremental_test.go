@@ -1,7 +1,10 @@
 package archiver
 
 import (
+	"bytes"
 	"context"
+	"fmt"
+	"math/rand"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -418,5 +421,159 @@ func TestFSEventsRelativeAndSymlinkedTargetCapturesDaemonEdit(t *testing.T) {
 	got3 := readArchivedFileBytes(t, ctx, repo, *snap3.Tree, "/folder/doc")
 	if string(got3) != "three-via-symlink" {
 		t.Fatalf("symlinked relative target missed daemon-recorded edit: got %q, want %q", string(got3), "three-via-symlink")
+	}
+}
+
+
+// Compare logical bytes, not chunk IDs: a different valid chunking strategy
+// must not produce a false failure. Sources stay quiescent between the
+// optimized and reference snapshots.
+func assertLogicalSnapshotEqual(t *testing.T, repo restic.Loader, got, want *data.Snapshot) {
+	t.Helper()
+	gotNodes := map[string]*data.Node{}
+	wantNodes := map[string]*data.Node{}
+	collectTreeFiles(t,repo,*got.Tree,"",gotNodes)
+	collectTreeFiles(t,repo,*want.Tree,"",wantNodes)
+	if len(gotNodes)!=len(wantNodes) { t.Fatalf("different path counts: got %d want %d",len(gotNodes),len(wantNodes)) }
+	read := func(n *data.Node) []byte {
+		var out bytes.Buffer
+		for _, id := range n.Content {
+			b,err:=repo.LoadBlob(t.Context(),restic.BlobHandle{Type:restic.DataBlob,ID:id},nil)
+			if err!=nil { t.Fatal(err) }
+			out.Write(b)
+		}
+		if uint64(out.Len())!=n.Size { t.Fatalf("wrong logical length for %q",n.Name) }
+		return out.Bytes()
+	}
+	for path,w:=range wantNodes {
+		g,ok:=gotNodes[path]
+		if !ok { t.Fatalf("missing path %q",path) }
+		// Compare semantic filesystem metadata, independently of the repository
+		// IDs of data and directory objects.
+		if g.Type!=w.Type || g.Mode!=w.Mode || g.UID!=w.UID || g.GID!=w.GID ||
+			g.Links!=w.Links || g.LinkTarget!=w.LinkTarget || !g.ModTime.Equal(w.ModTime) || !g.ChangeTime.Equal(w.ChangeTime) {
+			t.Fatalf("metadata mismatch for %q: got %+v want %+v",path,g,w)
+		}
+		if g.Type==data.NodeTypeFile && !bytes.Equal(read(g),read(w)) {
+			t.Fatalf("logical contents differ for %q",path)
+		}
+	}
+}
+
+func TestEventDirtyFileAndHardlinkOverrideUnchangedStat(t *testing.T) {
+	root:=t.TempDir()
+	t.Chdir(root)
+	for _, dir:=range []string{"src/a","src/b"} {
+		if err:=os.MkdirAll(dir,0700);err!=nil {t.Fatal(err)}
+	}
+	a,b:="src/a/file","src/b/alias"
+	if err:=os.WriteFile(a,[]byte("one"),0600);err!=nil {t.Fatal(err)}
+	if err:=os.Link(a,b);err!=nil {t.Skipf("hardlinks unavailable: %v",err)}
+	fi,err:=os.Stat(a);if err!=nil {t.Fatal(err)}
+	repo:=repository.TestRepository(t)
+	ctx:=t.Context()
+	parent,id,_,err:=New(repo,fs.NewLocal(),Options{}).Snapshot(ctx,[]string{"src"},SnapshotOptions{})
+	if err!=nil {t.Fatal(err)}
+	parent,err=data.LoadSnapshot(ctx,repo,id);if err!=nil {t.Fatal(err)}
+	if err:=os.WriteFile(a,[]byte("two"),0600);err!=nil {t.Fatal(err)}
+	if err:=os.Chtimes(a,fi.ModTime(),fi.ModTime());err!=nil {t.Fatal(err)}
+	abs,err:=filepath.Abs(a);if err!=nil {t.Fatal(err)}
+	index:=fsevents.NewDirtyPathIndex([]fsevents.DirtyEntry{{Path:abs}})
+	optimized:=New(repo,fs.NewLocal(),Options{FSEventsDirtyIndex:index})
+	optimized.ChangeIgnoreFlags=ChangeIgnoreCtime
+	got,_,_,err:=optimized.Snapshot(ctx,[]string{"src"},SnapshotOptions{ParentSnapshot:parent})
+	if err!=nil {t.Fatal(err)}
+	want,_,_,err:=New(repo,fs.NewLocal(),Options{}).Snapshot(ctx,[]string{"src"},SnapshotOptions{})
+	if err!=nil {t.Fatal(err)}
+	assertLogicalSnapshotEqual(t,repo,got,want)
+	// Verify the previous immutable backup remains unchanged.
+	if old:=readArchivedFileBytes(t,ctx,repo,*parent.Tree,"/src/a/file");string(old)!="one" {
+		t.Fatalf("old snapshot was mutated: %q",old)
+	}
+}
+
+func TestCertifiedIncrementalDifferentialSequence(t *testing.T) {
+	const seed int64=37129
+	rng:=rand.New(rand.NewSource(seed))
+	root:=t.TempDir()
+	t.Chdir(root)
+	for _, dir:=range []string{"src/a","src/b","src/quiet"} {
+		if err:=os.MkdirAll(dir,0700);err!=nil {t.Fatal(err)}
+	}
+	for _, name:=range []string{"src/a/file0","src/b/file1","src/quiet/keep","src/quiet/excluded.txt"} {
+		if err:=os.WriteFile(name,[]byte("initial"),0600);err!=nil {t.Fatal(err)}
+	}
+	abs,err:=filepath.Abs("src");if err!=nil {t.Fatal(err)}
+	abs,err=filepath.EvalSymlinks(abs);if err!=nil {t.Fatal(err)}
+	repo:=repository.TestRepository(t)
+	ctx:=t.Context()
+	var parents []*data.Snapshot
+	var cursor fsevents.CursorState
+	var eventID uint64=100
+	exclude:=false
+	for step:=0;step<24;step++ {
+		t.Logf("seed=%d step=%d",seed,step)
+		var entries []fsevents.DirtyEntry
+		if step>0 {
+			dir:=[]string{"a","b"}[rng.Intn(2)]
+			name:=filepath.Join("src",dir,fmt.Sprintf("file%d",rng.Intn(5)))
+			switch rng.Intn(4) {
+			case 0,1:
+				// Preserve size and mtime on overwrite to exercise event-based
+				// invalidation even when stat-based reuse would accept it.
+				old,statErr:=os.Stat(name)
+				if err:=os.WriteFile(name,[]byte(fmt.Sprintf("%07d",step)),0600);err!=nil {t.Fatal(err)}
+				if statErr==nil {
+					if err:=os.Chtimes(name,old.ModTime(),old.ModTime());err!=nil {t.Fatal(err)}
+				}
+				entries=append(entries,fsevents.DirtyEntry{Path:filepath.Join(abs,dir,filepath.Base(name))})
+			case 2:
+				if err:=os.Remove(name);err!=nil&&!os.IsNotExist(err) {t.Fatal(err)}
+				entries=append(entries,fsevents.DirtyEntry{Path:filepath.Join(abs,dir,filepath.Base(name))})
+			case 3:
+				to:=filepath.Join("src",dir,fmt.Sprintf("moved%d",step))
+				if err:=os.Rename(name,to);err!=nil&&!os.IsNotExist(err) {t.Fatal(err)}
+				entries=append(entries,fsevents.DirtyEntry{Path:filepath.Join(abs,dir),MustScanSubDirs:true})
+			}
+		}
+		if step%7==0 {exclude=!exclude}
+		selection:=fmt.Sprintf("exclude=%v",exclude)
+		eventID+=100
+		var parent *data.Snapshot
+		if len(parents)>0 {parent=parents[len(parents)-1]}
+		if step>1 && step%9==0 {parent=parents[0]}
+		req:=fsevents.ResolveRequest{Targets:[]string{abs},Selection:selection,SavedCursor:cursor}
+		if parent!=nil {req.HasParentSnapshot=true;req.ParentSnapshotID=parent.ID().String()}
+		if step%11==0 {req.SavedCursor=fsevents.CursorState{}}
+		response:=func() *fsevents.IPCResponse {
+			return &fsevents.IPCResponse{CurrentEventID:eventID,MinEventID:1,VolumeUUID:"volume",
+				HistoryDone:true,WatchPaths:[]string{abs},DirtyPaths:entries,ReplayedAfterRestart:step%3==0}
+		}
+		plan:=fsevents.ResolveIncrementalPlan(ctx,req,fsevents.ResolverDeps{
+			GetCurrentEventID:func()uint64{return eventID},
+			GetVolumeUUID:func(string)(string,error){return "volume",nil},
+			QueryDaemon:func(context.Context,uint64,string)(*fsevents.IPCResponse,error){
+				if step%5==0 {return nil,fmt.Errorf("simulated daemon offline")}
+				resp:=response()
+				if step%8==0 {resp.FullScanRequired=true}
+				return resp,nil
+			},
+			ReplayFromDisk:func(context.Context,[]string,uint64,string)(*fsevents.IPCResponse,error){return response(),nil},
+		})
+		run:=func(options Options,p *data.Snapshot)(*data.Snapshot,restic.ID){
+			arch:=New(repo,fs.NewLocal(),options)
+			arch.ChangeIgnoreFlags=ChangeIgnoreCtime
+			arch.SelectByName=func(path string)bool{return !exclude||filepath.Base(path)!="excluded.txt"}
+			sn,id,_,err:=arch.Snapshot(ctx,[]string{"src"},SnapshotOptions{ParentSnapshot:p,Time:time.Now()})
+			if err!=nil {t.Fatal(err)}
+			return sn,id
+		}
+		got,id:=run(Options{FSEventsDirtyIndex:plan.DirtyIndex,ForceReadFiles:plan.DirtyIndex==nil},parent)
+		want,_:=run(Options{},nil)
+		assertLogicalSnapshotEqual(t,repo,got,want)
+		loaded,err:=data.LoadSnapshot(ctx,repo,id);if err!=nil {t.Fatal(err)}
+		parents=append(parents,loaded)
+		cursor=fsevents.CursorState{BaselineVersion:fsevents.BaselineVersion,Selection:selection,
+			EventID:plan.NextCursor,VolumeUUID:plan.VolumeUUID,SnapshotID:id.String()}
 	}
 }

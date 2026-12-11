@@ -86,7 +86,7 @@ func TestBackupSelectionFingerprintDetectsAllExclusionChanges(t *testing.T) {
 	}
 	fp1 := computeBackupSelectionFingerprint(o1, targets)
 
-	// Reordering targets alone must produce the exact same fingerprint.
+	// Identical ordered inputs must produce the same fingerprint.
 	oSame := BackupOptions{
 		ExcludePatternOptions: filter.ExcludePatternOptions{
 			Excludes:     []string{"*.log", "secret.txt"},
@@ -98,8 +98,8 @@ func TestBackupSelectionFingerprintDetectsAllExclusionChanges(t *testing.T) {
 	if err := oSame.ExcludePatternOptions.ResolveFiles(); err != nil {
 		t.Fatalf("ResolveFiles oSame: %v", err)
 	}
-	if fpSame := computeBackupSelectionFingerprint(oSame, []string{"/Users/alice/docs", "/Users/alice/work"}); fpSame != fp1 {
-		t.Fatalf("expected identical fingerprint for reordered targets, got %s vs %s", fpSame, fp1)
+	if fpSame := computeBackupSelectionFingerprint(oSame, targets); fpSame != fp1 {
+		t.Fatalf("expected identical fingerprint for identical ordered inputs, got %s vs %s", fpSame, fp1)
 	}
 
 	// Removing an inline exclusion MUST change the fingerprint.
@@ -157,5 +157,17 @@ func TestBackupSelectionFingerprintPreservesNegationOrder(t *testing.T) {
 	target := []string{"/Users/alice"}
 	if computeBackupSelectionFingerprint(a,target) == computeBackupSelectionFingerprint(b,target) {
 		t.Fatal("different exclusion semantics share a baseline certificate")
+	}
+}
+
+func TestBackupSelectionFingerprintArchiveMapping(t *testing.T) {
+	opts := BackupOptions{}
+	a := []string{"/one/same", "/two/same"}
+	b := []string{"/two/same", "/one/same"}
+	if computeBackupSelectionFingerprint(opts,a,"same","../two/same") == computeBackupSelectionFingerprint(opts,b,"../two/same","same") {
+		t.Fatal("ordered target mappings share certificate")
+	}
+	if computeBackupSelectionFingerprint(opts,a,"same","../two/same") == computeBackupSelectionFingerprint(opts,a,a...) {
+		t.Fatal("relative and absolute archive mappings share certificate")
 	}
 }

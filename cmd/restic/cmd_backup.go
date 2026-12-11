@@ -670,7 +670,7 @@ func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, te
 	var resumeSnapName string
 	if runtime.GOOS == "darwin" && opts.UseFsSnapshot && opts.Resume && !opts.DryRun && !opts.Stdin {
 		repoIDStr := repo.Config().ID.String()
-		selection := computeBackupSelectionFingerprint(opts, canonicalizeFSEventsTargets(targets))
+		selection := computeBackupSelectionFingerprint(opts, canonicalizeFSEventsTargets(targets), targets...)
 		jPath := opts.ResumeJournalPath
 		if jPath == "" {
 			cache, err := os.UserCacheDir()
@@ -792,13 +792,15 @@ func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, te
 	var fseventsSelection string
 	if runtime.GOOS == "darwin" && opts.UseFSEvents && !opts.Stdin {
 		canonicalTargets := canonicalizeFSEventsTargets(targets)
-		fseventsSelection = computeBackupSelectionFingerprint(opts, canonicalTargets)
+		fseventsSelection = computeBackupSelectionFingerprint(opts, canonicalTargets, targets...)
 		repoIDStr := repo.Config().ID.String()
 		cursorDir := gopts.CacheDir
 		if cursorDir == "" {
-			cursorDir = os.TempDir()
+			cache, cacheErr := os.UserCacheDir()
+			if cacheErr != nil { return cacheErr }
+			cursorDir = filepath.Join(cache, "restic", "fsevents")
 		}
-		fseventsCursorPath = filepath.Join(cursorDir, "restic-fsevents-cursor-"+repoIDStr[:12]+".json")
+		fseventsCursorPath = filepath.Join(cursorDir, "restic-fsevents-cursor-"+repoIDStr+"-"+fseventsSelection+".json")
 		fseventsClient = fsevents.NewClient(opts.FSEventsSocket)
 		savedCursor := fsevents.LoadCursorState(fseventsCursorPath)
 
@@ -921,6 +923,7 @@ func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, te
 		APFSCloneCache:     apfsCloneCache,
 		ResumeJournal:      resumeJournal,
 		FSEventsDirtyIndex: fseventsDirtyIndex,
+		ForceReadFiles:    runtime.GOOS == "darwin" && opts.UseFSEvents && fseventsDirtyIndex == nil,
 	})
 	arch.SelectByName = selectByNameFilter
 	arch.Select = selectFilter
@@ -1059,7 +1062,7 @@ func canonicalizeFSEventsTargets(targets []string) []string {
 // computeBackupSelectionFingerprint hashes all effective backup selection and exclusion
 // parameters (after resolving exclude-file contents) so changing any filter invalidates
 // FSEvents subtree reuse and forces a fresh traversal.
-func computeBackupSelectionFingerprint(opts BackupOptions, canonicalTargets []string) string {
+func computeBackupSelectionFingerprint(opts BackupOptions, canonicalTargets []string, archiveTargets ...string) string {
 	sortedCopy := func(in []string) []string {
 		cp := append([]string(nil), in...)
 		slices.Sort(cp)
@@ -1067,6 +1070,7 @@ func computeBackupSelectionFingerprint(opts BackupOptions, canonicalTargets []st
 	}
 	payload := struct {
 		Targets             []string `json:"targets"`
+		ArchiveTargets      []string `json:"archive_targets"`
 		APFSSparse          bool     `json:"apfs_sparse"`
 		UseFsSnapshot       bool     `json:"use_fs_snapshot"`
 		APFSSnapshotVolume  string   `json:"apfs_snapshot_volume"`
@@ -1082,7 +1086,10 @@ func computeBackupSelectionFingerprint(opts BackupOptions, canonicalTargets []st
 		ExcludeTMExcluded   bool     `json:"exclude_tm_excluded"`
 		ExcludeCloudFiles   bool     `json:"exclude_cloud_files"`
 	}{
-		Targets:             sortedCopy(canonicalTargets),
+		// Input order and lexical archive spelling can affect collision names
+		// when several relative and absolute targets map to one archive path.
+		Targets:             append([]string(nil), canonicalTargets...),
+		ArchiveTargets:      append([]string(nil), archiveTargets...),
 		APFSSparse:          opts.APFSSparse,
 		UseFsSnapshot:       opts.UseFsSnapshot,
 		APFSSnapshotVolume:  opts.APFSSnapshotVolume,
