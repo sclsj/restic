@@ -888,7 +888,7 @@ func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, te
 					if apfs.SnapshotDiffBaselineMatches(base,parentSnapshot.ID().String(),snapshotDiffSelection,snapshotDiffVolume) && base.APFSSnapshotUUID!=apfsHandle.UUID {
 						old,e:=apfs.CreateOrResumeSnapshot(ctx,apfs.SnapshotConfig{VolumePath:apfsHandle.VolumePath,ExistingName:base.APFSSnapshotName,ExistingUUID:base.APFSSnapshotUUID})
 						if e==nil {
-							entries,diffErr:=apfs.CompareSnapshotViews(ctx,apfs.NewSnapshotFS(fs.NewLocal(),old),targetFS,targets,opts.WithAtime)
+							entries,diffErr:=apfs.CompareSnapshotViews(ctx,apfs.NewSnapshotFS(fs.NewLocal(),old),targetFS,targets,opts.WithAtime,archiver.CombineRejectByNames(rejectByNameFuncs))
 							if closeErr:=old.Cleanup();closeErr!=nil {printer.E("warning: old APFS snapshot unmount: %v",closeErr)}
 							if diffErr==nil && fsevents.ValidateSourceCoverage(snapshotDiffTargets)==nil {
 								fseventsDirtyIndex=fsevents.NewDirtyPathIndex(entries)

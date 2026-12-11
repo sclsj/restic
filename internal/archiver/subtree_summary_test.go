@@ -2,6 +2,7 @@ package archiver
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -18,6 +19,7 @@ type summaryTestRepo struct {
 	treeLoads int
 	absent restic.BlobHandle
 }
+func (r *summaryTestRepo) BackupSubtreeSummaryEnabled()bool{return true}
 func (r *summaryTestRepo) LoadBackupSubtreeSummary(id restic.ID)[]byte{return r.cache[id]}
 func (r *summaryTestRepo) StoreBackupSubtreeSummary(id restic.ID,b []byte){r.cache[id]=append([]byte(nil),b...)}
 func (r *summaryTestRepo) LoadBlob(ctx context.Context,h restic.BlobHandle,b []byte)([]byte,error){
@@ -51,4 +53,35 @@ func TestSkippedSubtreeSummaryRechecksEveryReference(t *testing.T){
 	r.cache[*sn.Tree]=[]byte("corrupt")
 	r.treeLoads=0
 	if _,ok:=a.inspectSkippedSubtree(t.Context(),*sn.Tree);!ok||r.treeLoads==0{t.Fatal("corrupt cache did not revalidate")}
+}
+
+
+// Measure tree parsing versus cached reference checking on the same fixture.
+func BenchmarkSkippedSubtreeSummary(b *testing.B){
+	root:=b.TempDir()
+	for i:=0;i<64;i++{
+		dir:=filepath.Join(root,fmt.Sprintf("d%03d",i))
+		if err:=os.Mkdir(dir,0700);err!=nil{b.Fatal(err)}
+		for j:=0;j<32;j++{
+			if err:=os.WriteFile(filepath.Join(dir,fmt.Sprintf("f%03d",j)),[]byte(fmt.Sprintf("content %d %d",i,j)),0600);err!=nil{b.Fatal(err)}
+		}
+	}
+	repo:=repository.TestRepository(b)
+	sn,_,_,err:=New(repo,fs.NewLocal(),Options{}).Snapshot(b.Context(),[]string{root},SnapshotOptions{Time:time.Now()})
+	if err!=nil{b.Fatal(err)}
+	r:=&summaryTestRepo{Repository:repo,cache:map[restic.ID][]byte{}}
+	a:=New(r,fs.NewLocal(),Options{})
+	if _,ok:=a.inspectSkippedSubtree(b.Context(),*sn.Tree);!ok{b.Fatal("seed summary")}
+	b.Run("warm",func(b *testing.B){
+		r.treeLoads=0
+		b.ReportAllocs()
+		for b.Loop(){if _,ok:=a.inspectSkippedSubtree(b.Context(),*sn.Tree);!ok{b.Fatal("warm validation")}}
+		b.ReportMetric(float64(r.treeLoads)/float64(b.N),"tree-loads/op")
+	})
+	b.Run("cold",func(b *testing.B){
+		r.treeLoads=0
+		b.ReportAllocs()
+		for b.Loop(){delete(r.cache,*sn.Tree);if _,ok:=a.inspectSkippedSubtree(b.Context(),*sn.Tree);!ok{b.Fatal("cold validation")}}
+		b.ReportMetric(float64(r.treeLoads)/float64(b.N),"tree-loads/op")
+	})
 }

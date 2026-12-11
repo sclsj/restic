@@ -11,6 +11,7 @@ import (
 // Summary cache is an optional backup-only repository capability. The
 // implementation authenticates the payload and binds it to the tree ID.
 type subtreeSummaryCache interface {
+	BackupSubtreeSummaryEnabled() bool
 	LoadBackupSubtreeSummary(restic.ID) []byte
 	StoreBackupSubtreeSummary(restic.ID,[]byte)
 }
@@ -47,6 +48,7 @@ func (s *subtreeSummary) valid(ctx context.Context,repo restic.Loader,id restic.
 
 func (arch *Archiver) inspectSkippedSubtree(ctx context.Context,id restic.ID)(subtreeSummary,bool){
 	cache,_:=arch.Repo.(subtreeSummaryCache)
+	if cache!=nil&&!cache.BackupSubtreeSummaryEnabled(){cache=nil}
 	if cache!=nil {
 		var s subtreeSummary
 		if raw:=cache.LoadBackupSubtreeSummary(id);len(raw)>0&&json.Unmarshal(raw,&s)==nil&&s.valid(ctx,arch.Repo,id){return s,true}

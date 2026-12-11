@@ -67,6 +67,11 @@ func TestPrivilegedSnapshotMountAndResume(t *testing.T) {
 	if fresh.UUID==resumed.UUID{t.Fatal("second snapshot reused previous UUID")}
 	entries,err:=CompareSnapshotViews(ctx,NewSnapshotFS(fs.NewLocal(),resumed),NewSnapshotFS(fs.NewLocal(),fresh),[]string{dir},false)
 	if err!=nil{t.Fatal(err)}
+	for _,p:=range []string{source,filepath.Join(clean,"same"),clean,dir}{
+		a,ad:=snapshotGenerationProbe(NewSnapshotFS(fs.NewLocal(),resumed),p)
+		b,bd:=snapshotGenerationProbe(NewSnapshotFS(fs.NewLocal(),fresh),p)
+		t.Logf("generation probe %s: file %d -> %d; recursive directory %d -> %d (zero = unavailable)",filepath.Base(p),a,b,ad,bd)
+	}
 	idx:=fsevents.NewDirtyPathIndex(entries)
 	if idx.ShouldSkipDir(source){t.Fatal("real APFS comparison missed modification")}
 	if !idx.ShouldSkipDir(clean){t.Fatal("unchanged real APFS subtree was not reusable")}

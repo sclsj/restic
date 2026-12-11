@@ -18,14 +18,17 @@ import (
 // repository data. Metadata differences are dirty; equal metadata alone is
 // never evidence of equal file content. Any unreadable node aborts the proof.
 // Callers must separately bind the older view to the exact complete parent.
-func CompareSnapshotViews(ctx context.Context,older,newer fs.FS,targets []string,withAtime bool)([]fsevents.DirtyEntry,error) {
+func CompareSnapshotViews(ctx context.Context,older,newer fs.FS,targets []string,withAtime bool,selectByName ...func(string)bool)([]fsevents.DirtyEntry,error) {
 	var dirty []fsevents.DirtyEntry
 	// Reuse bounded buffers for exact logical byte comparisons.
 	aBuf,bBuf:=make([]byte,256*1024),make([]byte,256*1024)
 	mark:=func(p string,recursive bool){dirty=append(dirty,fsevents.DirtyEntry{Path:p,MustScanSubDirs:recursive})}
-	var walk func(string)error
-	walk=func(p string)error{
+	var walk func(string,bool)error
+	walk=func(p string,explicit bool)error{
 		if err:=ctx.Err();err!=nil{return err}
+		// Identical path-only selection is bound by the baseline fingerprint.
+		// Explicit targets bypass exclusions just as in the archiver.
+		if !explicit&&len(selectByName)>0&&selectByName[0]!=nil&&!selectByName[0](p){return nil}
 		a,ae:=older.OpenFile(p,fs.O_NOFOLLOW,true)
 		b,be:=newer.OpenFile(p,fs.O_NOFOLLOW,true)
 		if a!=nil {defer a.Close()}
@@ -60,7 +63,7 @@ func CompareSnapshotViews(ctx context.Context,older,newer fs.FS,targets []string
 				}else if i==len(oldNames)||newNames[j]<oldNames[i]{
 					mark(newer.Join(p,newNames[j]),true);j++
 				}else{
-					if err:=walk(newer.Join(p,newNames[j]));err!=nil{return err};i++;j++
+					if err:=walk(newer.Join(p,newNames[j]),false);err!=nil{return err};i++;j++
 				}
 			}
 		case data.NodeTypeFile:
@@ -81,7 +84,7 @@ func CompareSnapshotViews(ctx context.Context,older,newer fs.FS,targets []string
 	for _,target:=range targets{
 		abs,err:=newer.Abs(target)
 		if err!=nil{return nil,err}
-		if err:=walk(abs);err!=nil{return nil,err}
+		if err:=walk(abs,true);err!=nil{return nil,err}
 	}
 	return dirty,nil
 }

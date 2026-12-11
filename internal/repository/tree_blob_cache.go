@@ -69,6 +69,8 @@ func (r *Repository) storeCachedTree(id restic.ID,plain []byte,replace bool) {
 // Summary ciphertext includes the domain and exact tree identity. It is
 // separate from the content-addressed tree cache and cannot be substituted
 // with an authenticated tree blob or with a summary for a different tree.
+func (r *Repository) BackupSubtreeSummaryEnabled()bool{return r.treeBlobCacheDir!=""}
+
 const summaryDomain="restic-backup-subtree-summary-v1:"
 func (r *Repository) summaryPath(id restic.ID)string{
 	s:=id.String()
