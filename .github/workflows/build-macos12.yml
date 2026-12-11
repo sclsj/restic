@@ -44,6 +44,20 @@ jobs:
           MACOSX_DEPLOYMENT_TARGET: "12.0"
         run: go test -race -count=1 ./internal/archiver ./internal/apfs ./internal/fsevents ./internal/restorer ./internal/lockfile
 
+      - name: Benchmark incremental traversal and event indexing
+        env:
+          CGO_ENABLED: "1"
+          MACOSX_DEPLOYMENT_TARGET: "12.0"
+        run: |
+          set -o pipefail
+          go test -run '^$' -bench 'BenchmarkDirtyPathIndexLookup|BenchmarkCertifiedBackupTraversal' -benchtime=200ms -count=3 -benchmem ./internal/fsevents ./internal/archiver | tee benchmark-results.txt
+
+      - name: Upload benchmark results
+        uses: actions/upload-artifact@v4
+        with:
+          name: incremental-benchmarks
+          path: benchmark-results.txt
+
       - name: Build universal macOS 12 binary (arm64 + amd64)
         run: |
           chmod +x ./packaging/macos/build-macos12.sh ./packaging/macos/run-live-cloud-e2e.sh

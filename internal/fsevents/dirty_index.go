@@ -32,7 +32,7 @@ type DirtyPathIndex struct {
 	// ancestors holds every ancestor directory leading to a dirty path.
 	ancestors map[string]struct{}
 	// deepScanDirs holds directories whose entire subtree must be scanned (e.g. MustScanSubDirs or directory renames).
-	deepScanDirs []string
+	deepScanDirs map[string]struct{}
 	// entryCount tracks total dirty entries loaded.
 	entryCount int
 }
@@ -46,6 +46,7 @@ func NewDirtyPathIndex(entries []DirtyEntry) *DirtyPathIndex {
 		dirtyExact: make(map[string]struct{}, len(entries)*2),
 		ancestors:  make(map[string]struct{}, len(entries)*6),
 		entryCount: len(entries),
+		deepScanDirs: make(map[string]struct{},len(entries)),
 	}
 
 	addPath := func(norm string, mustScanSubDirs bool) {
@@ -55,7 +56,7 @@ func NewDirtyPathIndex(entries []DirtyEntry) *DirtyPathIndex {
 		}
 		idx.dirtyExact[norm] = struct{}{}
 		if mustScanSubDirs {
-			idx.deepScanDirs = append(idx.deepScanDirs, norm)
+			idx.deepScanDirs[norm] = struct{}{}
 		}
 		// Mark every ancestor directory from norm up to "/" as needing traversal.
 		cur := norm
@@ -117,7 +118,7 @@ func (d *DirtyPathIndex) ShouldSkipDir(snPath string) bool {
 		return false
 	}
 	norm := normalizeSnapPath(snPath)
-	if norm == "" || norm == "/" || norm == apfsDataVolumePrefix {
+	if norm == "" || norm == "/" || dirtyPathKey(norm) == dirtyPathKey(apfsDataVolumePrefix) {
 		// Always traverse synthetic root and Data volume root so explicit targets are checked cleanly.
 		return false
 	}
@@ -136,10 +137,12 @@ func (d *DirtyPathIndex) ShouldSkipDir(snPath string) bool {
 
 	// If any ancestor triggered MustScanSubDirs (e.g. directory rename or kernel drop),
 	// every directory under that prefix must be scanned.
-	for _, prefix := range d.deepScanDirs {
-		if prefix == "/" || norm == prefix || strings.HasPrefix(norm, prefix+"/") {
-			return false
-		}
+	// A recursive invalidation intersects this path exactly when one of its
+	// ancestors (including itself and the root) is in the recursive set.
+	// Cost is proportional to path depth, not the number of dirty events.
+	for cur := norm; ; cur = path.Dir(cur) {
+		if _, ok := d.deepScanDirs[cur]; ok { return false }
+		if cur == "/" || path.Dir(cur) == cur { break }
 	}
 
 	return true

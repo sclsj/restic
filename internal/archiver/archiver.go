@@ -301,9 +301,6 @@ func (arch *Archiver) accountSkippedSubtree(ctx context.Context, treeID restic.I
 				// A mutation through another hardlink need not be reported
 				// at this path. Traverse any subtree with such files.
 				if n.Links != 1 || !arch.allBlobsPresent(n) { return false }
-				if raw, ok := n.GenericAttributes[data.TypeDarwinSparseExtents]; ok {
-					if _, err := apfs.LegacySparseLayout(raw,n.Size,n.Content,arch.Repo.LookupBlobSize); err != nil { return false }
-				}
 				files++
 				bytes += n.Size
 			}
