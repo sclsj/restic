@@ -41,3 +41,18 @@ func TestSparseSnapshotComparison(t *testing.T){
 	if ok,err:=equalSparseSnapshotBytes(t.Context(),a,b,m,m,make([]byte,32),make([]byte,32));!ok||err!=nil||a.n!=4||b.n!=4{t.Fatalf("common hole not skipped: %v %v %d %d",ok,err,a.n,b.n)}
 	if _,err:=equalSparseSnapshotBytes(t.Context(),bytes.NewReader([]byte{1}),b,m,m,make([]byte,32),make([]byte,32));err==nil{t.Fatal("short read accepted")}
 }
+
+
+func TestSparseSnapshotDifferentBoundaries(t *testing.T){
+	// Hole overlap begins and ends at different offsets in both maps.
+	a:=[]byte{1,2,0,0,0,0,0,0,3,4}
+	b:=append([]byte(nil),a...)
+	am:=&ExtentMap{LogicalSize:10,AllocatedBytes:4,HoleBytes:6,Extents:[]Extent{{Length:2},{LogicalOffset:2,Length:6,IsHole:true},{LogicalOffset:8,Length:2}}}
+	bm:=&ExtentMap{LogicalSize:10,AllocatedBytes:6,HoleBytes:4,Extents:[]Extent{{Length:3},{LogicalOffset:3,Length:4,IsHole:true},{LogicalOffset:7,Length:3}}}
+	ra:=&countedReaderAt{ReaderAt:bytes.NewReader(a)}
+	rb:=&countedReaderAt{ReaderAt:bytes.NewReader(b)}
+	ab,bb:=make([]byte,3),make([]byte,4)
+	if ok,err:=equalSparseSnapshotBytes(t.Context(),ra,rb,am,bm,ab,bb);err!=nil||!ok||ra.n!=6||rb.n!=6{t.Fatalf("overlap comparison: %v %v %d %d",ok,err,ra.n,rb.n)}
+	b[7]=9 // allocated on B, a hole on A; must not be skipped
+	if ok,err:=equalSparseSnapshotBytes(t.Context(),bytes.NewReader(a),bytes.NewReader(b),am,bm,ab,bb);err!=nil||ok{t.Fatalf("one-sided hole modification missed: %v %v",ok,err)}
+}

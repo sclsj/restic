@@ -71,10 +71,10 @@ func (r *Repository) storeCachedTree(id restic.ID,plain []byte,replace bool) {
 // with an authenticated tree blob or with a summary for a different tree.
 func (r *Repository) BackupSubtreeSummaryEnabled()bool{return r.treeBlobCacheDir!=""}
 
-const summaryDomain="restic-backup-subtree-summary-v1:"
+const summaryDomain="restic-backup-subtree-summary-v2:"
 func (r *Repository) summaryPath(id restic.ID)string{
 	s:=id.String()
-	return filepath.Join(r.treeBlobCacheDir,"summaries-v1",s[:2],s)
+	return filepath.Join(r.treeBlobCacheDir,"summaries-v2",s[:2],s)
 }
 
 func (r *Repository) LoadBackupSubtreeSummary(id restic.ID)[]byte{

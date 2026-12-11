@@ -3,6 +3,7 @@ package archiver
 import (
 	"context"
 	"fmt"
+	"reflect"
 	"os"
 	"path/filepath"
 	"testing"
@@ -84,4 +85,25 @@ func BenchmarkSkippedSubtreeSummary(b *testing.B){
 		for b.Loop(){delete(r.cache,*sn.Tree);if _,ok:=a.inspectSkippedSubtree(b.Context(),*sn.Tree);!ok{b.Fatal("cold validation")}}
 		b.ReportMetric(float64(r.treeLoads)/float64(b.N),"tree-loads/op")
 	})
+}
+
+
+func TestSubtreeSummaryBinaryEncoding(t *testing.T){
+	id:=restic.Hash([]byte("root"))
+	s:=subtreeSummary{Version:subtreeSummaryVersion,Tree:id,Files:3,Dirs:2,Bytes:123,Refs:[]subtreeRef{
+		{restic.BlobHandle{Type:restic.TreeBlob,ID:id},100},
+		{restic.BlobHandle{Type:restic.DataBlob,ID:restic.Hash([]byte("data"))},123},
+	}}
+	raw:=s.encode()
+	if len(raw)!=146{t.Fatalf("unexpected encoded size %d",len(raw))}
+	var got subtreeSummary
+	if !got.decode(raw)||!reflect.DeepEqual(s,got){t.Fatal("round trip")}
+	for i:=0;i<len(raw);i++{
+		if got.decode(raw[:i]){t.Fatalf("accepted truncated summary at %d",i)}
+	}
+	for _,off:=range []int{0,60,64}{
+		wrong:=append([]byte(nil),raw...);wrong[off]=255
+		if got.decode(wrong){t.Fatalf("accepted invalid field at %d",off)}
+	}
+	if got.decode(append(raw,0)){t.Fatal("accepted trailing bytes")}
 }

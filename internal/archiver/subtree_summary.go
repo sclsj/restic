@@ -2,7 +2,7 @@ package archiver
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/binary"
 
 	"github.com/restic/restic/internal/data"
 	"github.com/restic/restic/internal/restic"
@@ -16,7 +16,7 @@ type subtreeSummaryCache interface {
 	StoreBackupSubtreeSummary(restic.ID,[]byte)
 }
 
-const subtreeSummaryVersion=1
+const subtreeSummaryVersion=2
 const maxSummaryRefs=200000
 
 type subtreeRef struct {
@@ -51,7 +51,7 @@ func (arch *Archiver) inspectSkippedSubtree(ctx context.Context,id restic.ID)(su
 	if cache!=nil&&!cache.BackupSubtreeSummaryEnabled(){cache=nil}
 	if cache!=nil {
 		var s subtreeSummary
-		if raw:=cache.LoadBackupSubtreeSummary(id);len(raw)>0&&json.Unmarshal(raw,&s)==nil&&s.valid(ctx,arch.Repo,id){return s,true}
+		if raw:=cache.LoadBackupSubtreeSummary(id);s.decode(raw)&&s.valid(ctx,arch.Repo,id){return s,true}
 	}
 	s:=subtreeSummary{Version:subtreeSummaryVersion,Tree:id}
 	active:=make(map[restic.ID]bool)
@@ -92,7 +92,57 @@ func (arch *Archiver) inspectSkippedSubtree(ctx context.Context,id restic.ID)(su
 	if refs!=nil&&cache!=nil{
 		s.Refs=make([]subtreeRef,0,len(refs))
 		for h,size:=range refs{s.Refs=append(s.Refs,subtreeRef{h,size})}
-		if raw,err:=json.Marshal(s);err==nil{cache.StoreBackupSubtreeSummary(id,raw)}
+		if raw:=s.encode();raw!=nil{cache.StoreBackupSubtreeSummary(id,raw)}
 	}
 	return s,true
+}
+
+
+// Fixed-width format avoids JSON decoding, hex IDs and per-reference
+// allocations. The repository independently authenticates this payload.
+// All integer widths are checked before conversion on a 32-bit host.
+const summaryHeaderSize=64
+const summaryRefSize=41
+
+func (s *subtreeSummary) encode()[]byte{
+	if s.Version!=subtreeSummaryVersion||len(s.Refs)==0||len(s.Refs)>maxSummaryRefs{return nil}
+	raw:=make([]byte,summaryHeaderSize+summaryRefSize*len(s.Refs))
+	binary.LittleEndian.PutUint32(raw[:4],uint32(s.Version))
+	copy(raw[4:36],s.Tree[:])
+	binary.LittleEndian.PutUint64(raw[36:44],uint64(s.Files))
+	binary.LittleEndian.PutUint64(raw[44:52],uint64(s.Dirs))
+	binary.LittleEndian.PutUint64(raw[52:60],s.Bytes)
+	binary.LittleEndian.PutUint32(raw[60:64],uint32(len(s.Refs)))
+	for i,r:=range s.Refs{
+		off:=summaryHeaderSize+i*summaryRefSize
+		raw[off]=byte(r.Handle.Type)
+		copy(raw[off+1:off+33],r.Handle.ID[:])
+		binary.LittleEndian.PutUint64(raw[off+33:off+41],uint64(r.Size))
+	}
+	return raw
+}
+
+func (s *subtreeSummary) decode(raw []byte)bool{
+	if len(raw)<summaryHeaderSize||binary.LittleEndian.Uint32(raw[:4])!=subtreeSummaryVersion{return false}
+	n:=binary.LittleEndian.Uint32(raw[60:64])
+	if n==0||n>maxSummaryRefs||len(raw)!=summaryHeaderSize+int(n)*summaryRefSize{return false}
+	files,dirs:=binary.LittleEndian.Uint64(raw[36:44]),binary.LittleEndian.Uint64(raw[44:52])
+	if files>uint64(^uint(0))||dirs>uint64(^uint(0)){return false}
+	var decoded subtreeSummary
+	decoded.Version=subtreeSummaryVersion
+	copy(decoded.Tree[:],raw[4:36])
+	decoded.Files,decoded.Dirs=uint(files),uint(dirs)
+	decoded.Bytes=binary.LittleEndian.Uint64(raw[52:60])
+	decoded.Refs=make([]subtreeRef,int(n))
+	for i:=range decoded.Refs{
+		off:=summaryHeaderSize+i*summaryRefSize
+		r:=&decoded.Refs[i]
+		r.Handle.Type=restic.BlobType(raw[off])
+		copy(r.Handle.ID[:],raw[off+1:off+33])
+		size:=binary.LittleEndian.Uint64(raw[off+33:off+41])
+		if size>uint64(^uint(0))||(r.Handle.Type!=restic.TreeBlob&&r.Handle.Type!=restic.DataBlob)||r.Handle.ID.IsNull(){return false}
+		r.Size=uint(size)
+	}
+	*s=decoded
+	return true
 }
