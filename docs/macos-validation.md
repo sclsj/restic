@@ -56,3 +56,5 @@ interruption case checks that a backup has actually entered archiving, requires
 a cancellation exit, modifies the live source, and compares the restored retry
 with the appropriate source version. With APFS enabled, the real-machine test
 also requires evidence of pinned-source resume and a subsequent fresh snapshot.
+
+For the experimental local snapshot comparison, see [APFS snapshot diff](apfs-snapshot-diff.md). The privileged probe now also creates a second immutable source and verifies the local comparison. Test the opt-in CLI path against a disposable local repository before using it with a cloud repository.

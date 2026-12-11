@@ -1,0 +1,66 @@
+# Local APFS snapshot comparison (experimental opt-in)
+
+Use `backup --use-fs-snapshot --apfs-snapshot-diff`. Add `--use-fsevents`
+for the preferred fast path. Without that flag, the second and later complete
+backups can compare two locally mounted APFS snapshots directly.
+
+## What the feature changes
+
+1. The first complete backup records the exact local source UUID alongside
+   the published restic snapshot ID, effective selection and volume identity.
+2. A later backup selects its parent normally, creates a new immutable APFS
+   snapshot, and checks whether the saved source certificate matches the exact
+   parent. If certified FSEvents history is usable, prefer it.
+3. Otherwise try to mount the older source by its verified persistent UUID.
+   Compare the two immutable views using directory inventories, metadata,
+   xattrs, symlink targets and exact logical file bytes for equal-metadata
+   regular files. A different inode/metadata, missing entry, or uncertain
+   special-file semantics conservatively dirties the path.
+4. Reuse parent restic tree/blob IDs for proven-clean paths only after the
+   existing repository reference checks. If a comparison cannot establish
+   complete coverage, fall back to a full source read.
+5. Only a complete non-dry-run publication advances the local source
+   certificate. No new certificate is produced for a resumed old source.
+
+This is not Apple's private block-diff mechanism. Without certified event
+history, it can read the contents of both snapshots and can be slower than
+normal restic stat traversal. It trades extra local reads for independent,
+conservative change detection. FSEvents remains the preferred path.
+
+The old APFS snapshot is **not kept mounted between successful backups**.
+Time Machine/macOS may purge it. A missing older snapshot is a cache miss,
+never permission to trust timestamps. No snapshots are deleted by restic.
+
+## Local repository tree cache
+
+With the opt-in enabled and restic's ordinary cache enabled, backup stores
+tree blobs by their plaintext content IDs in an encrypted local cache
+under the repository-specific cache directory (`tree-blobs-v1`). It seeds
+the cache when trees are saved or read. On the next backup, the current
+repository index must still contain the tree; ciphertext authentication,
+logical length and SHA-256 identity must all validate. Corruption, eviction
+or missing files fall back to ordinary pack loading. Repacking does not
+invalidate the content ID.
+
+This avoids repeated remote tree-pack reads when the local cache is warm,
+including when a pack is repacked. It does not remove remote index loading,
+parent snapshot discovery, reference checks, uploads or repository locking.
+Restores/checks/maintenance do not enable this additional cache. It is
+disposable; it is not a backup or proof of remote storage integrity.
+The cache has a per-tree 64 MiB cap, not an automatic total-size cap. It
+follows ordinary cache-directory lifetime and can be removed when no backup
+is using it. `--no-cache` disables this additional tree cache.
+
+## Evidence and limitations
+
+- Repository test reopens the repository, verifies zero pack loads for a
+  cache hit, checks corrupted/wrong authentic content fallback, and rejects
+  a tree absent from the current index.
+- Local comparison tests require changed equal-size/equal-metadata contents,
+  additions and deletions to be dirty and unchanged paths to be clean.
+- The privileged APFS probe compares two real immutable snapshots, including
+  a clean subtree and an edited file. Hosted Time Machine snapshot creation
+  has previously failed before any mount; run the actual probe on Monterey
+  after hosted nonprivileged checks pass.
+- No provider-level multipart resume or authoritative changed-block map is
+  introduced by this feature.

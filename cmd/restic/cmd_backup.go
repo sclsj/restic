@@ -342,6 +342,9 @@ func readFilenamesRaw(r io.Reader) (names []string, err error) {
 
 // Check returns an error when an invalid combination of options was set.
 func (opts BackupOptions) Check(gopts global.Options, args []string) error {
+	if opts.APFSSnapshotDiff && (!opts.UseFsSnapshot || opts.Stdin || opts.StdinCommand) {
+		return errors.Fatal("--apfs-snapshot-diff requires an APFS filesystem snapshot and file or directory targets")
+	}
 	if gopts.Password == "" && !gopts.InsecureNoPassword {
 		if opts.Stdin {
 			return errors.Fatal("cannot read both password and data from stdin")
@@ -889,9 +892,9 @@ func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, te
 							if closeErr:=old.Cleanup();closeErr!=nil {printer.E("warning: old APFS snapshot unmount: %v",closeErr)}
 							if diffErr==nil && fsevents.ValidateSourceCoverage(snapshotDiffTargets)==nil {
 								fseventsDirtyIndex=fsevents.NewDirtyPathIndex(entries)
-								if !gopts.JSON {printer.P("apfs [snapshot-diff]: compared two local immutable snapshots (%d dirty entries)\\n",len(entries))}
-							}else if !gopts.JSON{printer.P("apfs: local diff unavailable, full read required (%v)\\n",diffErr)}
-						}else if !gopts.JSON{printer.P("apfs: previous snapshot unavailable, full read required (%v)\\n",e)}
+								if !gopts.JSON {printer.P("apfs [snapshot-diff]: compared two local immutable snapshots (%d dirty entries)\n",len(entries))}
+							}else if !gopts.JSON{printer.P("apfs: local diff unavailable, full read required (%v)\n",diffErr)}
+						}else if !gopts.JSON{printer.P("apfs: previous snapshot unavailable, full read required (%v)\n",e)}
 					}
 				}
 			}

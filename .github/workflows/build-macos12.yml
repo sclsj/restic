@@ -42,7 +42,7 @@ jobs:
         env:
           CGO_ENABLED: "1"
           MACOSX_DEPLOYMENT_TARGET: "12.0"
-        run: go test -race -count=1 ./internal/archiver ./internal/apfs ./internal/fsevents ./internal/restorer ./internal/lockfile
+        run: go test -race -count=1 ./internal/archiver ./internal/apfs ./internal/fsevents ./internal/restorer ./internal/lockfile ./internal/repository
 
       - name: Benchmark incremental traversal and event indexing
         env:
@@ -69,7 +69,7 @@ jobs:
           ./dist-macos12/restic-macos fseventsd --help
           ./dist-macos12/restic-macos fseventsd status
           ./dist-macos12/restic-macos apfs-snapshots --help
-          ./dist-macos12/restic-macos backup --help | grep -E "use-fs-snapshot|use-fsevents|fsevents-autostart|apfs-sparse|apfs-clone-dedupe|resume|storage-profile|keychain-service|notify"
+          ./dist-macos12/restic-macos backup --help | grep -E "use-fs-snapshot|use-fsevents|fsevents-autostart|apfs-snapshot-diff|apfs-sparse|apfs-clone-dedupe|resume|storage-profile|keychain-service|notify"
 
       - name: Real CLI incremental backup and restore on hosted macOS
         run: bash ./packaging/macos/test-local-cli.sh ./dist-macos12/restic-macos

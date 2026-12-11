@@ -7,6 +7,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
+	"github.com/restic/restic/internal/fsevents"
 
 	"github.com/restic/restic/internal/fs"
 )
@@ -23,6 +25,9 @@ func TestPrivilegedSnapshotMountAndResume(t *testing.T) {
 	defer os.RemoveAll(dir)
 	source:=filepath.Join(dir,"file")
 	if err:=os.WriteFile(source,[]byte("snapshot original"),0600);err!=nil {t.Fatal(err)}
+	clean:=filepath.Join(dir,"clean")
+	if err:=os.Mkdir(clean,0700);err!=nil{t.Fatal(err)}
+	if err:=os.WriteFile(filepath.Join(clean,"same"),[]byte("same"),0600);err!=nil{t.Fatal(err)}
 	base,err:=os.MkdirTemp("/private/tmp","restic-apfs-mount-")
 	if err!=nil {t.Fatal(err)}
 	// MkdirTemp creates mode 0700; testing.TempDir may use 0755.
@@ -53,5 +58,18 @@ func TestPrivilegedSnapshotMountAndResume(t *testing.T) {
 	defer resumed.Cleanup()
 	if resumed.UUID!=uuid {t.Fatal("snapshot UUID changed on remount")}
 	check(resumed)
+	// The original snapshot remains mounted while we obtain a second real
+	// immutable source. Never delete Time Machine snapshots during testing.
+	time.Sleep(1100*time.Millisecond)
+	fresh,err:=CreateOrResumeSnapshot(ctx,SnapshotConfig{VolumePath:DefaultDataVolume,MountBaseDir:base})
+	if err!=nil{t.Fatalf("create second snapshot: %v",err)}
+	defer fresh.Cleanup()
+	if fresh.UUID==resumed.UUID{t.Fatal("second snapshot reused previous UUID")}
+	entries,err:=CompareSnapshotViews(ctx,NewSnapshotFS(fs.NewLocal(),resumed),NewSnapshotFS(fs.NewLocal(),fresh),[]string{dir},false)
+	if err!=nil{t.Fatal(err)}
+	idx:=fsevents.NewDirtyPathIndex(entries)
+	if idx.ShouldSkipDir(source){t.Fatal("real APFS comparison missed modification")}
+	if !idx.ShouldSkipDir(clean){t.Fatal("unchanged real APFS subtree was not reusable")}
+	if err:=fresh.Cleanup();err!=nil{t.Fatal(err)}
 	if err:=resumed.Cleanup();err!=nil {t.Fatal(err)}
 }

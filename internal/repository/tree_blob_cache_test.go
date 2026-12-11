@@ -6,6 +6,8 @@ import (
 	"io"
 	"os"
 	"testing"
+	"sync/atomic"
+	"github.com/restic/restic/internal/repository/crypto"
 
 	"github.com/restic/restic/internal/backend"
 	"github.com/restic/restic/internal/restic"
@@ -13,10 +15,10 @@ import (
 
 type countTreePackBackend struct {
 	backend.Backend
-	loads int
+	loads atomic.Int64
 }
 func (b *countTreePackBackend) Load(ctx context.Context,h backend.Handle,length int,offset int64,fn func(io.Reader)error)error {
-	if h.Type==backend.PackFile {b.loads++}
+	if h.Type==backend.PackFile {b.loads.Add(1)}
 	return b.Backend.Load(ctx,h,length,offset,fn)
 }
 
@@ -37,7 +39,7 @@ func TestBackupTreeCacheAcrossRepositoryReopen(t *testing.T) {
 	reopened.treeBlobCacheDir=dir
 	bh:=restic.BlobHandle{Type:restic.TreeBlob,ID:id}
 	got,err:=reopened.LoadBlob(t.Context(),bh,nil)
-	if err!=nil||!bytes.Equal(got,raw)||b.loads!=0 {t.Fatalf("cache hit: loads=%d data=%q err=%v",b.loads,got,err)}
+	if err!=nil||!bytes.Equal(got,raw)||b.loads.Load()!=0 {t.Fatalf("cache hit: loads=%d data=%q err=%v",b.loads.Load(),got,err)}
 	// Local metadata must not be stored as plaintext.
 	path:=reopened.cachedTreePath(id)
 	cipher,err:=os.ReadFile(path)
@@ -45,9 +47,17 @@ func TestBackupTreeCacheAcrossRepositoryReopen(t *testing.T) {
 	cipher[len(cipher)-1]^=1
 	if err:=os.WriteFile(path,cipher,0600);err!=nil{t.Fatal(err)}
 	got,err=reopened.LoadBlob(t.Context(),bh,nil)
-	if err!=nil||!bytes.Equal(got,raw)||b.loads==0{t.Fatal("corrupt cache did not fall back")}
-	loads:=b.loads
-	if _,err:=reopened.LoadBlob(t.Context(),bh,nil);err!=nil||b.loads!=loads {t.Fatal("cache did not repair")}
+	if err!=nil||!bytes.Equal(got,raw)||b.loads.Load()==0{t.Fatal("corrupt cache did not fall back")}
+	loads:=b.loads.Load()
+	if _,err:=reopened.LoadBlob(t.Context(),bh,nil);err!=nil||b.loads.Load()!=loads {t.Fatal("cache did not repair")}
+	// A different authentic ciphertext must not be accepted for this tree ID.
+	wrong:=append([]byte(nil),raw...);wrong[0]^=1
+	nonce:=crypto.NewRandomNonce()
+	sealed:=reopened.key.Seal(append([]byte(nil),nonce...),nonce,wrong,nil)
+	if err:=os.WriteFile(path,sealed,0600);err!=nil{t.Fatal(err)}
+	loads=b.loads.Load()
+	got,err=reopened.LoadBlob(t.Context(),bh,nil)
+	if err!=nil||!bytes.Equal(got,raw)||b.loads.Load()<=loads{t.Fatal("authentic wrong-content cache was accepted")}
 	reopened.clearIndex()
 	if _,err:=reopened.LoadBlob(t.Context(),bh,nil);err==nil{t.Fatal("cache authorized a blob absent from current index")}
 }
