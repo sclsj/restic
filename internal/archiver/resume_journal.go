@@ -34,6 +34,7 @@ type ResumeJournal struct {
 	Packs              map[restic.ID]int64
 	UploadTokens       map[string]UploadSessionState
 	activeSnapshotName string
+	activeSnapshotUUID string
 	snapshotDevice     uint64
 }
 
@@ -42,6 +43,7 @@ type ResumeHeader struct {
 	RepoID             string    `json:"repo_id"`
 	Selection          string    `json:"selection,omitempty"`
 	APFSSnapshotName   string    `json:"apfs_snapshot_name"`
+	APFSSnapshotUUID   string    `json:"apfs_snapshot_uuid,omitempty"`
 	VolumePath         string    `json:"volume_path"`
 	FSEventsCursor     uint64    `json:"fsevents_cursor,omitempty"`
 	FSEventsVolumeUUID string    `json:"fsevents_volume_uuid,omitempty"`
@@ -125,8 +127,8 @@ func OpenResumeJournal(path string, expectedHeader ResumeHeader) (*ResumeJournal
 				if err := json.Unmarshal(frame.Payload, &e); err != nil {
 					continue
 				}
-			} else if err := json.Unmarshal(line, &e); err != nil {
-				// Ignore truncated tail line from abrupt power loss or SIGKILL.
+			} else {
+				// Old unframed records and torn frames cannot certify a source.
 				continue
 			}
 			switch e.Kind {
@@ -134,11 +136,13 @@ func OpenResumeJournal(path string, expectedHeader ResumeHeader) (*ResumeJournal
 				// Only resume WALs bound to the same repository and a non-empty immutable
 				// APFS snapshot (never reuse file entries recorded on a mutable live filesystem).
 				if e.Header != nil &&
+					e.Header.Version == 2 &&
+					e.Header.APFSSnapshotUUID != "" &&
 					e.Header.RepoID == expectedHeader.RepoID &&
 					e.Header.Selection == expectedHeader.Selection &&
 					e.Header.APFSSnapshotName != "" &&
 					(expectedHeader.VolumePath == "" || e.Header.VolumePath == "" || e.Header.VolumePath == expectedHeader.VolumePath) {
-					if !resumed || j.Header.APFSSnapshotName != e.Header.APFSSnapshotName || j.Header.VolumePath != e.Header.VolumePath {
+					if !resumed || j.Header.APFSSnapshotName != e.Header.APFSSnapshotName || j.Header.APFSSnapshotUUID != e.Header.APFSSnapshotUUID || j.Header.VolumePath != e.Header.VolumePath {
 						clear(j.Files); clear(j.FileSources); clear(j.Packs); clear(j.UploadTokens)
 					}
 					j.Header = *e.Header
@@ -187,7 +191,7 @@ func OpenResumeJournal(path string, expectedHeader ResumeHeader) (*ResumeJournal
 	j.file = f
 
 	if !resumed {
-		j.Header.Version = 1
+		j.Header.Version = 2
 		if j.Header.StartedAt.IsZero() {
 			j.Header.StartedAt = time.Now()
 		}
@@ -195,6 +199,9 @@ func OpenResumeJournal(path string, expectedHeader ResumeHeader) (*ResumeJournal
 			_ = f.Close()
 			return nil, false, err
 		}
+	} else {
+		// Separate the next frame from a possibly torn final line.
+		if _, err := f.WriteString("\n"); err != nil { _ = f.Close(); return nil, false, err }
 	}
 
 	opened = true
@@ -223,35 +230,41 @@ func (j *ResumeJournal) appendLocked(entry journalEntry) error {
 	return err
 }
 
-// SetAPFSSnapshotName binds the pinned APFS local snapshot name to this WAL and fsyncs
-// an updated header record so a subsequent --resume re-mounts the exact same snapshot.
-func (j *ResumeJournal) SetAPFSSnapshotName(name string) error {
-	if j == nil || name == "" {
-		return nil
-	}
+// SetAPFSSnapshotIdentity durably binds this WAL to a persistent APFS UUID.
+// Neither a snapshot name nor a mount device number alone is sufficient.
+func (j *ResumeJournal) SetAPFSSnapshotIdentity(name, uuid string) error {
+	if j == nil { return nil }
+	if name == "" || uuid == "" { return fmt.Errorf("missing snapshot identity") }
 	j.mu.Lock()
 	defer j.mu.Unlock()
-	if j.Header.APFSSnapshotName != "" && j.Header.APFSSnapshotName != name {
-		return fmt.Errorf("cannot change the source snapshot of an existing journal")
+	if j.Header.APFSSnapshotName != "" && (j.Header.APFSSnapshotName != name || j.Header.APFSSnapshotUUID != uuid) {
+		return fmt.Errorf("cannot change the immutable source of an existing journal")
 	}
-	j.Header.APFSSnapshotName = name
-	if err := j.appendLocked(journalEntry{Kind: "header", Header: &j.Header}); err != nil {
-		return err
-	}
-	return j.file.Sync()
+	next := j.Header
+	next.APFSSnapshotName = name
+	next.APFSSnapshotUUID = uuid
+	if err := j.appendLocked(journalEntry{Kind:"header", Header:&next}); err != nil { return err }
+	if err := j.file.Sync(); err != nil { return err }
+	j.Header = next
+	return nil
 }
 
-// BindSnapshot binds this journal at runtime to an active mounted immutable APFS snapshot
-// (both its snapshot name and mounted kernel device ID). Journal lookup and recording are
-// disabled unless the file belongs to this exact immutable snapshot.
-func (j *ResumeJournal) BindSnapshot(name string, deviceID uint64) {
-	if j == nil {
-		return
-	}
+// BindSnapshot accepts only the persistent identity already stored in the WAL.
+func (j *ResumeJournal) BindSnapshot(name, uuid string, deviceID uint64) error {
+	if j == nil { return nil }
 	j.mu.Lock()
 	defer j.mu.Unlock()
+	j.activeSnapshotName = ""
+	j.activeSnapshotUUID = ""
+	j.snapshotDevice = 0
+	if j.stateLock == nil || name == "" || uuid == "" || deviceID == 0 ||
+		j.Header.APFSSnapshotName != name || j.Header.APFSSnapshotUUID != uuid {
+		return fmt.Errorf("resume journal source identity mismatch")
+	}
 	j.activeSnapshotName = name
+	j.activeSnapshotUUID = uuid
 	j.snapshotDevice = deviceID
+	return nil
 }
 
 // SetFSEventsBoundary persists the conservative pre-snapshot FSEvents EventID and volume UUID
@@ -281,7 +294,7 @@ func (j *ResumeJournal) LookupCompletedFile(snPath, absSourcePath string, fileDe
 	}
 	j.mu.Lock()
 	defer j.mu.Unlock()
-	if j.activeSnapshotName == "" || j.Header.APFSSnapshotName == "" || j.Header.APFSSnapshotName != j.activeSnapshotName {
+	if j.activeSnapshotName == "" || j.activeSnapshotUUID == "" || j.Header.APFSSnapshotName != j.activeSnapshotName || j.Header.APFSSnapshotUUID != j.activeSnapshotUUID {
 		return nil, false
 	}
 	if j.snapshotDevice == 0 || fileDeviceID != j.snapshotDevice {
@@ -306,15 +319,16 @@ func (j *ResumeJournal) RecordCompletedFile(snPath, absSourcePath string, node *
 	}
 	j.mu.Lock()
 	defer j.mu.Unlock()
-	if j.activeSnapshotName == "" || j.Header.APFSSnapshotName != j.activeSnapshotName {
+	if j.activeSnapshotName == "" || j.activeSnapshotUUID == "" || j.Header.APFSSnapshotName != j.activeSnapshotName || j.Header.APFSSnapshotUUID != j.activeSnapshotUUID {
 		return nil
 	}
 	if j.snapshotDevice == 0 || node.DeviceID != j.snapshotDevice {
 		return nil
 	}
+	if err := j.appendLocked(journalEntry{Kind: "file", Path: snPath, SourcePath: absSourcePath, Node: node}); err != nil { return err }
 	j.Files[snPath] = node
 	j.FileSources[snPath] = absSourcePath
-	return j.appendLocked(journalEntry{Kind: "file", Path: snPath, SourcePath: absSourcePath, Node: node})
+	return nil
 }
 
 // RecordCommittedPack records an immutable pack flushed to the remote backend and fsyncs.

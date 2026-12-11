@@ -14,12 +14,14 @@ const DefaultDataVolume = "/System/Volumes/Data"
 type SnapshotConfig struct {
 	VolumePath      string
 	MountBaseDir    string
+	ExistingUUID    string // required when resuming a snapshot
 	ExistingName    string
 	KeepOnInterrupt bool
 	MessageHandler  func(msg string, args ...any)
 }
 
 type SnapshotHandle struct {
+	UUID       string // persistent APFS snapshot identity
 	Name       string
 	DateStamp  string
 	VolumePath string

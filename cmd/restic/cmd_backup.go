@@ -668,6 +668,7 @@ func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, te
 	// post-interruption edits can never be silently discarded.
 	var resumeJournal *archiver.ResumeJournal
 	var resumeSnapName string
+	var resumeSnapUUID string
 	if runtime.GOOS == "darwin" && opts.UseFsSnapshot && opts.Resume && !opts.DryRun && !opts.Stdin {
 		repoIDStr := repo.Config().ID.String()
 		selection := computeBackupSelectionFingerprint(opts, canonicalizeFSEventsTargets(targets), targets...)
@@ -685,6 +686,7 @@ func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, te
 			resumeJournal = j
 			if resumed {
 				resumeSnapName = j.Header.APFSSnapshotName
+				resumeSnapUUID = j.Header.APFSSnapshotUUID
 				if !gopts.JSON {
 					printer.P("resume: restored checkpoint journal (%d files, %d packs committed, snapshot=%s)\n",
 						len(j.Files), len(j.Packs), resumeSnapName)
@@ -723,6 +725,7 @@ func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, te
 		apfsHandle, err = apfs.CreateOrResumeSnapshot(ctx, apfs.SnapshotConfig{
 			VolumePath:      opts.APFSSnapshotVolume,
 			ExistingName:    resumeSnapName,
+			ExistingUUID:    resumeSnapUUID,
 			KeepOnInterrupt: opts.KeepAPFSSnapshotOnErr,
 			MessageHandler: func(msg string, args ...any) {
 				if !gopts.JSON {
@@ -748,15 +751,15 @@ func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, te
 			apfsCursorVolumeUUID = preSnapVolUUID
 			if resumeJournal != nil {
 				if resumeJournal.Header.APFSSnapshotName == "" {
-					_ = resumeJournal.SetAPFSSnapshotName(apfsHandle.Name)
+					if err := resumeJournal.SetAPFSSnapshotIdentity(apfsHandle.Name, apfsHandle.UUID); err != nil { return err }
 				}
 				if preSnapCursor > 0 {
-					_ = resumeJournal.SetFSEventsBoundary(preSnapCursor, preSnapVolUUID)
+					if err := resumeJournal.SetFSEventsBoundary(preSnapCursor, preSnapVolUUID); err != nil { return err }
 				}
 			}
 		}
 		if resumeJournal != nil {
-			resumeJournal.BindSnapshot(apfsHandle.Name, apfsHandle.DeviceID())
+			if err := resumeJournal.BindSnapshot(apfsHandle.Name, apfsHandle.UUID, apfsHandle.DeviceID()); err != nil { return err }
 		}
 		targetFS = apfs.NewSnapshotFS(targetFS, apfsHandle)
 	}

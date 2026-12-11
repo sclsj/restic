@@ -18,6 +18,8 @@ import (
 	"github.com/restic/restic/internal/restic"
 )
 
+const testSnapshotUUID = "AABBCCDD-1234-4567-89AB-0123456789AB"
+
 func TestResumeJournalCheckpointAndCRC32CRecovery(t *testing.T) {
 	dir := t.TempDir()
 	jPath := filepath.Join(dir, "resume.wal")
@@ -36,13 +38,13 @@ func TestResumeJournalCheckpointAndCRC32CRecovery(t *testing.T) {
 	if resumed {
 		t.Fatal("expected resumed=false on fresh journal")
 	}
-	if err := j.SetAPFSSnapshotName(snapName); err != nil {
+	if err := j.SetAPFSSnapshotIdentity(snapName, testSnapshotUUID); err != nil {
 		t.Fatalf("SetAPFSSnapshotName: %v", err)
 	}
 	if err := j.SetFSEventsBoundary(987654, "VOL-UUID-1"); err != nil {
 		t.Fatalf("SetFSEventsBoundary: %v", err)
 	}
-	j.BindSnapshot(snapName, snapDev)
+	if err := j.BindSnapshot(snapName, testSnapshotUUID, snapDev); err != nil { t.Fatal(err) }
 
 	blobID := restic.Hash([]byte("chunk-1"))
 	packID := restic.Hash([]byte("pack-1"))
@@ -105,7 +107,9 @@ func TestResumeJournalCheckpointAndCRC32CRecovery(t *testing.T) {
 	}
 
 	// Bind to the exact same immutable APFS snapshot & device.
-	j2.BindSnapshot(snapName, snapDev)
+	if err := j2.BindSnapshot(snapName, "OTHER-UUID", snapDev); err == nil { t.Fatal("replacement snapshot accepted") }
+	if _, ok := j2.LookupCompletedFile("/Users/alice/vm.img", "/Users/alice/vm.img", snapDev); ok { t.Fatal("wrong UUID allowed reuse") }
+	if err := j2.BindSnapshot(snapName, testSnapshotUUID, snapDev); err != nil { t.Fatal(err) }
 	gotNode, ok := j2.LookupCompletedFile("/Users/alice/vm.img", "/Users/alice/vm.img", snapDev)
 	if !ok || gotNode == nil || len(gotNode.Content) != 1 || !gotNode.Content[0].Equal(blobID) {
 		t.Fatalf("expected completed file /Users/alice/vm.img with blob %v, got (%v, %+v)", blobID, ok, gotNode)
@@ -150,18 +154,14 @@ func TestResumeJournalLegacyCompatAndRepoMismatch(t *testing.T) {
 		t.Fatalf("write legacy WAL: %v", err)
 	}
 
-	// Same repo ID replays cleanly when bound to the matching snapshot.
+	// Name-only legacy checkpoints are deliberately no longer trusted.
 	j, resumed, err := OpenResumeJournal(jPath, ResumeHeader{RepoID: "repo-aaa"})
 	if err != nil {
 		t.Fatalf("OpenResumeJournal legacy: %v", err)
 	}
-	if !resumed {
-		t.Fatal("expected resumed=true for matching legacy WAL")
-	}
-	j.BindSnapshot(snapName, snapDev)
-	if n, ok := j.LookupCompletedFile("/Users/alice/old.dat", "/Users/alice/old.dat", snapDev); !ok || n == nil || len(n.Content) != 1 || !n.Content[0].Equal(blobID) {
-		t.Fatalf("expected legacy file entry to replay, got (%v, %+v)", ok, n)
-	}
+	if resumed { t.Fatal("name-only legacy journal was trusted") }
+	if err := j.BindSnapshot(snapName, testSnapshotUUID, snapDev); err == nil { t.Fatal("legacy source unexpectedly bound") }
+	if _, ok := j.LookupCompletedFile("/Users/alice/old.dat", "/Users/alice/old.dat", snapDev); ok { t.Fatal("legacy file unexpectedly reused") }
 	_ = j.FlushAndKeep()
 
 	// Legacy entry WITHOUT source_path must NOT be trusted for reuse.
@@ -175,7 +175,7 @@ func TestResumeJournalLegacyCompatAndRepoMismatch(t *testing.T) {
 	if err != nil {
 		t.Fatalf("OpenResumeJournal nosrc: %v", err)
 	}
-	jNoSrc.BindSnapshot(snapName, snapDev)
+	jNoSrc.BindSnapshot(snapName, testSnapshotUUID, snapDev)
 	if _, ok := jNoSrc.LookupCompletedFile("/Users/alice/old.dat", "/Users/alice/old.dat", snapDev); ok {
 		t.Fatal("entry missing source_path must be rejected")
 	}
@@ -189,7 +189,7 @@ func TestResumeJournalLegacyCompatAndRepoMismatch(t *testing.T) {
 	if resumedOther {
 		t.Fatal("expected resumed=false when RepoID differs")
 	}
-	jOther.BindSnapshot(snapName, snapDev)
+	jOther.BindSnapshot(snapName, testSnapshotUUID, snapDev)
 	if _, ok := jOther.LookupCompletedFile("/Users/alice/old.dat", "/Users/alice/old.dat", snapDev); ok {
 		t.Fatal("mismatched RepoID must not leak completed files from previous journal")
 	}
@@ -210,10 +210,10 @@ func TestResumeJournalRemoteIndexVerificationLogic(t *testing.T) {
 		t.Fatalf("OpenResumeJournal: %v", err)
 	}
 	defer func() { _ = j.CloseAndRemove() }()
-	if err := j.SetAPFSSnapshotName(snapName); err != nil {
+	if err := j.SetAPFSSnapshotIdentity(snapName, testSnapshotUUID); err != nil {
 		t.Fatalf("SetAPFSSnapshotName: %v", err)
 	}
-	j.BindSnapshot(snapName, snapDev)
+	if err := j.BindSnapshot(snapName, testSnapshotUUID, snapDev); err != nil { t.Fatal(err) }
 
 	if err := j.RecordCompletedFile("/a.bin", "/src/a.bin", &data.Node{
 		Name: "a.bin", Type: data.NodeTypeFile, Size: 100, DeviceID: snapDev, Content: []restic.ID{b1},
@@ -313,8 +313,8 @@ func TestResumeJournalDoesNotDiscardEditsOnLiveFSOrWrongSnapshot(t *testing.T) {
 		t.Fatalf("OpenResumeJournal fake: %v", err)
 	}
 	const snapA = "com.apple.TimeMachine.2026-12-10-050000.local"
-	_ = jFake.SetAPFSSnapshotName(snapA)
-	jFake.BindSnapshot(snapA, uint64(st.Dev))
+	_ = jFake.SetAPFSSnapshotIdentity(snapA, testSnapshotUUID)
+	if err := jFake.BindSnapshot(snapA, testSnapshotUUID, uint64(st.Dev)); err != nil { t.Fatal(err) }
 	// Record stale empty node with size 0 while actual file now has len(wantContent).
 	_ = jFake.RecordCompletedFile(filepath.ToSlash(filePath), filePath, &data.Node{
 		Name: "edited.txt", Type: data.NodeTypeFile, Size: 0, DeviceID: uint64(st.Dev), Inode: st.Ino, Content: []restic.ID{},
@@ -487,7 +487,7 @@ func TestResumeJournalExclusiveOwnership(t *testing.T) {
 	first, _, err := OpenResumeJournal(path, hdr)
 	if err != nil { t.Fatal(err) }
 	defer first.FlushAndKeep()
-	if err := first.SetAPFSSnapshotName("snapshot"); err != nil { t.Fatal(err) }
+	if err := first.SetAPFSSnapshotIdentity("snapshot", testSnapshotUUID); err != nil { t.Fatal(err) }
 	if second, _, err := OpenResumeJournal(path, hdr); err == nil {
 		_ = second.FlushAndKeep()
 		t.Fatal("concurrent writer acquired the same journal")
@@ -506,7 +506,7 @@ func TestResumeJournalSelectionMismatch(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "resume.wal")
 	j, _, err := OpenResumeJournal(path, ResumeHeader{RepoID:"repo", Selection:"A"})
 	if err != nil { t.Fatal(err) }
-	if err := j.SetAPFSSnapshotName("snapshot-A"); err != nil { t.Fatal(err) }
+	if err := j.SetAPFSSnapshotIdentity("snapshot-A", testSnapshotUUID); err != nil { t.Fatal(err) }
 	if err := j.FlushAndKeep(); err != nil { t.Fatal(err) }
 	j, resumed, err := OpenResumeJournal(path, ResumeHeader{RepoID:"repo", Selection:"B"})
 	if err != nil { t.Fatal(err) }

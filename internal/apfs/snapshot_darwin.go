@@ -5,6 +5,7 @@ package apfs
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"os/exec"
@@ -53,6 +54,7 @@ var (
 type SnapshotConfig struct {
 	VolumePath      string
 	MountBaseDir    string
+	ExistingUUID    string // required when resuming a snapshot
 	ExistingName    string // Optional: re-mount an existing snapshot when resuming an interrupted backup
 	KeepOnInterrupt bool   // Preserve snapshot on SIGINT/network drop so backup remains resumable
 	MessageHandler  func(msg string, args ...any)
@@ -60,6 +62,7 @@ type SnapshotConfig struct {
 
 // SnapshotHandle represents a live, mounted, prune-protected macOS 12 APFS local snapshot.
 type SnapshotHandle struct {
+	UUID       string // persistent APFS snapshot identity
 	Name       string // e.g. com.apple.TimeMachine.2026-12-09-191502.local
 	DateStamp  string // e.g. 2026-12-09-191502
 	VolumePath string // e.g. /System/Volumes/Data
@@ -118,14 +121,10 @@ func CreateOrResumeSnapshot(ctx context.Context, cfg SnapshotConfig) (*SnapshotH
 	}
 
 	var snapName, dateStamp string
+	before, err := listSnapshotUUIDs(ctx, sourceName)
+	if err != nil { return nil, err }
 	if cfg.ExistingName != "" {
-		exists, err := SnapshotExists(ctx, cfg.VolumePath, cfg.ExistingName)
-		if err != nil {
-			return nil, fmt.Errorf("apfs: failed checking existing snapshot %q: %w", cfg.ExistingName, err)
-		}
-		if !exists {
-			return nil, fmt.Errorf("apfs: resume snapshot %q no longer exists on %s", cfg.ExistingName, cfg.VolumePath)
-		}
+		if err := verifyPersistentSnapshot(before, cfg.ExistingName, cfg.ExistingUUID); err != nil { return nil, err }
 		snapName = cfg.ExistingName
 		if m := tmutilDateRe.FindStringSubmatch(snapName); len(m) == 2 {
 			dateStamp = m[1]
@@ -142,6 +141,273 @@ func CreateOrResumeSnapshot(ctx context.Context, cfg SnapshotConfig) (*SnapshotH
 
 	if dateStamp == "" || snapName != SnapshotPrefix+dateStamp+".local" {
 		return nil, fmt.Errorf("apfs: unsupported snapshot identity %q", snapName)
+	}
+	after, err := listSnapshotUUIDs(ctx, sourceName)
+	if err != nil { return nil, err }
+	snapshotUUID := after[snapName]
+	if cfg.ExistingName != "" {
+		if err := verifyPersistentSnapshot(after, snapName, cfg.ExistingUUID); err != nil { return nil, err }
+	} else {
+		if snapshotUUID == "" || before[snapName] != "" {
+			return nil, fmt.Errorf("apfs: could not establish that %q is a newly created snapshot", snapName)
+		}
+		for _, oldUUID := range before {
+			if oldUUID == snapshotUUID { return nil, fmt.Errorf("apfs: snapshot UUID predates this backup") }
+		}
+	}
+	mountPoint := filepath.Join(cfg.MountBaseDir, "snap-"+dateStamp)
+	if err := os.MkdirAll(mountPoint, 0700); err != nil {
+		return nil, fmt.Errorf("apfs: mkdir mount point %q: %w", mountPoint, err)
+	}
+
+	fi, err := os.Lstat(mountPoint)
+	if err != nil || !fi.IsDir() || fi.Mode()&os.ModeSymlink != 0 {
+		return nil, fmt.Errorf("apfs: unsafe snapshot mount point %q", mountPoint)
+	}
+	mountPoint, err = filepath.EvalSymlinks(mountPoint)
+	if err != nil {
+		return nil, err
+	}
+	mountedByUs := false
+	if isMounted(mountPoint) && cfg.ExistingName == "" {
+		return nil, fmt.Errorf("apfs: refusing pre-existing mount for newly created snapshot")
+	}
+	if !isMounted(mountPoint) {
+		if err := mountAPFSSnapshot(ctx, snapName, cfg.VolumePath, mountPoint); err != nil {
+			_ = os.Remove(mountPoint)
+			return nil, err
+		}
+		mountedByUs = true
+	}
+
+	// Open a read-only directory FD on the mount root. On macOS 12 APFS, a mounted
+	// snapshot with an open VFS vnode reference returns EBUSY to both `diskspaced`
+	// low-space thinning and `tmutil thinlocalsnapshots`, preventing automatic pruning.
+	pinFD, err := syscall.Open(mountPoint, syscall.O_RDONLY|syscall.O_DIRECTORY|syscall.O_CLOEXEC|syscall.O_NOFOLLOW, 0)
+	if err != nil {
+		if mountedByUs { _ = unmountSnapshot(mountPoint) }
+		return nil, fmt.Errorf("apfs: failed to acquire kernel pin fd on %q: %w", mountPoint, err)
+	}
+
+	var mountedFS syscall.Statfs_t
+	if err := syscall.Fstatfs(pinFD, &mountedFS); err == nil {
+		err = verifySnapshotMount(mountedFS, mountPoint, snapName, sourceName)
+		if err != nil {
+			_ = syscall.Close(pinFD)
+			if mountedByUs { _ = unmountSnapshot(mountPoint) }
+			return nil, err
+		}
+	} else {
+		_ = syscall.Close(pinFD)
+		if mountedByUs { _ = unmountSnapshot(mountPoint) }
+		return nil, err
+	}
+	var st syscall.Stat_t
+	if err := syscall.Fstat(pinFD, &st); err != nil {
+		_ = syscall.Close(pinFD)
+		if mountedByUs { _ = unmountSnapshot(mountPoint) }
+		return nil, err
+	}
+	if st.Dev == sourceStat.Dev {
+		_ = syscall.Close(pinFD)
+		if mountedByUs { _ = unmountSnapshot(mountPoint) }
+		return nil, fmt.Errorf("apfs: snapshot device is not distinct from live source")
+	}
+	// Recheck after obtaining the kernel pin; do not trust a name that could
+	// have referred to a different snapshot before mounting.
+	pinned, err := listSnapshotUUIDs(ctx, sourceName)
+	if err == nil { err = verifyPersistentSnapshot(pinned, snapName, snapshotUUID) }
+	if err != nil {
+		_ = syscall.Close(pinFD)
+		if mountedByUs { _ = unmountSnapshot(mountPoint) }
+		return nil, err
+	}
+	handle := &SnapshotHandle{
+		UUID: snapshotUUID,
+		deviceID:    uint64(st.Dev),
+		sourceDeviceID: uint64(sourceStat.Dev),
+		Name:        snapName,
+		DateStamp:   dateStamp,
+		VolumePath:  cfg.VolumePath,
+		MountPoint:  mountPoint,
+		CreatedAt:   time.Now(),
+		pinFD:       pinFD,
+		keepOnClose: cfg.KeepOnInterrupt,
+		msgf:        msgf,
+	}
+
+	debug.Log("apfs: mounted and pinned %s at %s (fd=%d)", snapName, mountPoint, pinFD)
+	return handle, nil
+}
+
+// diskutil emits a plist; use Apple's plutil to decode it without relying
+// on human-readable output formatting. Unrecognized formats fail closed.
+func listSnapshotUUIDs(ctx context.Context, volume string) (map[string]string, error) {
+	raw, err := exec.CommandContext(ctx, "/usr/sbin/diskutil", "apfs", "listSnapshots", "-plist", volume).Output()
+	if err != nil { return nil, fmt.Errorf("apfs: list snapshot UUIDs: %w", err) }
+	cmd := exec.CommandContext(ctx, "/usr/bin/plutil", "-convert", "json", "-o", "-", "-")
+	cmd.Stdin = bytes.NewReader(raw)
+	out, err := cmd.Output()
+	if err != nil { return nil, fmt.Errorf("apfs: decode snapshot plist: %w", err) }
+	return parseSnapshotUUIDs(out)
+}
+
+var snapshotUUIDPattern = regexp.MustCompile(`^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}//go:build darwin
+
+package apfs
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"sync"
+	"syscall"
+	"time"
+
+	"github.com/restic/restic/internal/debug"
+	"github.com/restic/restic/internal/fs"
+	"golang.org/x/sys/unix"
+)
+
+const (
+	// DefaultDataVolume is the writable APFS Data volume on macOS 12 Monterey.
+	DefaultDataVolume = "/System/Volumes/Data"
+	// SnapshotPrefix matches Time Machine APFS local snapshots created by tmutil.
+	SnapshotPrefix = "com.apple.TimeMachine."
+)
+
+var (
+	// tmutil localsnapshot output format on macOS 12:
+	// "Created local snapshot with date: 2026-12-09-191502"
+	tmutilDateRe = regexp.MustCompile(`(\d{4}-\d{2}-\d{2}-\d{6})`)
+
+	// macOS 12 APFS synthetic firmlinks that redirect root paths onto /System/Volumes/Data.
+	defaultFirmlinks = []string{
+		"/AppleInternal",
+		"/Applications",
+		"/Library",
+		"/System/Library/Caches",
+		"/System/Library/Assets",
+		"/System/Library/AssetsV2",
+		"/Users",
+		"/Volumes",
+		"/cores",
+		"/opt",
+		"/private",
+		"/usr/local",
+	}
+)
+
+// SnapshotConfig configures macOS 12 APFS local snapshot creation and pinning.
+type SnapshotConfig struct {
+	VolumePath      string
+	MountBaseDir    string
+	ExistingUUID    string // required when resuming a snapshot
+	ExistingName    string // Optional: re-mount an existing snapshot when resuming an interrupted backup
+	KeepOnInterrupt bool   // Preserve snapshot on SIGINT/network drop so backup remains resumable
+	MessageHandler  func(msg string, args ...any)
+}
+
+// SnapshotHandle represents a live, mounted, prune-protected macOS 12 APFS local snapshot.
+type SnapshotHandle struct {
+	UUID       string // persistent APFS snapshot identity
+	Name       string // e.g. com.apple.TimeMachine.2026-12-09-191502.local
+	DateStamp  string // e.g. 2026-12-09-191502
+	VolumePath string // e.g. /System/Volumes/Data
+	MountPoint string // e.g. /tmp/restic-apfs-<stamp>
+	CreatedAt  time.Time
+
+	mu          sync.Mutex
+	deviceID    uint64
+	sourceDeviceID uint64
+	pinFD       int // Open O_RDONLY|O_DIRECTORY fd on MountPoint prevents apfs_vfsop_unmount & tmutil pruning
+	closed      bool
+	keepOnClose bool
+	msgf        func(msg string, args ...any)
+}
+
+// CreateOrResumeSnapshot creates a fresh APFS local snapshot via
+// `tmutil localsnapshot /System/Volumes/Data/` (or attaches to ExistingName on resume),
+// mounts it read-only via `mount_apfs -s`, and holds a kernel-level directory pin
+// so macOS diskspaced / tmutil thinlocalsnapshots cannot purge it mid-backup.
+func CreateOrResumeSnapshot(ctx context.Context, cfg SnapshotConfig) (*SnapshotHandle, error) {
+	if cfg.VolumePath == "" {
+		cfg.VolumePath = DefaultDataVolume
+	}
+	if cfg.MountBaseDir == "" {
+		cfg.MountBaseDir = "/var/run/restic-apfs"
+		if err := os.MkdirAll(cfg.MountBaseDir, 0700); err != nil {
+			cfg.MountBaseDir = fallbackMountBase()
+		}
+	}
+	if err := ensurePrivateMountBase(cfg.MountBaseDir); err != nil {
+		return nil, err
+	}
+	var sourceFS syscall.Statfs_t
+	if err := syscall.Statfs(cfg.VolumePath, &sourceFS); err != nil {
+		return nil, fmt.Errorf("apfs: stat source volume: %w", err)
+	}
+	sourceRoot, err := filepath.EvalSymlinks(cfg.VolumePath)
+	if err != nil {
+		return nil, err
+	}
+	kernelRoot, err := filepath.EvalSymlinks(statfsString(sourceFS.Mntonname[:]))
+	if err != nil || sourceRoot != kernelRoot || statfsString(sourceFS.Fstypename[:]) != "apfs" {
+		return nil, fmt.Errorf("apfs: source must be an APFS volume mount root")
+	}
+	sourceName := statfsString(sourceFS.Mntfromname[:])
+	if !strings.HasPrefix(sourceName, "/dev/") || strings.Contains(sourceName, "@") {
+		return nil, fmt.Errorf("apfs: source is not an identifiable live APFS volume")
+	}
+	var sourceStat syscall.Stat_t
+	if err := syscall.Stat(cfg.VolumePath, &sourceStat); err != nil {
+		return nil, err
+	}
+	msgf := cfg.MessageHandler
+	if msgf == nil {
+		msgf = func(string, ...any) {}
+	}
+
+	var snapName, dateStamp string
+	before, err := listSnapshotUUIDs(ctx, sourceName)
+	if err != nil { return nil, err }
+	if cfg.ExistingName != "" {
+		if err := verifyPersistentSnapshot(before, cfg.ExistingName, cfg.ExistingUUID); err != nil { return nil, err }
+		snapName = cfg.ExistingName
+		if m := tmutilDateRe.FindStringSubmatch(snapName); len(m) == 2 {
+			dateStamp = m[1]
+		}
+		msgf("apfs: resuming from pinned local snapshot %s\n", snapName)
+	} else {
+		var err error
+		snapName, dateStamp, err = createLocalSnapshot(ctx, cfg.VolumePath)
+		if err != nil {
+			return nil, err
+		}
+		msgf("apfs: created local snapshot %s on %s\n", snapName, cfg.VolumePath)
+	}
+
+	if dateStamp == "" || snapName != SnapshotPrefix+dateStamp+".local" {
+		return nil, fmt.Errorf("apfs: unsupported snapshot identity %q", snapName)
+	}
+	after, err := listSnapshotUUIDs(ctx, sourceName)
+	if err != nil { return nil, err }
+	snapshotUUID := after[snapName]
+	if cfg.ExistingName != "" {
+		if err := verifyPersistentSnapshot(after, snapName, cfg.ExistingUUID); err != nil { return nil, err }
+	} else {
+		if snapshotUUID == "" || before[snapName] != "" {
+			return nil, fmt.Errorf("apfs: could not establish that %q is a newly created snapshot", snapName)
+		}
+		for _, oldUUID := range before {
+			if oldUUID == snapshotUUID { return nil, fmt.Errorf("apfs: snapshot UUID predates this backup") }
+		}
 	}
 	mountPoint := filepath.Join(cfg.MountBaseDir, "snap-"+dateStamp)
 	if err := os.MkdirAll(mountPoint, 0700); err != nil {
@@ -198,7 +464,17 @@ func CreateOrResumeSnapshot(ctx context.Context, cfg SnapshotConfig) (*SnapshotH
 		if mountedByUs { _ = unmountSnapshot(mountPoint) }
 		return nil, fmt.Errorf("apfs: snapshot device is not distinct from live source")
 	}
+	// Recheck after obtaining the kernel pin; do not trust a name that could
+	// have referred to a different snapshot before mounting.
+	pinned, err := listSnapshotUUIDs(ctx, sourceName)
+	if err == nil { err = verifyPersistentSnapshot(pinned, snapName, snapshotUUID) }
+	if err != nil {
+		_ = syscall.Close(pinFD)
+		if mountedByUs { _ = unmountSnapshot(mountPoint) }
+		return nil, err
+	}
 	handle := &SnapshotHandle{
+		UUID: snapshotUUID,
 		deviceID:    uint64(st.Dev),
 		sourceDeviceID: uint64(sourceStat.Dev),
 		Name:        snapName,
@@ -213,6 +489,37 @@ func CreateOrResumeSnapshot(ctx context.Context, cfg SnapshotConfig) (*SnapshotH
 
 	debug.Log("apfs: mounted and pinned %s at %s (fd=%d)", snapName, mountPoint, pinFD)
 	return handle, nil
+}
+
+)
+
+func parseSnapshotUUIDs(raw []byte) (map[string]string, error) {
+	var payload struct {
+		Snapshots *[]struct {
+			Name string `json:"SnapshotName"`
+			UUID string `json:"SnapshotUUID"`
+		} `json:"Snapshots"`
+	}
+	if err := json.Unmarshal(raw, &payload); err != nil { return nil, err }
+	if payload.Snapshots == nil { return nil, fmt.Errorf("apfs: missing snapshot list") }
+	result := make(map[string]string)
+	seen := make(map[string]bool)
+	for _, entry := range *payload.Snapshots {
+		id := strings.ToUpper(entry.UUID)
+		if entry.Name == "" || !snapshotUUIDPattern.MatchString(id) || id == "00000000-0000-0000-0000-000000000000" || result[entry.Name] != "" || seen[id] {
+			return nil, fmt.Errorf("apfs: invalid or ambiguous snapshot identity")
+		}
+		result[entry.Name] = id
+		seen[id] = true
+	}
+	return result, nil
+}
+
+func verifyPersistentSnapshot(snapshots map[string]string, name, expectedUUID string) error {
+	if !snapshotUUIDPattern.MatchString(expectedUUID) || snapshots[name] == "" || !strings.EqualFold(snapshots[name], expectedUUID) {
+		return fmt.Errorf("apfs: snapshot %q does not have the expected persistent UUID; refusing resume", name)
+	}
+	return nil
 }
 
 func fallbackMountBase() string {
