@@ -49,6 +49,7 @@ func NewSnapshotFS(base fs.FS, handle *SnapshotHandle) *SnapshotFS {
 }
 
 type LocalSnapshotInfo struct {
+	UUID string `json:"uuid,omitempty"`
 	Name       string `json:"name"`
 	DateStamp  string `json:"date_stamp"`
 	VolumePath string `json:"volume_path"`

@@ -18,6 +18,7 @@ import (
 
 	"github.com/restic/restic/internal/debug"
 	"github.com/restic/restic/internal/fs"
+	"github.com/restic/restic/internal/lockfile"
 	"golang.org/x/sys/unix"
 )
 
@@ -72,6 +73,7 @@ type SnapshotHandle struct {
 	mu          sync.Mutex
 	deviceID    uint64
 	sourceDeviceID uint64
+	mountLock   *os.File
 	pinFD       int // Open O_RDONLY|O_DIRECTORY fd on MountPoint prevents apfs_vfsop_unmount & tmutil pruning
 	closed      bool
 	keepOnClose bool
@@ -155,7 +157,13 @@ func CreateOrResumeSnapshot(ctx context.Context, cfg SnapshotConfig) (*SnapshotH
 			if oldUUID == snapshotUUID { return nil, fmt.Errorf("apfs: snapshot UUID predates this backup") }
 		}
 	}
-	mountPoint := filepath.Join(cfg.MountBaseDir, "snap-"+dateStamp)
+	// Use the persistent UUID in the mount directory, not only the timestamp.
+	// The same lock protects mounting, pin acquisition, use and cleanup.
+	mountPoint := filepath.Join(cfg.MountBaseDir, snapshotMountName(dateStamp, snapshotUUID))
+	mountLock, err := lockfile.Acquire(mountPoint+".lock")
+	if err != nil { return nil, err }
+	keepLock := false
+	defer func(){if !keepLock {_=mountLock.Close()}}()
 	if err := os.MkdirAll(mountPoint, 0700); err != nil {
 		return nil, fmt.Errorf("apfs: mkdir mount point %q: %w", mountPoint, err)
 	}
@@ -224,6 +232,7 @@ func CreateOrResumeSnapshot(ctx context.Context, cfg SnapshotConfig) (*SnapshotH
 	}
 	handle := &SnapshotHandle{
 		UUID: snapshotUUID,
+		mountLock: mountLock,
 		deviceID:    uint64(st.Dev),
 		sourceDeviceID: uint64(sourceStat.Dev),
 		Name:        snapName,
@@ -236,6 +245,7 @@ func CreateOrResumeSnapshot(ctx context.Context, cfg SnapshotConfig) (*SnapshotH
 		msgf:        msgf,
 	}
 
+	keepLock = true
 	debug.Log("apfs: mounted and pinned %s at %s (fd=%d)", snapName, mountPoint, pinFD)
 	return handle, nil
 }
@@ -281,6 +291,10 @@ func verifyPersistentSnapshot(snapshots map[string]string, name, expectedUUID st
 		return fmt.Errorf("apfs: snapshot %q does not have the expected persistent UUID; refusing resume", name)
 	}
 	return nil
+}
+
+func snapshotMountName(stamp, uuid string) string {
+	return "snap-"+stamp+"-"+strings.ToUpper(uuid)
 }
 
 func fallbackMountBase() string {
@@ -343,7 +357,10 @@ func (h *SnapshotHandle) Cleanup() error {
 	pinFD := h.pinFD
 	h.pinFD = -1
 	keep := h.keepOnClose
+	mountLock := h.mountLock
+	h.mountLock = nil
 	h.mu.Unlock()
+	if mountLock != nil { defer mountLock.Close() }
 
 	if keep {
 		// Retain both the APFS snapshot and the read-only mount so macOS cannot prune
@@ -623,6 +640,7 @@ func (s *SnapshotFS) Lstat(name string) (*fs.ExtendedFileInfo, error) {
 
 // LocalSnapshotInfo describes an APFS local snapshot and whether restic currently has it mounted.
 type LocalSnapshotInfo struct {
+	UUID string `json:"uuid,omitempty"`
 	Name       string `json:"name"`
 	DateStamp  string `json:"date_stamp"`
 	VolumePath string `json:"volume_path"`
@@ -645,6 +663,8 @@ func ListLocalSnapshots(ctx context.Context, volumePath, mountBaseDir string) ([
 		return nil, fmt.Errorf("apfs: tmutil listlocalsnapshots %s failed: %w", volumePath, err)
 	}
 
+	ids, err := listSnapshotUUIDs(ctx, volumePath)
+	if err != nil { return nil, err }
 	var list []LocalSnapshotInfo
 	for _, rawLine := range strings.Split(string(out), "\n") {
 		line := strings.TrimSpace(rawLine)
@@ -656,13 +676,14 @@ func ListLocalSnapshots(ctx context.Context, volumePath, mountBaseDir string) ([
 			stamp = m[1]
 		}
 		info := LocalSnapshotInfo{
+			UUID:       ids[line],
 			Name:       line,
 			DateStamp:  stamp,
 			VolumePath: volumePath,
 		}
-		if stamp != "" {
+		if stamp != "" && info.UUID != "" {
 			for _, base := range []string{mountBaseDir, fallbackMountBase()} {
-				mp := filepath.Join(base, "snap-"+stamp)
+				mp := filepath.Join(base, snapshotMountName(stamp,info.UUID))
 				if isMounted(mp) {
 					// Never infer ownership from a timestamp alone. Verify the
 					// mount is the exact expected snapshot of this volume.
@@ -695,13 +716,27 @@ func CleanupOrphanedSnapshots(ctx context.Context, volumePath, mountBaseDir stri
 		if !info.Mounted {
 			continue
 		}
-		if err := unmountSnapshot(info.MountPoint); err != nil {
-			return cleaned, err
-		}
-		if err := os.Remove(info.MountPoint); err != nil {
-			return cleaned, err
-		}
-		cleaned = append(cleaned, info.Name)
+		removed, err := cleanupVerifiedMount(ctx,info)
+		if err != nil { return cleaned,err }
+		if removed { cleaned=append(cleaned,info.Name) }
 	}
 	return cleaned, nil
+}
+
+func cleanupVerifiedMount(ctx context.Context, info LocalSnapshotInfo) (bool,error) {
+	if info.UUID=="" || filepath.Base(info.MountPoint)!=snapshotMountName(info.DateStamp,info.UUID) {return false,nil}
+	if err:=ensurePrivateMountBase(filepath.Dir(info.MountPoint));err!=nil {return false,err}
+	lock,err:=lockfile.Acquire(info.MountPoint+".lock")
+	if err!=nil {return false,nil} // active or unprovable ownership: do not unmount
+	defer lock.Close()
+	if !isMounted(info.MountPoint) {return false,nil}
+	ids,err:=listSnapshotUUIDs(ctx,info.VolumePath)
+	if err!=nil {return false,err}
+	if err:=verifyPersistentSnapshot(ids,info.Name,info.UUID);err!=nil {return false,err}
+	var mounted,live syscall.Statfs_t
+	if err:=syscall.Statfs(info.MountPoint,&mounted);err!=nil {return false,err}
+	if err:=syscall.Statfs(info.VolumePath,&live);err!=nil {return false,err}
+	if err:=verifySnapshotMount(mounted,info.MountPoint,info.Name,statfsString(live.Mntfromname[:]));err!=nil {return false,err}
+	if err:=unmountSnapshot(info.MountPoint);err!=nil {return false,err}
+	return true,os.Remove(info.MountPoint)
 }
