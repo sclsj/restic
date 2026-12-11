@@ -46,3 +46,13 @@ On the target Mac, record `sw_vers`, `uname -m`, `go version` and
 
 This is a verification checklist, not a proof of all OS/cloud behaviors.
 Provider-level multipart upload continuation is not implemented.
+
+## Hosted cloud-harness rehearsal
+
+The workflow exercises both configured storage profiles through real rclone
+subprocesses backed by disposable local directories. It requires no provider
+credentials and must never be described as a live Box or OneDrive test. The
+interruption case checks that a backup has actually entered archiving, requires
+a cancellation exit, modifies the live source, and compares the restored retry
+with the appropriate source version. With APFS enabled, the real-machine test
+also requires evidence of pinned-source resume and a subsequent fresh snapshot.

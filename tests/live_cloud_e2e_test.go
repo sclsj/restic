@@ -10,6 +10,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"flag"
+	"hash/crc32"
 	"fmt"
 	"os"
 	"os/exec"
@@ -60,11 +61,21 @@ func resolveResticBinary(t *testing.T) string {
 	return ""
 }
 
+// Do not let a caller's production repository/password-file environment leak
+// into this disposable test. Preserve rclone configuration and ordinary PATH.
+func testEnv(overrides []string) []string {
+	var env []string
+	for _, item := range os.Environ() {
+		if !strings.HasPrefix(item,"RESTIC_") {env=append(env,item)}
+	}
+	return append(env,overrides...)
+}
+
 func runCmd(t *testing.T, env []string, bin string, args ...string) string {
 	t.Helper()
 	t.Logf("$ %s %s", filepath.Base(bin), strings.Join(args, " "))
 	cmd := exec.CommandContext(t.Context(), bin, args...)
-	cmd.Env = append(os.Environ(), env...)
+	cmd.Env = testEnv(env)
 	var out bytes.Buffer
 	cmd.Stdout = &out
 	cmd.Stderr = &out
@@ -174,10 +185,10 @@ func buildMacOSSpecialDataset(t *testing.T, srcDir string) (hashes map[string]st
 	if err != nil {
 		t.Fatalf("open clone: %v", err)
 	}
-	_, _ = cf.WriteAt(bytes.Repeat([]byte{0xA5}, 64*1024), 4*1024*1024)
-	_, _ = cf.WriteAt(bytes.Repeat([]byte{0x5A}, 128*1024), int64(len(baseData)))
-	_ = cf.Sync()
-	_ = cf.Close()
+	if _,err:=cf.WriteAt(bytes.Repeat([]byte{0xA5},64*1024),4*1024*1024);err!=nil{t.Fatal(err)}
+	if _,err:=cf.WriteAt(bytes.Repeat([]byte{0x5A},128*1024),int64(len(baseData)));err!=nil{t.Fatal(err)}
+	if err:=cf.Sync();err!=nil{t.Fatal(err)}
+	if err:=cf.Close();err!=nil{t.Fatal(err)}
 	hashes[cloneRel] = sha256File(t, cloneFull)
 
 	// 6. Custom macOS xattr + Time Machine excluded file (must NOT be backed up!).
@@ -187,8 +198,9 @@ func buildMacOSSpecialDataset(t *testing.T, srcDir string) (hashes map[string]st
 		t.Fatalf("write tm_excluded: %v", err)
 	}
 	if runtime.GOOS == "darwin" {
-		_ = exec.Command("/usr/bin/xattr", "-w", "com.apple.metadata:com_apple_backup_excludeItem", "com.apple.backupd", tmFull).Run()
-		_ = exec.Command("/usr/bin/xattr", "-w", "com.restic.e2e.tag", "preserved-xattr-value", filepath.Join(srcDir, "clean_docs/readme.txt")).Run()
+		for _,args:=range [][]string{{"-w","com.apple.metadata:com_apple_backup_excludeItem","com.apple.backupd",tmFull},{"-w","com.restic.e2e.tag","preserved-xattr-value",filepath.Join(srcDir,"clean_docs/readme.txt")}} {
+			if out,err:=exec.Command("/usr/bin/xattr",args...).CombinedOutput();err!=nil{t.Fatalf("fixture xattr: %v %s",err,out)}
+		}
 	}
 
 	return hashes, tmExcludedRel, sparseRel
@@ -254,7 +266,7 @@ func TestLiveCloudBackToBack(t *testing.T) {
 					t.Logf("Cleaning up cloud test repository: %s", remotePath)
 					ctx,cancel:=context.WithTimeout(context.Background(),time.Minute)
 					defer cancel()
-					if out,err:=exec.CommandContext(ctx,"rclone","purge",remotePath).CombinedOutput();err!=nil {t.Errorf("cleanup failed for %s: %v (%s)",remotePath,err,out)}
+					if out,err:=exec.CommandContext(ctx,"rclone","purge","--",remotePath).CombinedOutput();err!=nil {t.Errorf("cleanup failed for %s: %v (%s)",remotePath,err,out)}
 				}()
 			}
 			sockDir,err:=os.MkdirTemp("/tmp","rfse-e2e-")
@@ -316,6 +328,7 @@ func TestLiveCloudBackToBack(t *testing.T) {
 			time.Sleep(1 * time.Second)
 
 			out2 := runCmd(t, env, resticBin, backupArgs...)
+			t.Logf("disk backup:\n%s",out2)
 			if runtime.GOOS == "darwin" && !strings.Contains(out2, "fsevents [disk-history]") {
 				t.Logf("note: expected disk-history mode on macOS when daemon is stopped; output:\n%s", out2)
 			}
@@ -344,17 +357,8 @@ func TestLiveCloudBackToBack(t *testing.T) {
 					time.Sleep(100*time.Millisecond)
 				}
 
-				liveArgs := []string{
-					"backup",
-					"--storage-profile", rem.profile,
-					"--use-fsevents",
-					"--fsevents-socket", sockPath,
-					"--fsevents-autostart=false",
-				}
-				if *flagWithAPFSSnap {
-					liveArgs = append(liveArgs, "--use-fs-snapshot")
-				}
-				liveArgs = append(liveArgs, srcDir)
+				// Preserve exactly the same selection and source policy.
+				liveArgs := append([]string(nil),backupArgs...)
 
 				// Baseline commit while daemon is running so daemon's event window covers cursor.
 				runCmd(t, env, resticBin, liveArgs...)
@@ -367,6 +371,7 @@ func TestLiveCloudBackToBack(t *testing.T) {
 				time.Sleep(800 * time.Millisecond)
 
 				outLive := runCmd(t, env, resticBin, liveArgs...)
+				t.Logf("live daemon backup:\n%s",outLive)
 				if !strings.Contains(outLive, "fsevents [live-daemon]") {
 					stopDaemon()
 					t.Fatalf("%s: expected live-daemon FSEvents fast-path, got:\n%s", rem.name, outLive)
@@ -385,34 +390,84 @@ func TestLiveCloudBackToBack(t *testing.T) {
 				t.Fatalf("write resumable-12m.bin: %v", err)
 			}
 			resumeWAL := filepath.Join(cacheDir, "interrupt-resume.wal")
-			resArgs := []string{"backup", "--storage-profile", rem.profile, "--resume=true", "--resume-journal", resumeWAL}
-			if runtime.GOOS == "darwin" && *flagWithAPFSSnap {
-				resArgs = append(resArgs, "--use-fs-snapshot")
+			resArgs:=append([]string(nil),backupArgs...)
+			for i:=range resArgs {
+				if resArgs[i]=="--resume-journal" {resArgs[i+1]=resumeWAL;break}
 			}
-			resArgs = append(resArgs, srcDir)
-
-			// Throttle the first attempt so a small, compressible fixture cannot
-			// finish before the interruption. The retry is not throttled.
-			interruptArgs:=append([]string{"--limit-upload","1024"},resArgs...)
-			intCmd := exec.CommandContext(t.Context(),resticBin, interruptArgs...)
-			intCmd.Env = append(os.Environ(), env...)
-			if err := intCmd.Start(); err != nil {
-				t.Fatalf("start interruptible backup: %v", err)
+			// Throttle the first attempt and require evidence that archiving
+			// started, rather than count an unrelated early failure as interruption.
+			interruptArgs:=append([]string{"--limit-upload","1024","--verbose=2"},resArgs...)
+			intCmd:=exec.CommandContext(t.Context(),resticBin,interruptArgs...)
+			intCmd.Env=testEnv(env)
+			logPath:=filepath.Join(cacheDir,"interrupted.log")
+			logFile,err:=os.Create(logPath)
+			if err!=nil {t.Fatal(err)}
+			defer logFile.Close()
+			intCmd.Stdout=logFile
+			intCmd.Stderr=logFile
+			if err:=intCmd.Start();err!=nil {t.Fatal(err)}
+			done:=make(chan error,1)
+			go func(){done<-intCmd.Wait()}()
+			waited:=false
+			defer func(){if !waited{_ = intCmd.Process.Kill();<-done}}()
+			deadline:=time.Now().Add(90*time.Second)
+			var snapshotName,snapshotUUID string
+			for {
+				select {
+				case err:=<-done:
+					waited=true;raw,_:=os.ReadFile(logPath)
+					t.Fatalf("backup exited before interruption: %v\n%s",err,raw)
+				default:
+				}
+				raw,_:=os.ReadFile(logPath)
+				started:=bytes.Contains(raw,[]byte("start backup on"))
+				if *flagWithAPFSSnap {
+					snapshotName,snapshotUUID=readResumeIdentity(resumeWAL)
+					started=started&&snapshotName!=""&&snapshotUUID!=""
+				}
+				if started {break}
+				if time.Now().After(deadline){t.Fatalf("backup did not reach interruption point:\n%s",raw)}
+				time.Sleep(100*time.Millisecond)
 			}
-			if *flagWithAPFSSnap && runtime.GOOS=="darwin" {
-				deadline:=time.Now().Add(45*time.Second)
-				for {
-					raw,_:=os.ReadFile(resumeWAL)
-					if bytes.Contains(raw,[]byte("apfs_snapshot_uuid")) {break}
-					if time.Now().After(deadline){_ = intCmd.Process.Kill();_ = intCmd.Wait();t.Fatal("backup did not establish a resume identity")}
-					time.Sleep(100*time.Millisecond)
+			select {
+			case err:=<-done:waited=true;t.Fatalf("backup completed before signal: %v",err)
+			case <-time.After(1500*time.Millisecond):
+			}
+			if err:=intCmd.Process.Signal(syscall.SIGINT);err!=nil {t.Fatal(err)}
+			err=<-done
+			waited=true
+			raw,_:=os.ReadFile(logPath)
+			t.Logf("interrupted backup: %v\n%s",err,raw)
+			if exit,ok:=err.(*exec.ExitError);!ok||exit.ExitCode()!=130 {t.Fatalf("expected context-cancelled exit 130, got %v",err)}
+			// Mutate the live source AFTER interruption. Live-mode retry must
+			// see the new bytes; APFS resume must see the original immutable bytes.
+			changed:=append([]byte(nil),resumeBlob...)
+			changed[0]^=0xff
+			if err:=os.WriteFile(resumeFile,changed,0644);err!=nil {t.Fatal(err)}
+			outResume:=runCmd(t,env,resticBin,resArgs...)
+			t.Logf("retry backup:\n%s",outResume)
+			if *flagWithAPFSSnap {
+				if !strings.Contains(outResume,"resume: restored checkpoint journal")||
+					!strings.Contains(outResume,"apfs: resuming from pinned local snapshot "+snapshotName) {
+					t.Fatal("retry did not actually resume the pinned snapshot")
 				}
 			}
-			time.Sleep(1500 * time.Millisecond)
-			if err:=intCmd.Process.Signal(syscall.SIGINT);err!=nil {_ = intCmd.Wait();t.Fatalf("could not interrupt backup: %v",err)}
-			if err:=intCmd.Wait();err==nil {t.Fatal("backup completed successfully before interruption; resume was not tested")}
-			// Resume to completion against the same WAL (and pinned APFS snapshot when enabled).
-			runCmd(t, env, resticBin, resArgs...)
+			retryDir:=t.TempDir()
+			runCmd(t,env,resticBin,"restore","latest","--target",retryDir,"--verify")
+			retryFile:=filepath.Join(retryDir,strings.TrimPrefix(resumeFile,"/"))
+			retryBytes,err:=os.ReadFile(retryFile)
+			if err!=nil {t.Fatal(err)}
+			wantRetry:=changed
+			if *flagWithAPFSSnap {wantRetry=resumeBlob}
+			if !bytes.Equal(retryBytes,wantRetry) {t.Fatal("retry restored incorrect source version")}
+			if *flagWithAPFSSnap {
+				// The subsequent fresh backup must not remain on the old source.
+				time.Sleep(time.Second)
+				freshArgs:=append([]string{"--verbose=2"},backupArgs...)
+				freshArgs=append(freshArgs[:len(freshArgs)-1],"--resume=false",srcDir)
+				freshOut:=runCmd(t,env,resticBin,freshArgs...)
+				if !strings.Contains(freshOut,"apfs: created local snapshot ") {t.Fatal("fresh backup did not create a new source snapshot")}
+			}
 
 			// 7. Full Cloud Restore + --verify + Snapshot Size Accounting Check!
 			snapsOut := runCmd(t, env, resticBin, "snapshots", "--compact")
@@ -540,4 +595,19 @@ func TestLiveCloudBackToBack(t *testing.T) {
 			t.Logf("=== %s LIVE CLOUD BACK-TO-BACK E2E PASSED 100%% ===", rem.name)
 		})
 	}
+}
+
+
+// Verify a complete, CRC-protected identity record, not a substring in a torn WAL.
+func readResumeIdentity(path string)(name,uuid string) {
+	raw,err:=os.ReadFile(path)
+	if err!=nil{return "",""}
+	table:=crc32.MakeTable(crc32.Castagnoli)
+	for _,line:=range bytes.Split(raw,[]byte("\n")) {
+		var frame struct{CRC uint32 `json:"crc32c"`;Payload json.RawMessage `json:"payload"`}
+		if json.Unmarshal(line,&frame)!=nil||crc32.Checksum(frame.Payload,table)!=frame.CRC {continue}
+		var entry struct{Kind string `json:"kind"`;Header struct{Name string `json:"apfs_snapshot_name"`;UUID string `json:"apfs_snapshot_uuid"`} `json:"header"`}
+		if json.Unmarshal(frame.Payload,&entry)==nil&&entry.Kind=="header" {name,uuid=entry.Header.Name,entry.Header.UUID}
+	}
+	return name,uuid
 }
