@@ -269,49 +269,51 @@ func (arch *Archiver) trackItem(item string, previous, current *data.Node, s Ite
 // inside a reused parent subtree to arch.summary without touching the source filesystem.
 // Only cached tree metadata blobs in the repository are traversed, ensuring `restic snapshots`
 // reports the true total snapshot size even when FSEvents skips clean directory subtrees.
-func (arch *Archiver) accountSkippedSubtree(ctx context.Context, treeID restic.ID) {
-	tr, err := data.LoadTree(ctx, arch.Repo, treeID)
-	if err != nil {
-		debug.Log("fsevents: unable to load skipped subtree %v for summary accounting: %v", treeID.Str(), err)
-		return
-	}
-
-	var filesUnchanged, dirsUnchanged uint
-	var processedBytes uint64
-	var subtrees []restic.ID
-
-	for item := range tr {
-		if item.Error != nil || item.Node == nil {
-			continue
+func (arch *Archiver) accountSkippedSubtree(ctx context.Context, treeID restic.ID) bool {
+	var files, dirs uint
+	var bytes uint64
+	active := make(map[restic.ID]bool)
+	var inspect func(restic.ID) bool
+	inspect = func(id restic.ID) bool {
+		if ctx.Err() != nil || active[id] {
+			return false
 		}
-		n := item.Node
-		switch n.Type {
-		case data.NodeTypeDir:
-			dirsUnchanged++
-			if n.Subtree != nil {
-				subtrees = append(subtrees, *n.Subtree)
+		active[id] = true
+		defer delete(active,id)
+		tr, err := data.LoadTree(ctx, arch.Repo, id)
+		if err != nil {
+			return false
+		}
+		for item := range tr {
+			if item.Error != nil || item.Node == nil {
+				return false
 			}
-		case data.NodeTypeFile:
-			filesUnchanged++
-			processedBytes += n.Size
-			arch.CompleteBlob(n.Size)
+			n := item.Node
+			switch n.Type {
+			case data.NodeTypeDir:
+				if n.Subtree == nil || !inspect(*n.Subtree) { return false }
+				dirs++
+			case data.NodeTypeFile:
+				// A mutation through another hardlink need not be reported
+				// at this path. Traverse any subtree with such files.
+				if n.Links != 1 || !arch.allBlobsPresent(n) { return false }
+				if raw, ok := n.GenericAttributes[data.TypeDarwinSparseExtents]; ok {
+					if _, err := apfs.LegacySparseLayout(raw,n.Size,n.Content,arch.Repo.LookupBlobSize); err != nil { return false }
+				}
+				files++
+				bytes += n.Size
+			}
 		}
+		return true
 	}
-
-	if filesUnchanged > 0 || dirsUnchanged > 0 || processedBytes > 0 {
-		arch.mu.Lock()
-		arch.summary.Files.Unchanged += filesUnchanged
-		arch.summary.Dirs.Unchanged += dirsUnchanged
-		arch.summary.ProcessedBytes += processedBytes
-		arch.mu.Unlock()
-	}
-
-	for _, subID := range subtrees {
-		if ctx.Err() != nil {
-			return
-		}
-		arch.accountSkippedSubtree(ctx, subID)
-	}
+	if !inspect(treeID) { return false }
+	arch.mu.Lock()
+	arch.summary.Files.Unchanged += files
+	arch.summary.Dirs.Unchanged += dirs
+	arch.summary.ProcessedBytes += bytes
+	arch.mu.Unlock()
+	arch.CompleteBlob(bytes)
+	return true
 }
 
 // nodeFromFileInfo returns the restic node from an os.FileInfo.
@@ -591,7 +593,12 @@ func (arch *Archiver) save(ctx context.Context, snPath, target string, previous 
 
 		// check if the file has not changed before performing a fopen operation (more expensive, specially
 		// in network filesystems)
-		if previous != nil && !fileChanged(fi, previous, arch.ChangeIgnoreFlags) {
+		// A recorded mutation overrides stat equality. Hardlink changes may
+		// arrive under an alias, so do not trust metadata for linked files
+		// in an event-accelerated traversal.
+		index := arch.Options.FSEventsDirtyIndex
+		eventClean := index == nil || (fi.Links == 1 && shouldSkipDirCanonical(index, abstarget))
+		if previous != nil && eventClean && !fileChanged(fi, previous, arch.ChangeIgnoreFlags) {
 			if arch.allBlobsPresent(previous) {
 				debug.Log("%v hasn't changed, using old list of blobs", target)
 				arch.trackItem(snPath, previous, previous, ItemStats{}, time.Since(start))
@@ -673,7 +680,7 @@ func (arch *Archiver) save(ctx context.Context, snPath, target string, previous 
 		if arch.Options.FSEventsDirtyIndex != nil &&
 			previous != nil && previous.Type == data.NodeTypeDir && previous.Subtree != nil &&
 			shouldSkipDirCanonical(arch.Options.FSEventsDirtyIndex, abstarget) {
-			if _, ok := arch.Repo.LookupBlobSize(restic.BlobHandle{Type: restic.TreeBlob, ID: *previous.Subtree}); ok {
+			if _, ok := arch.Repo.LookupBlobSize(restic.BlobHandle{Type: restic.TreeBlob, ID: *previous.Subtree}); ok && arch.accountSkippedSubtree(ctx, *previous.Subtree) {
 				debug.Log("fsevents: skipping clean directory subtree %q (reusing tree %v)", snPath, previous.Subtree.Str())
 				node, err := arch.nodeFromFileInfo(snPath, target, meta, false)
 				if err != nil {
@@ -681,7 +688,6 @@ func (arch *Archiver) save(ctx context.Context, snPath, target string, previous 
 				}
 				subtreeID := *previous.Subtree
 				node.Subtree = &subtreeID
-				arch.accountSkippedSubtree(ctx, subtreeID)
 				arch.trackItem(snItem, previous, node, ItemStats{}, time.Since(start))
 				fn = newFutureNodeWithResult(futureNodeResult{
 					snPath: snPath,
@@ -739,12 +745,11 @@ func shouldSkipDirCanonical(idx *fsevents.DirtyPathIndex, abstarget string) bool
 	if !idx.ShouldSkipDir(abstarget) {
 		return false
 	}
-	if realPath, err := filepath.EvalSymlinks(abstarget); err == nil && realPath != "" && realPath != abstarget {
-		if !idx.ShouldSkipDir(realPath) {
-			return false
-		}
+	realPath, err := filepath.EvalSymlinks(abstarget)
+	if err != nil || realPath == "" {
+		return false
 	}
-	return true
+	return idx.ShouldSkipDir(realPath)
 }
 
 // fileChanged tries to detect whether a file's content has changed compared

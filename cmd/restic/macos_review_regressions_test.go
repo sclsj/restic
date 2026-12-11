@@ -86,10 +86,10 @@ func TestBackupSelectionFingerprintDetectsAllExclusionChanges(t *testing.T) {
 	}
 	fp1 := computeBackupSelectionFingerprint(o1, targets)
 
-	// Reordering targets and excludes must produce the exact same fingerprint.
+	// Reordering targets alone must produce the exact same fingerprint.
 	oSame := BackupOptions{
 		ExcludePatternOptions: filter.ExcludePatternOptions{
-			Excludes:     []string{"secret.txt", "*.log"},
+			Excludes:     []string{"*.log", "secret.txt"},
 			ExcludeFiles: []string{exclFile},
 		},
 		ExcludeCaches:     true,
@@ -99,7 +99,7 @@ func TestBackupSelectionFingerprintDetectsAllExclusionChanges(t *testing.T) {
 		t.Fatalf("ResolveFiles oSame: %v", err)
 	}
 	if fpSame := computeBackupSelectionFingerprint(oSame, []string{"/Users/alice/docs", "/Users/alice/work"}); fpSame != fp1 {
-		t.Fatalf("expected identical fingerprint for reordered targets/excludes, got %s vs %s", fpSame, fp1)
+		t.Fatalf("expected identical fingerprint for reordered targets, got %s vs %s", fpSame, fp1)
 	}
 
 	// Removing an inline exclusion MUST change the fingerprint.
@@ -148,5 +148,14 @@ func TestCanonicalizeFSEventsTargetsRelativeAndSymlink(t *testing.T) {
 	got := canonicalizeFSEventsTargets([]string{"folder"})
 	if len(got) != 1 || got[0] != folder {
 		t.Fatalf("canonicalizeFSEventsTargets([folder]) = %v, want [%s]", got, folder)
+	}
+}
+
+func TestBackupSelectionFingerprintPreservesNegationOrder(t *testing.T) {
+	a := BackupOptions{ExcludePatternOptions:filter.ExcludePatternOptions{Excludes:[]string{"*.txt","!keep.txt"}}}
+	b := BackupOptions{ExcludePatternOptions:filter.ExcludePatternOptions{Excludes:[]string{"!keep.txt","*.txt"}}}
+	target := []string{"/Users/alice"}
+	if computeBackupSelectionFingerprint(a,target) == computeBackupSelectionFingerprint(b,target) {
+		t.Fatal("different exclusion semantics share a baseline certificate")
 	}
 }

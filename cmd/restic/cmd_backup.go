@@ -16,6 +16,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -553,11 +554,12 @@ func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, te
 		return err
 	}
 
-	success := true
+	var success atomic.Bool
+	success.Store(true)
 	targets, err := collectTargets(opts, args, printer.E, term.InputRaw())
 	if err != nil {
 		if errors.Is(err, ErrInvalidSourceData) {
-			success = false
+			success.Store(false)
 		} else {
 			return err
 		}
@@ -668,12 +670,16 @@ func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, te
 	var resumeSnapName string
 	if runtime.GOOS == "darwin" && opts.UseFsSnapshot && opts.Resume && !opts.DryRun && !opts.Stdin {
 		repoIDStr := repo.Config().ID.String()
+		selection := computeBackupSelectionFingerprint(opts, canonicalizeFSEventsTargets(targets))
 		jPath := opts.ResumeJournalPath
 		if jPath == "" {
-			jPath = filepath.Join(os.TempDir(), "restic-resume-"+repoIDStr[:12]+".wal")
+			cache, err := os.UserCacheDir()
+			if err != nil { return err }
+			jPath = filepath.Join(cache, "restic", "resume", repoIDStr+"-"+selection+".wal")
 		}
 		if j, resumed, jErr := archiver.OpenResumeJournal(jPath, archiver.ResumeHeader{
 			RepoID:     repoIDStr,
+			Selection:  selection,
 			VolumePath: opts.APFSSnapshotVolume,
 		}); jErr == nil {
 			resumeJournal = j
@@ -689,6 +695,8 @@ func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, te
 					_ = resumeJournal.FlushAndKeep()
 				}
 			}()
+		} else {
+			return fmt.Errorf("unable to safely acquire resume journal: %w", jErr)
 		}
 	}
 
@@ -908,7 +916,8 @@ func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, te
 
 	arch := archiver.New(repo, targetFS, archiver.Options{
 		ReadConcurrency:    opts.ReadConcurrency,
-		APFSSparse:         runtime.GOOS == "darwin" && opts.APFSSparse,
+		// Extent maps can race allocation changes on a mutable source.
+		APFSSparse:         apfsHandle != nil && opts.APFSSparse,
 		APFSCloneCache:     apfsCloneCache,
 		ResumeJournal:      resumeJournal,
 		FSEventsDirtyIndex: fseventsDirtyIndex,
@@ -918,7 +927,7 @@ func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, te
 	arch.WithAtime = opts.WithAtime
 
 	arch.Error = func(item string, err error) error {
-		success = false
+		success.Store(false)
 		reterr := progressReporter.Error(item, err)
 		// If we receive a fatal error during the execution of the snapshot,
 		// we abort the snapshot.
@@ -979,7 +988,7 @@ func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, te
 		_ = resumeJournal.CloseAndRemove()
 		resumeJournal = nil
 	}
-	if success && werr == nil && !opts.DryRun && !id.IsNull() {
+	if success.Load() && werr == nil && !opts.DryRun && !id.IsNull() {
 		if fseventsCursorPath != "" && fseventsPlan.NextCursor > 0 && fseventsPlan.VolumeUUID != "" {
 			// Certify only a real, successfully committed repository snapshot.
 			// Write before pruning history. On failure the old certificate
@@ -995,12 +1004,16 @@ func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, te
 			}); err != nil {
 				printer.E("warning: unable to certify FSEvents baseline: %v", err)
 			} else if fseventsClient != nil && fseventsPlan.UsedDaemon && fseventsPlan.ShouldCommitID > 0 {
-				if err := fseventsClient.CommitCursor(ctx, fseventsPlan.ShouldCommitID); err != nil {
+				// The worker context has been cancelled above. Use a bounded
+				// post-commit context for this optional daemon notification.
+				commitCtx, cancelCommit := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+				defer cancelCommit()
+				if err := fseventsClient.CommitCursor(commitCtx, fseventsPlan.ShouldCommitID); err != nil {
 					printer.E("warning: unable to commit FSEvents cursor: %v", err)
 				}
 			}
 		}
-	} else if !success && fseventsCursorPath != "" && !opts.DryRun && !id.IsNull() {
+	} else if !success.Load() && fseventsCursorPath != "" && !opts.DryRun && !id.IsNull() {
 		// Source read errors occurred: do NOT commit the daemon cursor and explicitly mark
 		// this snapshot incomplete so the next backup cannot reuse its subtrees via FSEvents.
 		_ = fsevents.SaveCursorState(fseventsCursorPath, fsevents.CursorState{
@@ -1016,7 +1029,7 @@ func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, te
 	if runtime.GOOS == "darwin" && opts.Notify {
 		_ = macos.SendNotification("restic backup complete", fmt.Sprintf("Snapshot %s saved (%d new, %d changed files)", id.Str(), summary.Files.New, summary.Files.Changed))
 	}
-	if !success {
+	if !success.Load() {
 		return ErrInvalidSourceData
 	}
 
@@ -1054,6 +1067,7 @@ func computeBackupSelectionFingerprint(opts BackupOptions, canonicalTargets []st
 	}
 	payload := struct {
 		Targets             []string `json:"targets"`
+		APFSSparse          bool     `json:"apfs_sparse"`
 		UseFsSnapshot       bool     `json:"use_fs_snapshot"`
 		APFSSnapshotVolume  string   `json:"apfs_snapshot_volume"`
 		WithAtime           bool     `json:"with_atime"`
@@ -1069,13 +1083,15 @@ func computeBackupSelectionFingerprint(opts BackupOptions, canonicalTargets []st
 		ExcludeCloudFiles   bool     `json:"exclude_cloud_files"`
 	}{
 		Targets:             sortedCopy(canonicalTargets),
+		APFSSparse:          opts.APFSSparse,
 		UseFsSnapshot:       opts.UseFsSnapshot,
 		APFSSnapshotVolume:  opts.APFSSnapshotVolume,
 		WithAtime:           opts.WithAtime,
 		IgnoreInode:         opts.IgnoreInode,
 		IgnoreCtime:         opts.IgnoreCtime,
-		Excludes:            sortedCopy(opts.Excludes),
-		InsensitiveExcludes: sortedCopy(opts.InsensitiveExcludes),
+		// Negated patterns override earlier matches; order is semantic.
+		Excludes:            append([]string(nil), opts.Excludes...),
+		InsensitiveExcludes: append([]string(nil), opts.InsensitiveExcludes...),
 		ExcludeCaches:       opts.ExcludeCaches,
 		ExcludeIfPresent:    sortedCopy(opts.ExcludeIfPresent),
 		ExcludeLargerThan:   opts.ExcludeLargerThan,

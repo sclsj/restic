@@ -480,3 +480,38 @@ func readArchivedFileBytes(t *testing.T, ctx context.Context, repo restic.Reposi
 }
 
 
+
+func TestResumeJournalExclusiveOwnership(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "resume.wal")
+	hdr := ResumeHeader{RepoID:"repo", Selection:"selection"}
+	first, _, err := OpenResumeJournal(path, hdr)
+	if err != nil { t.Fatal(err) }
+	defer first.FlushAndKeep()
+	if err := first.SetAPFSSnapshotName("snapshot"); err != nil { t.Fatal(err) }
+	if second, _, err := OpenResumeJournal(path, hdr); err == nil {
+		_ = second.FlushAndKeep()
+		t.Fatal("concurrent writer acquired the same journal")
+	}
+	if err := first.FlushAndKeep(); err != nil { t.Fatal(err) }
+	second, resumed, err := OpenResumeJournal(path, hdr)
+	if err != nil || !resumed { t.Fatalf("released lock did not permit resume: %v %v", resumed, err) }
+	defer second.FlushAndKeep()
+	// A stale handle must not delete the WAL now owned by another backup.
+	if err := first.CloseAndRemove(); err != nil { t.Fatal(err) }
+	if _, err := os.Stat(path); err != nil { t.Fatal(err) }
+	if err := second.CloseAndRemove(); err != nil { t.Fatal(err) }
+}
+
+func TestResumeJournalSelectionMismatch(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "resume.wal")
+	j, _, err := OpenResumeJournal(path, ResumeHeader{RepoID:"repo", Selection:"A"})
+	if err != nil { t.Fatal(err) }
+	if err := j.SetAPFSSnapshotName("snapshot-A"); err != nil { t.Fatal(err) }
+	if err := j.FlushAndKeep(); err != nil { t.Fatal(err) }
+	j, resumed, err := OpenResumeJournal(path, ResumeHeader{RepoID:"repo", Selection:"B"})
+	if err != nil { t.Fatal(err) }
+	defer j.CloseAndRemove()
+	if resumed || j.Header.APFSSnapshotName != "" || j.Header.Selection != "B" {
+		t.Fatalf("different backup selection reused an old source: %+v", j.Header)
+	}
+}

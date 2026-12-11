@@ -3,6 +3,8 @@ package archiver
 import (
 	"bufio"
 	"encoding/json"
+	"errors"
+	"io"
 	"fmt"
 	"hash/crc32"
 	"os"
@@ -11,6 +13,7 @@ import (
 	"time"
 
 	"github.com/restic/restic/internal/data"
+	"github.com/restic/restic/internal/lockfile"
 	"github.com/restic/restic/internal/restic"
 )
 
@@ -24,6 +27,7 @@ type ResumeJournal struct {
 	mu                 sync.Mutex
 	path               string
 	file               *os.File
+	stateLock          *os.File
 	Header             ResumeHeader
 	Files              map[string]*data.Node
 	FileSources        map[string]string
@@ -36,6 +40,7 @@ type ResumeJournal struct {
 type ResumeHeader struct {
 	Version            int       `json:"version"`
 	RepoID             string    `json:"repo_id"`
+	Selection          string    `json:"selection,omitempty"`
 	APFSSnapshotName   string    `json:"apfs_snapshot_name"`
 	VolumePath         string    `json:"volume_path"`
 	FSEventsCursor     uint64    `json:"fsevents_cursor,omitempty"`
@@ -79,7 +84,23 @@ func OpenResumeJournal(path string, expectedHeader ResumeHeader) (*ResumeJournal
 		return nil, false, err
 	}
 
+	// A stable sidecar inode survives WAL deletion and serializes read, append,
+	// truncate and removal across independent processes.
+	stateLock, err := lockfile.Acquire(path + ".lock")
+	if err != nil {
+		return nil, false, err
+	}
+	opened := false
+	defer func() {
+		if !opened { _ = stateLock.Close() }
+	}()
+	if fi, err := os.Lstat(path); err == nil && !fi.Mode().IsRegular() {
+		return nil, false, fmt.Errorf("resume journal must be a regular file: %q", path)
+	} else if err != nil && !os.IsNotExist(err) {
+		return nil, false, err
+	}
 	j := &ResumeJournal{
+		stateLock: stateLock,
 		path:         path,
 		Header:       expectedHeader,
 		Files:        make(map[string]*data.Node, 4096),
@@ -114,10 +135,18 @@ func OpenResumeJournal(path string, expectedHeader ResumeHeader) (*ResumeJournal
 				// APFS snapshot (never reuse file entries recorded on a mutable live filesystem).
 				if e.Header != nil &&
 					e.Header.RepoID == expectedHeader.RepoID &&
+					e.Header.Selection == expectedHeader.Selection &&
 					e.Header.APFSSnapshotName != "" &&
 					(expectedHeader.VolumePath == "" || e.Header.VolumePath == "" || e.Header.VolumePath == expectedHeader.VolumePath) {
+					if !resumed || j.Header.APFSSnapshotName != e.Header.APFSSnapshotName || j.Header.VolumePath != e.Header.VolumePath {
+						clear(j.Files); clear(j.FileSources); clear(j.Packs); clear(j.UploadTokens)
+					}
 					j.Header = *e.Header
 					resumed = true
+				} else {
+					resumed = false
+					j.Header = expectedHeader
+					clear(j.Files); clear(j.FileSources); clear(j.Packs); clear(j.UploadTokens)
 				}
 			case "file":
 				if resumed && e.Path != "" && e.Node != nil {
@@ -136,7 +165,11 @@ func OpenResumeJournal(path string, expectedHeader ResumeHeader) (*ResumeJournal
 				}
 			}
 		}
+		scanErr := sc.Err()
 		_ = existing.Close()
+		if scanErr != nil { return nil, false, scanErr }
+	} else if !os.IsNotExist(err) {
+		return nil, false, err
 	}
 
 	flags := os.O_CREATE | os.O_WRONLY | os.O_APPEND
@@ -164,6 +197,7 @@ func OpenResumeJournal(path string, expectedHeader ResumeHeader) (*ResumeJournal
 		}
 	}
 
+	opened = true
 	return j, resumed, nil
 }
 
@@ -180,10 +214,13 @@ func (j *ResumeJournal) appendLocked(entry journalEntry) error {
 	if err != nil {
 		return err
 	}
-	if _, err := j.file.Write(append(b, '\n')); err != nil {
-		return err
+	if j.file == nil || j.stateLock == nil {
+		return fmt.Errorf("resume journal is closed")
 	}
-	return nil
+	b = append(b, '\n')
+	n, err := j.file.Write(b)
+	if err == nil && n != len(b) { err = io.ErrShortWrite }
+	return err
 }
 
 // SetAPFSSnapshotName binds the pinned APFS local snapshot name to this WAL and fsyncs
@@ -194,6 +231,9 @@ func (j *ResumeJournal) SetAPFSSnapshotName(name string) error {
 	}
 	j.mu.Lock()
 	defer j.mu.Unlock()
+	if j.Header.APFSSnapshotName != "" && j.Header.APFSSnapshotName != name {
+		return fmt.Errorf("cannot change the source snapshot of an existing journal")
+	}
 	j.Header.APFSSnapshotName = name
 	if err := j.appendLocked(journalEntry{Kind: "header", Header: &j.Header}); err != nil {
 		return err
@@ -302,33 +342,33 @@ func (j *ResumeJournal) RecordUploadSession(state UploadSessionState) error {
 	return j.appendLocked(journalEntry{Kind: "upload_session", Session: &state})
 }
 
-// CloseAndRemove removes the WAL once the final restic snapshot object is durably committed.
+// CloseAndRemove removes the WAL only while this process still owns its lock.
 func (j *ResumeJournal) CloseAndRemove() error {
-	if j == nil {
-		return nil
-	}
-	j.mu.Lock()
-	defer j.mu.Unlock()
-	if j.file != nil {
-		_ = j.file.Sync()
-		_ = j.file.Close()
-		j.file = nil
-	}
-	return os.Remove(j.path)
+	return j.close(true)
 }
 
-// FlushAndKeep preserves the WAL on disk when a backup is interrupted so the next run resumes.
+// FlushAndKeep releases the process lock without removing an interrupted WAL.
 func (j *ResumeJournal) FlushAndKeep() error {
-	if j == nil {
-		return nil
-	}
+	return j.close(false)
+}
+
+func (j *ResumeJournal) close(remove bool) error {
+	if j == nil { return nil }
 	j.mu.Lock()
 	defer j.mu.Unlock()
+	if j.stateLock == nil { return nil }
+	var err error
 	if j.file != nil {
-		_ = j.file.Sync()
-		err := j.file.Close()
+		err = errors.Join(j.file.Sync(), j.file.Close())
 		j.file = nil
-		return err
 	}
-	return nil
+	if remove && err == nil {
+		err = os.Remove(j.path)
+		if os.IsNotExist(err) { err = nil }
+	}
+	err = errors.Join(err, j.stateLock.Close())
+	j.stateLock = nil
+	j.activeSnapshotName = ""
+	j.snapshotDevice = 0
+	return err
 }

@@ -116,6 +116,8 @@ import (
 	"sync"
 	"time"
 	"unsafe"
+
+	"github.com/restic/restic/internal/lockfile"
 )
 
 const (
@@ -166,6 +168,8 @@ type Daemon struct {
 	minEventID           uint64
 	lastID               uint64
 	journal              *os.File
+	journalLock          *os.File
+	socketLock           *os.File
 	journalFailed        bool
 	coverageStart        uint64 // durable start of this watch epoch, never a highest-event hint
 	events               []EventRecord
@@ -215,7 +219,17 @@ func NewDaemon(cfg DaemonConfig) (*Daemon, error) {
 		volUUID = uuid
 	}
 
+	journalLock, err := lockfile.Acquire(cfg.JournalPath + ".lock")
+	if err != nil { return nil, err }
+	socketLock, err := lockfile.Acquire(cfg.SocketPath + ".lock")
+	if err != nil { _ = journalLock.Close(); return nil, err }
+	opened := false
+	defer func() {
+		if !opened { _ = socketLock.Close(); _ = journalLock.Close() }
+	}()
 	d := &Daemon{
+		journalLock: journalLock,
+		socketLock: socketLock,
 		cfg:          cfg,
 		volumeUUID:   volUUID,
 		dirty:        make(map[string]uint32, 4096),
@@ -234,6 +248,7 @@ func NewDaemon(cfg DaemonConfig) (*Daemon, error) {
 		return nil, err
 	}
 	d.journal = f
+	opened = true
 
 	return d, nil
 }
@@ -395,6 +410,11 @@ func goFSEventsCallback(
 
 // Run starts both the FSEventStream dispatch queue and the local Unix domain socket IPC server.
 func (d *Daemon) Run(ctx context.Context) error {
+	defer func() {
+		if d.journal != nil { _ = d.journal.Close() }
+		if d.socketLock != nil { _ = d.socketLock.Close() }
+		if d.journalLock != nil { _ = d.journalLock.Close() }
+	}()
 	cfArr := C.createCFPathArray(C.int(len(d.cfg.WatchPaths)))
 	defer C.releaseCFPathArray(cfArr)
 	for _, p := range d.cfg.WatchPaths {
@@ -471,6 +491,12 @@ func (d *Daemon) Run(ctx context.Context) error {
 		}
 	}
 
+	// An older daemon may not participate in the new sidecar locking protocol.
+	// Do not unlink a socket that still belongs to a listening process.
+	if conn, err := net.DialTimeout("unix", d.cfg.SocketPath, 200*time.Millisecond); err == nil {
+		_ = conn.Close()
+		return fmt.Errorf("fsevents: socket already has a listening daemon")
+	}
 	_ = os.Remove(d.cfg.SocketPath)
 	if err := os.MkdirAll(filepath.Dir(d.cfg.SocketPath), 0755); err != nil {
 		return fmt.Errorf("fsevents: mkdir socket dir: %w", err)

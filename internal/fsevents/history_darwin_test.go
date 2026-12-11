@@ -254,3 +254,22 @@ func TestDaemonJournalNeverTrustsHighestSurvivingEvent(t *testing.T) {
 		t.Fatal("torn journal was accepted as a valid epoch")
 	}
 }
+
+func TestDaemonExclusiveJournalAndSocketOwnership(t *testing.T) {
+	root := t.TempDir()
+	cfg := DaemonConfig{SocketPath:filepath.Join(root,"sock"),JournalPath:filepath.Join(root,"events.wal"),WatchPaths:[]string{root}}
+	d, err := NewDaemon(cfg)
+	if err != nil { t.Fatal(err) }
+	defer d.journal.Close()
+	defer d.journalLock.Close()
+	defer d.socketLock.Close()
+	for _, other := range []DaemonConfig{
+		{SocketPath:filepath.Join(root,"other.sock"),JournalPath:cfg.JournalPath,WatchPaths:cfg.WatchPaths},
+		{SocketPath:cfg.SocketPath,JournalPath:filepath.Join(root,"other.wal"),WatchPaths:cfg.WatchPaths},
+	} {
+		if d2, err := NewDaemon(other); err == nil {
+			_ = d2.journal.Close(); _ = d2.journalLock.Close(); _ = d2.socketLock.Close()
+			t.Fatal("second daemon acquired shared state")
+		}
+	}
+}
