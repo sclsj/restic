@@ -14,6 +14,7 @@ BOX_REMOTE="${RESTIC_E2E_BOX_REMOTE:-}"
 ONEDRIVE_REMOTE="${RESTIC_E2E_ONEDRIVE_REMOTE:-}"
 RESTIC_BIN="${REPO_ROOT}/dist-macos12/restic-macos"
 EXTRA_FLAGS=()
+TEST_NAME=TestLiveCloudBackToBack
 
 usage() {
   cat <<EOF
@@ -24,6 +25,7 @@ Options:
   --onedrive <remote>       rclone OneDriveB remote name (e.g. OneDriveB: or onedriveb:)
   --bin <path>              path to restic-macos binary (default: ./dist-macos12/restic-macos)
   --with-apfs-snapshot      also enable --use-fs-snapshot (requires sudo / Full Disk Access)
+  --snapshot-diff-benchmark run dedicated five-backup comparison benchmark (requires --with-apfs-snapshot)
   --keep-remote             keep temporary cloud test folders after completion
   -h, --help                show this help
 
@@ -38,6 +40,7 @@ while [[ $# -gt 0 ]]; do
     --onedrive) ONEDRIVE_REMOTE="$2"; shift 2 ;;
     --bin) RESTIC_BIN="$2"; shift 2 ;;
     --with-apfs-snapshot) EXTRA_FLAGS+=("-with-apfs-snapshot"); shift ;;
+    --snapshot-diff-benchmark) TEST_NAME=TestLiveCloudSnapshotDiff; shift ;;
     --keep-remote) EXTRA_FLAGS+=("-keep-remote"); shift ;;
     -h|--help) usage; exit 0 ;;
     *) echo "Unknown option: $1" >&2; usage; exit 1 ;;
@@ -73,7 +76,13 @@ if [[ ! -x "${RESTIC_BIN}" ]]; then
   exit 1
 fi
 
-echo "==> Running live cloud back-to-back E2E tests"
+if [[ "$TEST_NAME" == TestLiveCloudSnapshotDiff ]]; then
+  if [[ "$(id -u)" != 0 || " ${EXTRA_FLAGS[*]} " != *" -with-apfs-snapshot "* ]]; then
+    echo "Snapshot-diff benchmark requires sudo and --with-apfs-snapshot." >&2; exit 1
+  fi
+fi
+
+echo "==> Running live cloud test: $TEST_NAME"
 echo "    Binary:          ${RESTIC_BIN}"
 echo "    Box remote:      ${BOX_REMOTE:-<skipped>}"
 echo "    OneDrive remote: ${ONEDRIVE_REMOTE:-<skipped>}"
@@ -84,7 +93,7 @@ ARGS=(
   -tags=livecloud
   -timeout=30m
   ./tests
-  -run TestLiveCloudBackToBack
+  -run "^${TEST_NAME}$"
   "-restic-bin=${RESTIC_BIN}"
 )
 [[ -n "${BOX_REMOTE}" ]] && ARGS+=("-box-remote=${BOX_REMOTE}")
