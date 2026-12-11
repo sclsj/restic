@@ -273,3 +273,20 @@ func TestDaemonExclusiveJournalAndSocketOwnership(t *testing.T) {
 		}
 	}
 }
+
+
+func TestDaemonPruningAuthorization(t *testing.T) {
+	d:=&Daemon{coverageStart:10,minEventID:20,queriedThrough:30,historyDone:true}
+	for _,id:=range []uint64{0,9,19,31,100} {
+		if d.mayPrune(id) {t.Fatalf("unauthorized pruning at %d",id)}
+	}
+	for _,id:=range []uint64{20,25,30} {
+		if !d.mayPrune(id) {t.Fatalf("valid prune rejected at %d",id)}
+	}
+	d.fullReq=true
+	if d.mayPrune(30) {t.Fatal("commit could repair a lost-history epoch")}
+	d.fullReq=false;d.journalFailed=true
+	if d.mayPrune(30) {t.Fatal("failed WAL authorized pruning")}
+	d.journalFailed=false;d.historyDone=false
+	if d.mayPrune(30) {t.Fatal("incomplete history authorized pruning")}
+}

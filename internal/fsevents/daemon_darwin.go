@@ -175,7 +175,7 @@ type Daemon struct {
 	events               []EventRecord
 	dirty                map[string]uint32
 	fullReq              bool
-	fullReqEventID       uint64
+	queriedThrough       uint64 // highest successfully delivered query boundary in this epoch
 	replayedAfterRestart bool
 	historyDone          bool
 	historyReady         chan struct{}
@@ -392,11 +392,6 @@ func goFSEventsCallback(
 				// a fresh epoch can clear this failure, not a cursor commit.
 				d.journalFailed = true
 			}
-			if id > d.fullReqEventID {
-				d.fullReqEventID = id
-			} else if d.lastID > d.fullReqEventID {
-				d.fullReqEventID = d.lastID
-			}
 		}
 		if p != "" {
 			d.dirty[p] |= fl
@@ -438,9 +433,6 @@ func (d *Daemon) Run(ctx context.Context) error {
 			if cur > d.lastID {
 				d.lastID = cur
 			}
-			if d.fullReq {
-				d.fullReqEventID = cur
-			}
 			d.coverageStart = cur
 			meta := EventRecord{Kind: "coverage-v2", WatchPaths: d.cfg.WatchPaths, VolumeUUID: d.volumeUUID, EventID: cur, UnixNS: time.Now().UnixNano()}
 			if err := d.writeJournalRecord(meta); err != nil {
@@ -451,6 +443,9 @@ func (d *Daemon) Run(ctx context.Context) error {
 				_ = d.journal.Close()
 				return fmt.Errorf("fsevents: sync coverage anchor: %w", err)
 			}
+			// A new durable epoch supersedes an invalid old one. Its floor still
+			// rejects every older baseline, and HistoryDone is required separately.
+			d.fullReq = false
 		} else {
 			_ = d.journal.Close()
 			return fmt.Errorf("fsevents: no valid kernel event boundary")
@@ -610,10 +605,11 @@ func (d *Daemon) handleClient(conn net.Conn, stream C.FSEventStreamRef) {
 				})
 			}
 			resp.DirtyCount = len(resp.DirtyPaths)
+			if watermark > d.queriedThrough { d.queriedThrough = watermark }
 		}
 
 	case "commit":
-		if req.CommitEventID > 0 {
+		if d.mayPrune(req.CommitEventID) {
 			// Prune events already covered by the committed backup while retaining any
 			// mutations that arrived after CommitEventID (e.g. during upload).
 			kept := d.events[:0]
@@ -633,10 +629,6 @@ func (d *Daemon) handleClient(conn net.Conn, stream C.FSEventStreamRef) {
 			if req.CommitEventID > d.minEventID {
 				d.minEventID = req.CommitEventID
 			}
-			if d.fullReq && !d.journalFailed && d.historyDone && d.fullReqEventID > 0 && req.CommitEventID >= d.fullReqEventID {
-				d.fullReq = false
-				d.fullReqEventID = 0
-			}
 			// Keep restart provenance: historical replay can contain coarse
 			// paths even after a commit, so they must remain recursive.
 		}
@@ -644,8 +636,18 @@ func (d *Daemon) handleClient(conn net.Conn, stream C.FSEventStreamRef) {
 		resp.MinEventID = d.minEventID
 		resp.VolumeUUID = d.volumeUUID
 		resp.HistoryDone = d.historyDone
+		resp.FullScanRequired = d.fullReq || d.journalFailed
 	}
 	d.mu.Unlock()
 
 	_ = json.NewEncoder(conn).Encode(resp)
+}
+
+
+// mayPrune is evaluated under d.mu. A cursor commit is not a repair operation:
+// it cannot clear a lost-history latch or advance beyond delivered evidence.
+// A new durable epoch (or a disk-history fallback in the client) is needed.
+func (d *Daemon) mayPrune(id uint64) bool {
+	return !d.fullReq && !d.journalFailed && d.historyDone && d.coverageStart>0 &&
+		id>=d.minEventID && id>=d.coverageStart && id<=d.queriedThrough
 }

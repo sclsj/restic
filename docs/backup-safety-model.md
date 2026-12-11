@@ -1,0 +1,78 @@
+# Backup safety contract
+
+## Scope and non-goals
+
+This document specifies the safety conditions for the fork's FSEvents and APFS
+optimizations. Ordinary restic repository encryption, hashing and the backend's
+successful-save semantics are trusted. An in-memory test backend cannot establish
+the real cloud provider's durability, and the macOS event stream is not a formal
+proof of filesystem state. Live sources are not atomic snapshots. No optimization
+may treat a timestamp, a missing record or an error as positive evidence.
+
+## Abstract state
+
+A source has identity V (volume), S (persistent immutable snapshot UUID, if
+applicable), and a conservative event boundary B. A published repository
+snapshot has identity P. A selection fingerprint Q includes effective ordered
+filters, target mappings, and relevant options. A baseline certificate is
+C = (version, P, Q, V, cursor). The daemon watch epoch has a durable starting
+boundary A, an in-memory retained floor L, a delivered query watermark H, and
+a validity latch. A resume journal has one exclusive owner and one immutable
+source identity.
+
+## Transitions
+
+| Operation | Preconditions | Effect |
+| --- | --- | --- |
+| Start fresh watch epoch | durable anchor recorded for the watched source | A = L; wait for complete historical delivery |
+| Deliver query | valid epoch, completed history, source and watch coverage, cursor >= L | return conservative invalidations and advance H |
+| Authorize incremental reuse | exact current-version C for selected P, Q and V; complete event window; cursor <= B for immutable source | allow only paths outside dirty invalidations, subject to file/tree safety checks |
+| Reject authorization | any required evidence missing | full traversal and full content reads |
+| Publish repository snapshot | successful pack/index flush and snapshot save | new P visible |
+| Certify P | real published P; all source reads and workers succeeded; source coverage and boundary verified | persist new C atomically |
+| Prune daemon history | C persisted; valid epoch; A <= L <= cursor <= H | advance L, retaining events at and after cursor |
+| Invalidate epoch | dropped, wrapped or unknown events, journal failures, identity changes | reject reuse; cursor commits cannot repair epoch |
+| Resume file | exclusive WAL ownership; verified source UUID/device/path; matching file identity; referenced blobs present | reuse checkpoint; otherwise reread |
+| Incomplete backup | source, worker or publication error | no positive certificate; retain recoverable state |
+
+## Safety invariants
+
+1. **Exact parent:** no FSEvents skip without a certificate for the selected
+   parent, effective selection and volume.
+2. **Conservative boundary:** a certificate for an immutable source cannot
+   advance beyond its pre-creation event boundary.
+3. **Complete publication:** no positive certificate for a dry run, missing
+   snapshot, failed source read, failed worker, or unverified coverage.
+4. **Persistence before pruning:** a failed certificate write cannot authorize
+   pruning, and pruning cannot exceed either the persisted boundary or the
+   daemon's delivered query watermark.
+5. **Monotone floor:** a delayed callback cannot lower the retained floor.
+6. **Failure latching:** a cursor commit cannot repair a lost-history epoch.
+7. **Source isolation:** a resume checkpoint is usable only with the verified
+   immutable source and its logical file identity. Concurrent journal writers
+   are not allowed.
+8. **Repository visibility:** failure before successful pack/index persistence
+   must not publish a snapshot. A lost snapshot-save acknowledgement may leave
+   a complete snapshot visible, but it is not certified by that failed run.
+
+## Executable evidence
+
+- `TestResolverAuthorizationModel`: 2^15 combinations of parent, source,
+  identity and event-window evidence, invoking the production resolver.
+- `TestPublicationExhaustiveSafety`: 2^12 combinations of publication evidence,
+  persistence outcomes and pruning bounds, invoking the production publication
+  function.
+- `TestDaemonPruningAuthorization`: monotonic pruning authorization and
+  failed-epoch latching.
+- `TestRepositoryCommitBoundaryFailures`: failures before and after persistence
+  of packs, indexes and snapshots, reopening the repository after each failure.
+- `TestCertifiedIncrementalDifferentialSequence`: compare optimized output
+  against a full-read oracle over deterministic filesystem mutations.
+- `TestResumeJournalAfterProcessKill`: real child process termination and
+  recovery of durable checkpoints around a torn record.
+
+These checks are bounded and test the implemented rules. They are not a
+Lean proof, a proof of APFS semantics, or proof that the backend honors its
+contract. Real privileged APFS tests, real-provider failure tests and the
+final Monterey validation remain necessary. In particular, filesystem changes
+between observations and hardware/OS bugs are outside the finite model.
