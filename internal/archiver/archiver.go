@@ -269,51 +269,16 @@ func (arch *Archiver) trackItem(item string, previous, current *data.Node, s Ite
 	}
 }
 
-// accountSkippedSubtree credits the files, nested directories, and total logical bytes
-// inside a reused parent subtree to arch.summary without touching the source filesystem.
-// Only cached tree metadata blobs in the repository are traversed, ensuring `restic snapshots`
-// reports the true total snapshot size even when FSEvents skips clean directory subtrees.
+// accountSkippedSubtree credits validated unchanged repository content.
 func (arch *Archiver) accountSkippedSubtree(ctx context.Context, treeID restic.ID) bool {
-	var files, dirs uint
-	var bytes uint64
-	active := make(map[restic.ID]bool)
-	var inspect func(restic.ID) bool
-	inspect = func(id restic.ID) bool {
-		if ctx.Err() != nil || active[id] {
-			return false
-		}
-		active[id] = true
-		defer delete(active,id)
-		tr, err := data.LoadTree(ctx, arch.Repo, id)
-		if err != nil {
-			return false
-		}
-		for item := range tr {
-			if item.Error != nil || item.Node == nil {
-				return false
-			}
-			n := item.Node
-			switch n.Type {
-			case data.NodeTypeDir:
-				if n.Subtree == nil || !inspect(*n.Subtree) { return false }
-				dirs++
-			case data.NodeTypeFile:
-				// A mutation through another hardlink need not be reported
-				// at this path. Traverse any subtree with such files.
-				if n.Links != 1 || !arch.allBlobsPresent(n) { return false }
-				files++
-				bytes += n.Size
-			}
-		}
-		return true
-	}
-	if !inspect(treeID) { return false }
+	s,ok:=arch.inspectSkippedSubtree(ctx,treeID)
+	if !ok{return false}
 	arch.mu.Lock()
-	arch.summary.Files.Unchanged += files
-	arch.summary.Dirs.Unchanged += dirs
-	arch.summary.ProcessedBytes += bytes
+	arch.summary.Files.Unchanged += s.Files
+	arch.summary.Dirs.Unchanged += s.Dirs
+	arch.summary.ProcessedBytes += s.Bytes
 	arch.mu.Unlock()
-	arch.CompleteBlob(bytes)
+	arch.CompleteBlob(s.Bytes)
 	return true
 }
 

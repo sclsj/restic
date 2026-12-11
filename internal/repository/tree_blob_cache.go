@@ -64,3 +64,46 @@ func (r *Repository) storeCachedTree(id restic.ID,plain []byte,replace bool) {
 	if err!=nil || n!=len(raw) || closeErr!=nil{return}
 	_ = os.Rename(f.Name(),p)
 }
+
+
+// Summary ciphertext includes the domain and exact tree identity. It is
+// separate from the content-addressed tree cache and cannot be substituted
+// with an authenticated tree blob or with a summary for a different tree.
+const summaryDomain="restic-backup-subtree-summary-v1:"
+func (r *Repository) summaryPath(id restic.ID)string{
+	s:=id.String()
+	return filepath.Join(r.treeBlobCacheDir,"summaries-v1",s[:2],s)
+}
+
+func (r *Repository) LoadBackupSubtreeSummary(id restic.ID)[]byte{
+	if r.treeBlobCacheDir==""||r.key==nil{return nil}
+	f,err:=os.Open(r.summaryPath(id))
+	if err!=nil{return nil}
+	defer f.Close()
+	st,err:=f.Stat()
+	if err!=nil||!st.Mode().IsRegular()||st.Size()<crypto.Extension||st.Size()>maxCachedTreeSize{return nil}
+	raw,err:=io.ReadAll(io.LimitReader(f,maxCachedTreeSize+1))
+	if err!=nil||len(raw)<crypto.Extension||len(raw)>maxCachedTreeSize{return nil}
+	n:=r.key.NonceSize()
+	plain,err:=r.key.Open(nil,raw[:n],raw[n:],nil)
+	if err!=nil{return nil}
+	prefix:=summaryDomain+id.String()+":"
+	if len(plain)<len(prefix)||string(plain[:len(prefix)])!=prefix{return nil}
+	return plain[len(prefix):]
+}
+
+func (r *Repository) StoreBackupSubtreeSummary(id restic.ID,payload []byte){
+	if r.treeBlobCacheDir==""||r.key==nil||len(payload)>maxCachedTreeSize-256{return}
+	p:=r.summaryPath(id)
+	if err:=os.MkdirAll(filepath.Dir(p),0700);err!=nil{return}
+	f,err:=os.CreateTemp(filepath.Dir(p),".summary-*")
+	if err!=nil{return}
+	defer os.Remove(f.Name())
+	plain:=append([]byte(summaryDomain+id.String()+":"),payload...)
+	nonce:=crypto.NewRandomNonce()
+	raw:=r.key.Seal(append([]byte(nil),nonce...),nonce,plain,nil)
+	n,err:=f.Write(raw)
+	closeErr:=f.Close()
+	if err!=nil||n!=len(raw)||closeErr!=nil{return}
+	_ = os.Rename(f.Name(),p)
+}
