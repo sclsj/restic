@@ -121,7 +121,7 @@ func (b *cacheBackend) cacheFile(ctx context.Context, h backend.Handle) error {
 	// test again, maybe the file was cached in the meantime
 	if !b.Cache.Has(h) {
 		// nope, it's still not in the cache, pull it from the repo and save it
-		err := b.Backend.Load(ctx, h, 0, 0, func(rd io.Reader) error {
+		err := b.upstreamLoad(ctx, h, 0, 0, func(rd io.Reader) error {
 			return b.Cache.save(h, rd)
 		})
 		if err != nil {
@@ -174,7 +174,7 @@ func (b *cacheBackend) Load(ctx context.Context, h backend.Handle, length int, o
 	// if we don't automatically cache this file type, fall back to the backend
 	if !autoCacheTypes(h) {
 		debug.Log("Load(%v, %v, %v): delegating to backend", h, length, offset)
-		return b.Backend.Load(ctx, h, length, offset, consumer)
+		return b.upstreamLoad(ctx, h, length, offset, consumer)
 	}
 
 	debug.Log("auto-store %v in the cache", h)
@@ -192,7 +192,7 @@ func (b *cacheBackend) Load(ctx context.Context, h backend.Handle, length int, o
 	}
 
 	debug.Log("error caching %v: %v, falling back to backend", h, err)
-	return b.Backend.Load(ctx, h, length, offset, consumer)
+	return b.upstreamLoad(ctx, h, length, offset, consumer)
 }
 
 // Stat tests whether the backend has a file. If it does not exist but still
@@ -219,6 +219,7 @@ func (b *cacheBackend) Unwrap() backend.Backend {
 }
 
 func (b *cacheBackend) List(ctx context.Context, t backend.FileType, fn func(f backend.FileInfo) error) error {
+	b.Cache.upstream.lists.Add(1)
 	if !b.Cache.canBeCached(t) {
 		return b.Backend.List(ctx, t, fn)
 	}

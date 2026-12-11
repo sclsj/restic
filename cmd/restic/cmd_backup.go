@@ -882,9 +882,10 @@ func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, te
 			cacheDir:=gopts.CacheDir
 			if cacheDir=="" {if c,e:=os.UserCacheDir();e==nil{cacheDir=filepath.Join(c,"restic","apfs-diff")}}
 			if cacheDir!="" && snapshotDiffVolume!="" {
-				snapshotDiffPath=filepath.Join(cacheDir,"restic-apfs-diff-"+repo.Config().ID.String()+"-"+snapshotDiffSelection+".json")
+				snapshotDiffPath=filepath.Join(cacheDir,"restic-apfs-diff-"+repo.Config().ID.String()+"-"+snapshotDiffSelection+".enc")
 				if !opts.Force && fseventsDirtyIndex==nil && parentSnapshot!=nil && parentSnapshot.ID()!=nil {
-					base:=fsevents.LoadCursorState(snapshotDiffPath)
+					var base fsevents.CursorState
+					if err:=json.Unmarshal(repo.LoadAPFSDiffBaseline(snapshotDiffPath,snapshotDiffSelection),&base);err!=nil {base=fsevents.CursorState{}}
 					if apfs.SnapshotDiffBaselineMatches(base,parentSnapshot.ID().String(),snapshotDiffSelection,snapshotDiffVolume) && base.APFSSnapshotUUID!=apfsHandle.UUID {
 						old,e:=apfs.CreateOrResumeSnapshot(ctx,apfs.SnapshotConfig{VolumePath:apfsHandle.VolumePath,ExistingName:base.APFSSnapshotName,ExistingUUID:base.APFSSnapshotUUID})
 						if e==nil {
@@ -1092,7 +1093,10 @@ func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, te
 		if parentSnapshot!=nil && parentSnapshot.ID()!=nil {parentID=*parentSnapshot.ID()}
 		baselineID:=snapshotDiffPublicationID(id,parentID,opts.SkipIfUnchanged,complete,opts.DryRun)
 		if !baselineID.IsNull() {
-			if err:=fsevents.SaveCursorState(snapshotDiffPath,fsevents.CursorState{BaselineVersion:fsevents.BaselineVersion,SnapshotID:baselineID.String(),Selection:snapshotDiffSelection,VolumeUUID:snapshotDiffVolume,APFSSnapshotName:apfsHandle.Name,APFSSnapshotUUID:apfsHandle.UUID});err!=nil{
+			state:=fsevents.CursorState{BaselineVersion:fsevents.BaselineVersion,SnapshotID:baselineID.String(),Selection:snapshotDiffSelection,VolumeUUID:snapshotDiffVolume,APFSSnapshotName:apfsHandle.Name,APFSSnapshotUUID:apfsHandle.UUID,UpdatedAt:time.Now().UTC()}
+			raw,marshalErr:=json.Marshal(state)
+			if marshalErr!=nil {return marshalErr}
+			if err:=repo.StoreAPFSDiffBaseline(snapshotDiffPath,snapshotDiffSelection,raw);err!=nil{
 				printer.E("warning: unable to save local snapshot baseline: %v",err)
 			}else if id.IsNull()&&!gopts.JSON{printer.P("apfs: refreshed local snapshot baseline for unchanged repository tree\n")}
 		}
@@ -1100,6 +1104,10 @@ func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, te
 
 	if hits,misses,bytes,enabled:=repo.BackupTreeCacheStats();enabled&&!gopts.JSON {
 		printer.P("apfs tree cache: %d hits, %d misses, %d logical metadata bytes served locally\n",hits,misses,bytes)
+	}
+	if opts.APFSSnapshotDiff && repo.Cache()!=nil && !gopts.JSON {
+		s:=repo.Cache().UpstreamReadStats()
+		printer.P("repository upstream reads: %d load calls, %d list calls; pack=%d index=%d snapshot=%d other=%d bytes\n",s.LoadCalls,s.ListCalls,s.PackBytes,s.IndexBytes,s.SnapshotBytes,s.OtherBytes)
 	}
 	// Report finished execution
 	progressReporter.Finish(id, summary, opts.DryRun)

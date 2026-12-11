@@ -313,3 +313,22 @@ func TestAutomaticCacheClearInvalidFilename(t *testing.T) {
 	// list all files in the backend
 	list(t, wbe, func(_ backend.FileInfo) error { return nil })
 }
+
+
+func TestUpstreamReadStats(t *testing.T){
+	be:=mem.New()
+	c:=TestNewCache(t)
+	w:=c.Wrap(be,t.Logf)
+	h,data:=randomData(128)
+	save(t,be,h,data)
+	loadAndCompare(t,w,h,data)
+	loadAndCompare(t,w,h,data)
+	list(t,w,func(backend.FileInfo)error{return nil})
+	s:=c.UpstreamReadStats()
+	if s.LoadCalls!=1||s.ListCalls!=1||s.IndexBytes!=128||s.PackBytes!=0{t.Fatalf("unexpected stats: %+v",s)}
+	pack:=backend.Handle{Type:backend.PackFile,Name:restic.Hash([]byte("pack")).String()}
+	save(t,be,pack,[]byte("pack"))
+	loadAndCompare(t,w,pack,[]byte("pack"))
+	s=c.UpstreamReadStats()
+	if s.LoadCalls!=2||s.PackBytes!=4{t.Fatalf("uncached pack stats: %+v",s)}
+}

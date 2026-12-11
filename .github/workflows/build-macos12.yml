@@ -42,7 +42,7 @@ jobs:
         env:
           CGO_ENABLED: "1"
           MACOSX_DEPLOYMENT_TARGET: "12.0"
-        run: go test -race -count=1 ./internal/archiver ./internal/apfs ./internal/fsevents ./internal/restorer ./internal/lockfile ./internal/repository
+        run: go test -race -count=1 ./internal/archiver ./internal/apfs ./internal/fsevents ./internal/restorer ./internal/lockfile ./internal/repository ./internal/backend/cache
 
       - name: Benchmark incremental traversal and event indexing
         env:

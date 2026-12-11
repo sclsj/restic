@@ -21,6 +21,7 @@ type Cache struct {
 	Created bool
 
 	forgotten sync.Map
+	upstream upstreamCounters
 }
 
 const dirMode = 0700
