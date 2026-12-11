@@ -71,6 +71,9 @@ jobs:
           ./dist-macos12/restic-macos apfs-snapshots --help
           ./dist-macos12/restic-macos backup --help | grep -E "use-fs-snapshot|use-fsevents|fsevents-autostart|apfs-sparse|apfs-clone-dedupe|resume|storage-profile|keychain-service|notify"
 
+      - name: Real CLI incremental backup and restore on hosted macOS
+        run: bash ./packaging/macos/test-local-cli.sh ./dist-macos12/restic-macos
+
       - name: Upload macOS universal binary artifact
         uses: actions/upload-artifact@v4
         with:

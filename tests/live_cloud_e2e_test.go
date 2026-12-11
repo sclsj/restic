@@ -338,7 +338,7 @@ func TestLiveCloudBackToBack(t *testing.T) {
 				defer stopDaemon()
 				deadline:=time.Now().Add(15*time.Second)
 				for {
-					if out,err:=exec.CommandContext(t.Context(),resticBin,"fseventsd","status","--socket",sockPath).CombinedOutput();err==nil && !strings.Contains(string(out),"not running"){break}
+					if out,err:=exec.CommandContext(t.Context(),resticBin,"fseventsd","status","--socket",sockPath).CombinedOutput();err==nil && strings.Contains(string(out),"Daemon status:     running") && strings.Contains(string(out),"history_done=true"){break}
 					select {case <-done:t.Fatal("test daemon exited before readiness");default:}
 					if time.Now().After(deadline){t.Fatal("test daemon did not become ready")}
 					time.Sleep(100*time.Millisecond)

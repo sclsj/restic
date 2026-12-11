@@ -171,3 +171,16 @@ func TestBackupSelectionFingerprintArchiveMapping(t *testing.T) {
 		t.Fatal("relative and absolute archive mappings share certificate")
 	}
 }
+
+func TestSelectionFingerprintIncludesImplicitCacheExclusion(t *testing.T) {
+	targets:=[]string{"/Users/alice"}
+	a:=BackupOptions{cacheExclusionBase:"/Users/alice/old-cache"}
+	b:=BackupOptions{cacheExclusionBase:"/Users/alice/new-cache"}
+	c:=BackupOptions{}
+	seen:=map[string]bool{}
+	for _,opts:=range []BackupOptions{a,b,c} {
+		fp:=computeBackupSelectionFingerprint(opts,targets)
+		if seen[fp] {t.Fatal("different implicit cache exclusions shared a fingerprint")}
+		seen[fp]=true
+	}
+}

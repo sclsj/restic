@@ -121,6 +121,8 @@ type BackupOptions struct {
 	KeychainService       string
 	Notify                bool
 
+	// The implicit cache exclusion is part of the effective selection.
+	cacheExclusionBase string
 	readConcurrencyFlag *pflag.Flag
 }
 
@@ -602,6 +604,7 @@ func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, te
 		return err
 	}
 	defer unlock()
+	if repo.Cache()!=nil {opts.cacheExclusionBase=repo.Cache().BaseDir()}
 
 	progressReporter := backup.NewProgress(printer, gopts.Quiet, gopts.JSON, term.CanUpdateStatus())
 	defer progressReporter.Done()
@@ -669,7 +672,7 @@ func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, te
 	var resumeJournal *archiver.ResumeJournal
 	var resumeSnapName string
 	var resumeSnapUUID string
-	if runtime.GOOS == "darwin" && opts.UseFsSnapshot && opts.Resume && !opts.DryRun && !opts.Stdin {
+	if runtime.GOOS == "darwin" && opts.UseFsSnapshot && opts.Resume && !opts.DryRun && !opts.Stdin && !opts.StdinCommand {
 		repoIDStr := repo.Config().ID.String()
 		selection := computeBackupSelectionFingerprint(opts, canonicalizeFSEventsTargets(targets), targets...)
 		jPath := opts.ResumeJournalPath
@@ -706,7 +709,7 @@ func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, te
 	var apfsHandle *apfs.SnapshotHandle
 	var apfsCursorBound uint64
 	var apfsCursorVolumeUUID string
-	if runtime.GOOS == "darwin" && opts.UseFsSnapshot {
+	if runtime.GOOS == "darwin" && opts.UseFsSnapshot && !opts.Stdin && !opts.StdinCommand {
 		// Capture a conservative FSEvents EventID BEFORE creating a fresh APFS snapshot so
 		// the cursor saved on backup completion can never advance past the snapshot's state.
 		var preSnapCursor uint64
@@ -795,7 +798,7 @@ func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, te
 	var fseventsSelection string
 	var fseventsTargets []string
 	var fseventsCoverageOK bool
-	if runtime.GOOS == "darwin" && opts.UseFSEvents && !opts.Stdin {
+	if runtime.GOOS == "darwin" && opts.UseFSEvents && !opts.Stdin && !opts.StdinCommand {
 		canonicalTargets := canonicalizeFSEventsTargets(targets)
 		fseventsTargets = canonicalTargets
 		coverageErr := fsevents.ValidateSourceCoverage(canonicalTargets)
@@ -1090,6 +1093,7 @@ func computeBackupSelectionFingerprint(opts BackupOptions, canonicalTargets []st
 		return cp
 	}
 	payload := struct {
+		CacheExclusionBase  string   `json:"cache_exclusion_base"`
 		Targets             []string `json:"targets"`
 		ArchiveTargets      []string `json:"archive_targets"`
 		APFSSparse          bool     `json:"apfs_sparse"`
@@ -1109,6 +1113,7 @@ func computeBackupSelectionFingerprint(opts BackupOptions, canonicalTargets []st
 	}{
 		// Input order and lexical archive spelling can affect collision names
 		// when several relative and absolute targets map to one archive path.
+		CacheExclusionBase: opts.cacheExclusionBase,
 		Targets:             append([]string(nil), canonicalTargets...),
 		ArchiveTargets:      append([]string(nil), archiveTargets...),
 		APFSSparse:          opts.APFSSparse,
