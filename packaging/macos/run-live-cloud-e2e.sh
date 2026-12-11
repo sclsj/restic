@@ -47,21 +47,35 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
-# When invoked via `sudo ./packaging/macos/run-live-cloud-e2e.sh --with-apfs-snapshot`,
-# preserve the invoking user's rclone.conf and append fallback Homebrew/Go paths without
-# shadowing a newer Go toolchain already in PATH.
+# Keep the APFS test privileged, but never let root rclone rewrite the
+# invoking user's OAuth config. All rclone calls (including cleanup) use PATH.
 export PATH="${PATH}:/opt/homebrew/bin:/usr/local/go/bin:/usr/local/bin"
-if [[ -z "${RCLONE_CONFIG:-}" && -n "${SUDO_USER:-}" ]]; then
-  USER_RCLONE_CONF="/Users/${SUDO_USER}/.config/rclone/rclone.conf"
-  if [[ -f "${USER_RCLONE_CONF}" ]]; then
-    export RCLONE_CONFIG="${USER_RCLONE_CONF}"
-    echo "==> Using SUDO_USER rclone config: ${RCLONE_CONFIG}"
+REAL_RCLONE="$(command -v rclone)" || { echo "Error: rclone not found" >&2; exit 1; }
+if [[ "$(id -u)" == 0 ]]; then
+  if [[ -z "${SUDO_USER:-}" || "$(id -u "$SUDO_USER")" == 0 ]]; then
+    echo "Run privileged cloud tests via sudo from a non-root user." >&2; exit 1
   fi
+  # Explicit config paths must remain valid even when rclone changes cwd.
+  if [[ -n "${RCLONE_CONFIG:-}" && "$RCLONE_CONFIG" != /* ]]; then
+    export RCLONE_CONFIG="$PWD/$RCLONE_CONFIG"
+  fi
+  WRAPPER_DIR="$(mktemp -d /private/tmp/restic-rclone-wrapper-XXXXXX)"
+  trap 'rm -rf -- "$WRAPPER_DIR"' EXIT
+  export E2E_RCLONE_REAL="$REAL_RCLONE" E2E_RCLONE_USER="$SUDO_USER"
+  cat > "$WRAPPER_DIR/rclone" <<'WRAPPER'
+#!/bin/bash
+set -euo pipefail
+# The test cwd can be root-private. Remote specs and the config are absolute
+# or named remotes; never require the unprivileged process to traverse it.
+cd /
+if [[ -n "${RCLONE_CONFIG:-}" ]]; then
+  exec /usr/bin/sudo -n -H -u "$E2E_RCLONE_USER" -- /usr/bin/env "RCLONE_CONFIG=$RCLONE_CONFIG" "$E2E_RCLONE_REAL" "$@"
 fi
-
-if ! command -v rclone >/dev/null 2>&1; then
-  echo "Error: rclone is not installed or not in PATH." >&2
-  exit 1
+exec /usr/bin/sudo -n -H -u "$E2E_RCLONE_USER" -- "$E2E_RCLONE_REAL" "$@"
+WRAPPER
+  chmod 700 "$WRAPPER_DIR/rclone"
+  export PATH="$WRAPPER_DIR:$PATH"
+  echo "==> Running rclone as $SUDO_USER (APFS test remains privileged)"
 fi
 
 if [[ -z "${BOX_REMOTE}" && -z "${ONEDRIVE_REMOTE}" ]]; then
@@ -103,4 +117,4 @@ if [[ ${#EXTRA_FLAGS[@]} -gt 0 ]]; then
 fi
 
 cd "${REPO_ROOT}"
-exec go test "${ARGS[@]}"
+go test "${ARGS[@]}"

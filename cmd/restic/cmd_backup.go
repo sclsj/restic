@@ -25,6 +25,7 @@ import (
 
 	"github.com/restic/restic/internal/apfs"
 	"github.com/restic/restic/internal/archiver"
+	"github.com/restic/restic/internal/backend/cache"
 	"github.com/restic/restic/internal/data"
 	"github.com/restic/restic/internal/debug"
 	"github.com/restic/restic/internal/errors"
@@ -541,6 +542,9 @@ func findParentSnapshot(ctx context.Context, repo restic.ListerLoaderUnpacked, o
 }
 
 func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, term ui.Terminal, args []string) error {
+	// Use the same explicit environment override for source state as for the
+	// ordinary repository cache. An explicit --cache-dir still wins.
+	if gopts.CacheDir == "" { gopts.CacheDir = cache.EnvDir() }
 	var vsscfg fs.VSSConfig
 	var err error
 

@@ -29,6 +29,9 @@ jobs:
           go install github.com/restic/rest-server/cmd/rest-server@master
           echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
 
+      - name: Verify privileged rclone launcher preserves config ownership
+        run: bash packaging/macos/test-rclone-user-wrapper.sh
+
       - name: Run complete Go test suite (macOS CGo)
         env:
           CGO_ENABLED: "1"
