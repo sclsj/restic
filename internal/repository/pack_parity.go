@@ -34,6 +34,12 @@ func (r *Repository) savePackParity(ctx context.Context,id restic.ID,f *os.File)
 	raw,err:=boundedRead(io.NewSectionReader(f,0,st.Size()),parity.MaxRepositoryPackSize)
 	if err!=nil{return err}
 	if int64(len(raw))!=st.Size(){return io.ErrUnexpectedEOF}
+	return r.publishPackParity(ctx,id,raw)
+}
+
+// Caller serializes full-pack allocations and guarantees exclusive ownership
+// of the new sidecar (new pack or locked backfill of an absent sidecar).
+func (r *Repository) publishPackParity(ctx context.Context,id restic.ID,raw []byte)error{
 	payload,err:=parity.EncodeRepositorySidecar(id.String(),raw);if err!=nil{return err}
 	domain:=r.parityDomain()
 	plaintext:=append(domain,payload...)

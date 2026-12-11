@@ -105,6 +105,14 @@ func TestLiveCloudPackParity(t *testing.T) {
 			id:=filepath.Base(selected)
 			packPath:=remotePath+"/data/"+selected
 			sidePath:=remotePath+"/fec/"+id
+			run(true,"repo-parity","audit")
+			// Simulate an older deduplicated pack without parity. Do not touch
+			// its original ciphertext or index; backfill must protect it in place.
+			rc("deletefile",sidePath)
+			run(false,"repo-parity","audit")
+			run(true,"repo-parity","backfill")
+			run(true,"repo-parity","audit")
+			if !bytes.Equal(rc("cat",packPath),cipher){t.Fatal("backfill changed original ciphertext")}
 			side=rc("cat",sidePath)
 			if len(side)==0{t.Fatal("empty sidecar")}
 			// Keep local original bytes. rclone copyto overwrites the exact

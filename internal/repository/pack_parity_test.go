@@ -97,3 +97,33 @@ func TestParityFailurePreventsIndexPublication(t *testing.T){
 		})
 	}
 }
+
+
+func TestParityInventoryBackfillAndFailClosed(t *testing.T){
+	r,b:=TestRepositoryWithBackend(t,nil,2,Options{})
+	raw:=[]byte("old deduplicated pack without parity")
+	if err:=saveParityFixture(t,r,raw);err!=nil{t.Fatal(err)}
+	h:=getParityPack(t,r,raw)
+	id,err:=restic.ParseID(h.Name);if err!=nil{t.Fatal(err)}
+	cipher:=readParityObject(t,b,h)
+	r.opts.PackParity=true
+	if stats,err:=r.AuditPackParity(t.Context(),false,nil);err==nil||stats.Missing!=1||stats.Protected!=0{t.Fatalf("missing sidecar audit: %+v %v",stats,err)}
+	if stats,err:=r.AuditPackParity(t.Context(),true,nil);err!=nil||stats.Added!=1||stats.Protected!=1{t.Fatalf("backfill: %+v %v",stats,err)}
+	side:=readParityObject(t,b,parityHandle(id))
+	if stats,err:=r.AuditPackParity(t.Context(),true,nil);err!=nil||stats.Added!=0||stats.Protected!=1{t.Fatalf("idempotent backfill: %+v %v",stats,err)}
+	if !bytes.Equal(side,readParityObject(t,b,parityHandle(id)))||!bytes.Equal(cipher,readParityObject(t,b,h)){t.Fatal("backfill modified existing object")}
+	side[len(side)-1]^=1
+	replaceParityObject(t,b,parityHandle(id),side)
+	if stats,err:=r.AuditPackParity(t.Context(),true,nil);err==nil||stats.Invalid!=1{t.Fatalf("tampered sidecar: %+v %v",stats,err)}
+	if !bytes.Equal(side,readParityObject(t,b,parityHandle(id))){t.Fatal("overwrote invalid sidecar")}
+	if err:=b.Remove(t.Context(),parityHandle(id));err!=nil{t.Fatal(err)}
+	broken:=append([]byte(nil),cipher...);broken[17]^=1
+	replaceParityObject(t,b,h,broken)
+	if stats,err:=r.AuditPackParity(t.Context(),true,nil);err==nil||stats.Invalid!=1{t.Fatalf("corrupt original: %+v %v",stats,err)}
+	if _,err:=b.Stat(t.Context(),parityHandle(id));!b.IsNotExist(err){t.Fatal("generated parity for corrupt pack")}
+	replaceParityObject(t,b,h,cipher)
+	if _,err:=r.AuditPackParity(t.Context(),true,nil);err!=nil{t.Fatal(err)}
+	if err:=b.Remove(t.Context(),h);err!=nil{t.Fatal(err)}
+	if stats,err:=r.AuditPackParity(t.Context(),false,nil);err==nil||stats.MissingPack!=1||stats.Orphan!=1{t.Fatalf("missing pack: %+v %v",stats,err)}
+	if _,err:=b.Stat(t.Context(),parityHandle(id));err!=nil{t.Fatal("deleted orphan sidecar")}
+}

@@ -98,6 +98,7 @@ The full documentation can be found at %s.
 		newMigrateCommand(globalOptions),
 		newOptionsCommand(globalOptions),
 		newParityCommand(globalOptions),
+		newRepoParityCommand(globalOptions),
 		newPruneCommand(globalOptions),
 		newRebuildIndexCommand(globalOptions),
 		newRecoverCommand(globalOptions),
