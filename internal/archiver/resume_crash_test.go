@@ -21,7 +21,7 @@ func TestResumeJournalCrashHelper(t *testing.T) {
 	if err:=j.SetAPFSSnapshotIdentity("snapshot",testSnapshotUUID);err!=nil {t.Fatal(err)}
 	if err:=j.BindSnapshot("snapshot",testSnapshotUUID,42);err!=nil {t.Fatal(err)}
 	node:=&data.Node{Name:"file",Type:data.NodeTypeFile,DeviceID:42,Size:4,Content:restic.IDs{restic.Hash([]byte("data"))}}
-	if err:=j.RecordCompletedFile("/file","/source/file",node);err!=nil {t.Fatal(err)}
+	if err:=j.RecordCompletedFile("/file","/source/file",42,node);err!=nil {t.Fatal(err)}
 	if err:=j.file.Sync();err!=nil {t.Fatal(err)}
 	// A torn frame must not prevent later valid checkpoints from being recovered.
 	if _,err:=j.file.WriteString(`{"crc32c":123,"payload":`);err!=nil {t.Fatal(err)}
@@ -55,7 +55,7 @@ func TestResumeJournalAfterProcessKill(t *testing.T) {
 	if err:=j.BindSnapshot("snapshot",testSnapshotUUID,42);err!=nil {t.Fatal(err)}
 	if _,ok:=j.LookupCompletedFile("/file","/source/file",42);!ok {t.Fatal("durable file lost")}
 	node:=&data.Node{Name:"empty",Type:data.NodeTypeFile,DeviceID:42,Content:restic.IDs{}}
-	if err:=j.RecordCompletedFile("/empty","/source/empty",node);err!=nil {t.Fatal(err)}
+	if err:=j.RecordCompletedFile("/empty","/source/empty",42,node);err!=nil {t.Fatal(err)}
 	if err:=j.FlushAndKeep();err!=nil {t.Fatal(err)}
 	j,resumed,err=OpenResumeJournal(path,hdr)
 	if err!=nil||!resumed {t.Fatalf("second recovery: %v %v",resumed,err)}

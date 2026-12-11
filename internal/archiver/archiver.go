@@ -295,6 +295,11 @@ func (arch *Archiver) nodeFromFileInfo(snPath, filename string, meta toNoder, ig
 	if !arch.WithAtime {
 		node.AccessTime = node.ModTime
 	}
+	// Snapshot mount st_dev is ephemeral. Normalize only archive metadata,
+	// never the source descriptor identity used for access/extent validation.
+	if source,ok:=meta.(interface{ArchiveDeviceID() uint64});ok {
+		if dev:=source.ArchiveDeviceID();dev!=0 {node.DeviceID=dev}
+	}
 	if feature.Flag.Enabled(feature.DeviceIDForHardlinks) {
 		if node.Links == 1 || node.Type == data.NodeTypeDir {
 			// the DeviceID is only necessary for hardlinked files

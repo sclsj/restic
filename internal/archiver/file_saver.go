@@ -185,6 +185,7 @@ func (s *fileSaver) saveFile(ctx context.Context, chnker restic.Chunker, chunkSt
 	isCompleted := false
 
 	var absSource string
+	var rawDeviceID uint64
 	if s.Abs != nil {
 		if abs, aErr := s.Abs(target); aErr == nil {
 			absSource = abs
@@ -206,7 +207,7 @@ func (s *fileSaver) saveFile(ctx context.Context, chnker restic.Chunker, chunkSt
 				}
 			}
 			if s.ResumeJournal != nil && absSource != "" {
-				_ = s.ResumeJournal.RecordCompletedFile(snPath, absSource, fnr.node)
+				_ = s.ResumeJournal.RecordCompletedFile(snPath, absSource, rawDeviceID, fnr.node)
 			}
 			isCompleted = true
 			finish(fnr)
@@ -243,11 +244,18 @@ func (s *fileSaver) saveFile(ctx context.Context, chnker restic.Chunker, chunkSt
 		return
 	}
 
+	// Archive DeviceID may be normalized or zero for non-hardlinked files.
+	// The live descriptor identity is the only valid device proof for WAL
+	// authorization and APFS extent maps. Failed stat disables these shortcuts.
+	if s.ResumeJournal!=nil || s.APFSSparse || s.APFSCloneCache!=nil {
+		if fi,statErr:=f.Stat();statErr==nil {rawDeviceID=fi.DeviceID}
+	}
+
 	// Resumable backup fast-path: ONLY reuse a journaled Node when the file is proven
 	// to come from the exact same bound immutable APFS snapshot, same device, same
 	// canonical source path, matching size/inode, AND all referenced blobs exist in the index.
 	if s.ResumeJournal != nil && absSource != "" {
-		if prevNode, ok := s.ResumeJournal.LookupCompletedFile(snPath, absSource, node.DeviceID); ok &&
+		if prevNode, ok := s.ResumeJournal.LookupCompletedFile(snPath, absSource, rawDeviceID); ok &&
 			prevNode.Size == node.Size && prevNode.Inode == node.Inode && prevNode.DeviceID == node.DeviceID {
 			allPresent := s.VerifyNodeContent != nil && s.VerifyNodeContent(prevNode)
 			if s.VerifyBlobExists != nil {
@@ -276,7 +284,7 @@ func (s *fileSaver) saveFile(ctx context.Context, chnker restic.Chunker, chunkSt
 	if s.APFSSparse || s.APFSCloneCache != nil {
 		if prov, ok := f.(osFileProvider); ok {
 			if osFile := prov.OSFile(); osFile != nil {
-				if extentMap, qErr := apfs.QueryExtents(osFile); qErr == nil && extentMap != nil && extentMap.Validate()==nil && uint64(extentMap.LogicalSize)==node.Size && extentMap.DeviceID==node.DeviceID && (s.APFSSparse || extentMap.HoleBytes==0) && (extentMap.HoleBytes > 0 || s.APFSCloneCache != nil) {
+				if extentMap, qErr := apfs.QueryExtents(osFile); qErr == nil && extentMap != nil && extentMap.Validate()==nil && uint64(extentMap.LogicalSize)==node.Size && rawDeviceID!=0 && extentMap.DeviceID==rawDeviceID && extentMap.Inode==node.Inode && (s.APFSSparse || extentMap.HoleBytes==0) && (extentMap.HoleBytes > 0 || s.APFSCloneCache != nil) {
 					if extentMap.HoleBytes > 0 {
 						if node.GenericAttributes == nil {
 							node.GenericAttributes = make(map[data.GenericAttributeType]json.RawMessage)
@@ -289,7 +297,7 @@ func (s *fileSaver) saveFile(ctx context.Context, chnker restic.Chunker, chunkSt
 						return
 					}
 					if s.ResumeJournal != nil && absSource != "" {
-						_ = s.ResumeJournal.RecordCompletedFile(snPath, absSource, node)
+						_ = s.ResumeJournal.RecordCompletedFile(snPath, absSource, rawDeviceID, node)
 					}
 					fnr.node = node
 					finishReading()

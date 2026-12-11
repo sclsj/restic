@@ -57,7 +57,7 @@ func TestResumeJournalCheckpointAndCRC32CRecovery(t *testing.T) {
 		Content:  []restic.ID{blobID},
 	}
 
-	if err := j.RecordCompletedFile("/Users/alice/vm.img", "/Users/alice/vm.img", node); err != nil {
+	if err := j.RecordCompletedFile("/Users/alice/vm.img", "/Users/alice/vm.img", snapDev, node); err != nil {
 		t.Fatalf("RecordCompletedFile: %v", err)
 	}
 	if err := j.RecordCommittedPack(packID, 32*1024*1024); err != nil {
@@ -215,12 +215,12 @@ func TestResumeJournalRemoteIndexVerificationLogic(t *testing.T) {
 	}
 	if err := j.BindSnapshot(snapName, testSnapshotUUID, snapDev); err != nil { t.Fatal(err) }
 
-	if err := j.RecordCompletedFile("/a.bin", "/src/a.bin", &data.Node{
+	if err := j.RecordCompletedFile("/a.bin", "/src/a.bin", snapDev, &data.Node{
 		Name: "a.bin", Type: data.NodeTypeFile, Size: 100, DeviceID: snapDev, Content: []restic.ID{b1},
 	}); err != nil {
 		t.Fatalf("RecordCompletedFile a.bin: %v", err)
 	}
-	if err := j.RecordCompletedFile("/b.bin", "/src/b.bin", &data.Node{
+	if err := j.RecordCompletedFile("/b.bin", "/src/b.bin", snapDev, &data.Node{
 		Name: "b.bin", Type: data.NodeTypeFile, Size: 200, DeviceID: snapDev, Content: []restic.ID{b1, b2},
 	}); err != nil {
 		t.Fatalf("RecordCompletedFile b.bin: %v", err)
@@ -316,7 +316,7 @@ func TestResumeJournalDoesNotDiscardEditsOnLiveFSOrWrongSnapshot(t *testing.T) {
 	_ = jFake.SetAPFSSnapshotIdentity(snapA, testSnapshotUUID)
 	if err := jFake.BindSnapshot(snapA, testSnapshotUUID, uint64(st.Dev)); err != nil { t.Fatal(err) }
 	// Record stale empty node with size 0 while actual file now has len(wantContent).
-	_ = jFake.RecordCompletedFile(filepath.ToSlash(filePath), filePath, &data.Node{
+	_ = jFake.RecordCompletedFile(filepath.ToSlash(filePath), filePath, uint64(st.Dev), &data.Node{
 		Name: "edited.txt", Type: data.NodeTypeFile, Size: 0, DeviceID: uint64(st.Dev), Inode: st.Ino, Content: []restic.ID{},
 	})
 
@@ -514,4 +514,25 @@ func TestResumeJournalSelectionMismatch(t *testing.T) {
 	if resumed || j.Header.APFSSnapshotName != "" || j.Header.Selection != "B" {
 		t.Fatalf("different backup selection reused an old source: %+v", j.Header)
 	}
+}
+
+func TestResumeJournalSeparatesArchiveAndMountDevices(t *testing.T){
+	p:=filepath.Join(t.TempDir(),"resume.wal")
+	h:=ResumeHeader{RepoID:"repo",Selection:"selection"}
+	j,_,err:=OpenResumeJournal(p,h)
+	if err!=nil{t.Fatal(err)}
+	if err:=j.SetAPFSSnapshotIdentity("snapshot",testSnapshotUUID);err!=nil{t.Fatal(err)}
+	if err:=j.BindSnapshot("snapshot",testSnapshotUUID,100);err!=nil{t.Fatal(err)}
+	// The archived device is the source volume, not the mounted snapshot.
+	n:=&data.Node{Name:"file",Type:data.NodeTypeFile,DeviceID:42,Inode:7,Size:4,Content:[]restic.ID{restic.Hash([]byte("data"))}}
+	if err:=j.RecordCompletedFile("/wrong","/src/wrong",42,n);err!=nil{t.Fatal(err)}
+	if _,ok:=j.LookupCompletedFile("/wrong","/src/wrong",100);ok{t.Fatal("archive device authorized a checkpoint")}
+	if err:=j.RecordCompletedFile("/file","/src/file",100,n);err!=nil{t.Fatal(err)}
+	if err:=j.FlushAndKeep();err!=nil{t.Fatal(err)}
+	j,ok,err:=OpenResumeJournal(p,h)
+	if err!=nil||!ok{t.Fatalf("reopen: %v %v",ok,err)}
+	defer j.CloseAndRemove()
+	if err:=j.BindSnapshot("snapshot",testSnapshotUUID,101);err!=nil{t.Fatal(err)}
+	if _,ok:=j.LookupCompletedFile("/file","/src/file",100);ok{t.Fatal("old mount accepted")}
+	if got,ok:=j.LookupCompletedFile("/file","/src/file",101);!ok||got.DeviceID!=42{t.Fatal("stable archive identity lost on remount")}
 }

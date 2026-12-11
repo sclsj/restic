@@ -72,6 +72,15 @@ func TestPrivilegedSnapshotMountAndResume(t *testing.T) {
 		b,bd:=snapshotGenerationProbe(NewSnapshotFS(fs.NewLocal(),fresh),p)
 		t.Logf("generation probe %s: file %d -> %d; recursive directory %d -> %d (zero = unavailable)",filepath.Base(p),a,b,ad,bd)
 	}
+	// Check both raw mount identity and stable archive identity across mounts.
+	for _,h:=range []*SnapshotHandle{resumed,fresh}{
+		f,err:=NewSnapshotFS(fs.NewLocal(),h).OpenFile(clean,fs.O_NOFOLLOW,true)
+		if err!=nil{t.Fatal(err)}
+		fi,err:=f.Stat()
+		if err!=nil||fi.DeviceID!=h.DeviceID(){t.Fatal("raw mount device identity changed")}
+		if dev:=f.(interface{ArchiveDeviceID()uint64}).ArchiveDeviceID();dev!=h.sourceDeviceID||dev==fi.DeviceID{t.Fatal("archive device not separated from mount device")}
+		if err:=f.Close();err!=nil{t.Fatal(err)}
+	}
 	idx:=fsevents.NewDirtyPathIndex(entries)
 	if idx.ShouldSkipDir(source){t.Fatal("real APFS comparison missed modification")}
 	if !idx.ShouldSkipDir(clean){t.Fatal("unchanged real APFS subtree was not reusable")}

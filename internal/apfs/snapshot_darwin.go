@@ -563,7 +563,13 @@ func (s *SnapshotFS) resolveChecked(name string, noFollow bool) (string, error) 
 type snapshotFile struct {
 	fs.File
 	deviceID uint64
+	archiveDeviceID uint64
 }
+
+// ArchiveDeviceID is the backing source volume device, not the transient
+// read-only snapshot mount device. Only the archiver uses this for stored
+// metadata; Stat, Lstat, and descriptor verification retain raw st_dev.
+func (f *snapshotFile) ArchiveDeviceID() uint64 {return f.archiveDeviceID}
 
 func (f *snapshotFile) Stat() (*fs.ExtendedFileInfo, error) {
 	fi, err := f.File.Stat()
@@ -627,7 +633,7 @@ func (s *SnapshotFS) OpenFile(name string, flag int, metadataOnly bool) (fs.File
 	if err != nil {
 		return nil, err
 	}
-	checked := &snapshotFile{File:file, deviceID:s.Handle.deviceID}
+	checked := &snapshotFile{File:file, deviceID:s.Handle.deviceID, archiveDeviceID:s.Handle.sourceDeviceID}
 	if _, err := checked.Stat(); err != nil {
 		_ = file.Close()
 		return nil, err
