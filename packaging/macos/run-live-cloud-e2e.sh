@@ -27,8 +27,8 @@ Options:
   --keep-remote             keep temporary cloud test folders after completion
   -h, --help                show this help
 
-If neither --box nor --onedrive is provided, this script auto-detects matching remotes
-from your local \`rclone listremotes\`.
+Specify the intended test remote explicitly (or set RESTIC_E2E_BOX_REMOTE /
+RESTIC_E2E_ONEDRIVE_REMOTE). No production remote is selected automatically.
 EOF
 }
 
@@ -59,13 +59,6 @@ fi
 if ! command -v rclone >/dev/null 2>&1; then
   echo "Error: rclone is not installed or not in PATH." >&2
   exit 1
-fi
-
-if [[ -z "${BOX_REMOTE}" && -z "${ONEDRIVE_REMOTE}" ]]; then
-  echo "==> Auto-detecting Box and OneDrive remotes from local rclone config..."
-  REMOTES="$(rclone listremotes || true)"
-  BOX_REMOTE="$(printf '%s\n' "${REMOTES}" | grep -i 'box:' | head -n1 || true)"
-  ONEDRIVE_REMOTE="$(printf '%s\n' "${REMOTES}" | grep -i 'onedrive' | head -n1 || true)"
 fi
 
 if [[ -z "${BOX_REMOTE}" && -z "${ONEDRIVE_REMOTE}" ]]; then

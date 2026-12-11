@@ -78,7 +78,7 @@ jobs:
 
 
   privileged-apfs:
-    if: github.event_name == 'workflow_dispatch' && inputs.privileged_apfs
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.privileged_apfs)
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
@@ -87,5 +87,7 @@ jobs:
           go-version-file: go.mod
       - name: Compile privileged integration test
         run: go test -c -o "$RUNNER_TEMP/apfs-test" ./internal/apfs
+      - name: Record hosted runner macOS version
+        run: sw_vers
       - name: Real APFS snapshot and resume (no snapshot deletion)
         run: sudo -n env RESTIC_TEST_PRIVILEGED_APFS=1 "$RUNNER_TEMP/apfs-test" -test.v -test.run '^TestPrivilegedSnapshotMountAndResume$' -test.timeout 5m

@@ -5,6 +5,7 @@ package tests
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -62,7 +63,7 @@ func resolveResticBinary(t *testing.T) string {
 func runCmd(t *testing.T, env []string, bin string, args ...string) string {
 	t.Helper()
 	t.Logf("$ %s %s", filepath.Base(bin), strings.Join(args, " "))
-	cmd := exec.Command(bin, args...)
+	cmd := exec.CommandContext(t.Context(), bin, args...)
 	cmd.Env = append(os.Environ(), env...)
 	var out bytes.Buffer
 	cmd.Stdout = &out
@@ -218,12 +219,16 @@ func TestLiveCloudBackToBack(t *testing.T) {
 		t.Skip("no live cloud remote specified; pass -box-remote='Box:' and/or -onedrive-remote='OneDriveB:' (or run ./packaging/macos/run-live-cloud-e2e.sh)")
 	}
 
-	runStamp := time.Now().UTC().Format("20060102-150405")
+	var nonce [16]byte
+	if _,err:=rand.Read(nonce[:]);err!=nil {t.Fatal(err)}
+	runStamp := time.Now().UTC().Format("20060102-150405")+"-"+hex.EncodeToString(nonce[:])
+	prefix:=strings.Trim(*flagRemotePrefix,"/")
+	if prefix=="" || prefix=="." || prefix==".." || strings.ContainsAny(prefix,"/:\\") {t.Fatal("remote-prefix must be a single safe path component")}
 
 	for _, rem := range remotes {
 		rem := rem
 		t.Run(rem.name, func(t *testing.T) {
-			remotePath := fmt.Sprintf("%s%s/%s-%s", rem.rcloneSpec, strings.Trim(*flagRemotePrefix, "/"), strings.ToLower(rem.name), runStamp)
+			remotePath := fmt.Sprintf("%s%s/%s-%s", rem.rcloneSpec, prefix, strings.ToLower(rem.name), runStamp)
 			repoURL := "rclone:" + remotePath
 			cacheDir := t.TempDir()
 			rawSrcDir := t.TempDir()
@@ -240,15 +245,22 @@ func TestLiveCloudBackToBack(t *testing.T) {
 				"RESTIC_CACHE_DIR=" + cacheDir,
 			}
 
+			// Initialize a unique repository before registering any cleanup.
+			// On failure retain it for diagnostics; never purge a failed init.
+			runCmd(t, env, resticBin, "init")
 			if !*flagKeepRemote {
 				defer func() {
+					if t.Failed() {t.Logf("Retaining failed test repository: %s",remotePath);return}
 					t.Logf("Cleaning up cloud test repository: %s", remotePath)
-					_ = exec.Command("rclone", "purge", remotePath).Run()
+					ctx,cancel:=context.WithTimeout(context.Background(),time.Minute)
+					defer cancel()
+					if out,err:=exec.CommandContext(ctx,"rclone","purge",remotePath).CombinedOutput();err!=nil {t.Errorf("cleanup failed for %s: %v (%s)",remotePath,err,out)}
 				}()
 			}
-
-			// 1. Initialize cloud repository.
-			runCmd(t, env, resticBin, "init")
+			sockDir,err:=os.MkdirTemp("/tmp","rfse-e2e-")
+			if err!=nil {t.Fatal(err)}
+			defer os.RemoveAll(sockDir)
+			sockPath:=filepath.Join(sockDir,"d.sock")
 
 			// 2. Build macOS-special dataset and run Full Baseline Backup #1.
 			hashes1, tmExcludedRel, sparseRel := buildMacOSSpecialDataset(t, srcDir)
@@ -261,6 +273,7 @@ func TestLiveCloudBackToBack(t *testing.T) {
 				backupArgs = append(backupArgs,
 					"--use-fsevents",
 					"--fsevents-autostart=false",
+					"--fsevents-socket",sockPath,
 					"--apfs-sparse=true",
 					"--apfs-clone-dedupe=true",
 					"--exclude-tm-excluded=true",
@@ -311,22 +324,25 @@ func TestLiveCloudBackToBack(t *testing.T) {
 			// Start the daemon, run a baseline commit so the saved cursor sits inside the live
 			// daemon's window, then mutate a file and verify `fsevents [live-daemon]` triggers!
 			if runtime.GOOS == "darwin" {
-				sockDir, err := os.MkdirTemp("/tmp", "rfse-e2e-*")
-				if err != nil {
-					t.Fatalf("MkdirTemp sockDir: %v", err)
-				}
-				defer os.RemoveAll(sockDir)
-				sockPath := filepath.Join(sockDir, "d.sock")
 				walPath := filepath.Join(sockDir, "events.wal")
 
 				dCtx, dCancel := context.WithCancel(context.Background())
 				daemonCmd := exec.CommandContext(dCtx, resticBin, "fseventsd", "--socket", sockPath, "--journal", walPath, "--watch", srcDir)
 				if err := daemonCmd.Start(); err != nil {
+					dCancel()
 					t.Fatalf("start fseventsd: %v", err)
 				}
-				time.Sleep(800 * time.Millisecond)
-
-				runCmd(t, env, resticBin, "fseventsd", "status", "--socket", sockPath)
+				done:=make(chan struct{})
+				go func(){_ = daemonCmd.Wait();close(done)}()
+				stopDaemon:=func(){dCancel();<-done}
+				defer stopDaemon()
+				deadline:=time.Now().Add(15*time.Second)
+				for {
+					if out,err:=exec.CommandContext(t.Context(),resticBin,"fseventsd","status","--socket",sockPath).CombinedOutput();err==nil && !strings.Contains(string(out),"not running"){break}
+					select {case <-done:t.Fatal("test daemon exited before readiness");default:}
+					if time.Now().After(deadline){t.Fatal("test daemon did not become ready")}
+					time.Sleep(100*time.Millisecond)
+				}
 
 				liveArgs := []string{
 					"backup",
@@ -352,22 +368,18 @@ func TestLiveCloudBackToBack(t *testing.T) {
 
 				outLive := runCmd(t, env, resticBin, liveArgs...)
 				if !strings.Contains(outLive, "fsevents [live-daemon]") {
-					dCancel()
-					_ = daemonCmd.Wait()
+					stopDaemon()
 					t.Fatalf("%s: expected live-daemon FSEvents fast-path, got:\n%s", rem.name, outLive)
 				}
 
 				// Stop daemon cleanly.
-				dCancel()
-				_ = daemonCmd.Wait()
+				stopDaemon()
 			}
 
 			// 6. Interrupt + Resume Test (--resume-journal + optional pinned APFS snapshot):
 			// Create a 12 MiB random file, interrupt mid-upload, and resume to completion.
 			resumeBlob := make([]byte, 12*1024*1024)
-			for i := range resumeBlob {
-				resumeBlob[i] = byte((i*41 + 19) % 251)
-			}
+			if _,err:=rand.Read(resumeBlob);err!=nil {t.Fatal(err)}
 			resumeFile := filepath.Join(srcDir, "work/resumable-12m.bin")
 			if err := os.WriteFile(resumeFile, resumeBlob, 0644); err != nil {
 				t.Fatalf("write resumable-12m.bin: %v", err)
@@ -379,14 +391,26 @@ func TestLiveCloudBackToBack(t *testing.T) {
 			}
 			resArgs = append(resArgs, srcDir)
 
-			intCmd := exec.Command(resticBin, resArgs...)
+			// Throttle the first attempt so a small, compressible fixture cannot
+			// finish before the interruption. The retry is not throttled.
+			interruptArgs:=append([]string{"--limit-upload","1024"},resArgs...)
+			intCmd := exec.CommandContext(t.Context(),resticBin, interruptArgs...)
 			intCmd.Env = append(os.Environ(), env...)
 			if err := intCmd.Start(); err != nil {
 				t.Fatalf("start interruptible backup: %v", err)
 			}
+			if *flagWithAPFSSnap && runtime.GOOS=="darwin" {
+				deadline:=time.Now().Add(45*time.Second)
+				for {
+					raw,_:=os.ReadFile(resumeWAL)
+					if bytes.Contains(raw,[]byte("apfs_snapshot_uuid")) {break}
+					if time.Now().After(deadline){_ = intCmd.Process.Kill();_ = intCmd.Wait();t.Fatal("backup did not establish a resume identity")}
+					time.Sleep(100*time.Millisecond)
+				}
+			}
 			time.Sleep(1500 * time.Millisecond)
-			_ = intCmd.Process.Signal(syscall.SIGINT)
-			_ = intCmd.Wait()
+			if err:=intCmd.Process.Signal(syscall.SIGINT);err!=nil {_ = intCmd.Wait();t.Fatalf("could not interrupt backup: %v",err)}
+			if err:=intCmd.Wait();err==nil {t.Fatal("backup completed successfully before interruption; resume was not tested")}
 			// Resume to completion against the same WAL (and pinned APFS snapshot when enabled).
 			runCmd(t, env, resticBin, resArgs...)
 
@@ -415,10 +439,29 @@ func TestLiveCloudBackToBack(t *testing.T) {
 				}
 			}
 
-			runCmd(t, env, resticBin, "restore", "latest", "--target", restore2Dir, "--verify")
+			runCmd(t, env, resticBin, "restore", "latest", "--target", restore2Dir, "--verify","--sparse")
 
 			// Restored paths mirror srcDir under restore2Dir.
 			restoredRoot := filepath.Join(restore2Dir, strings.TrimPrefix(srcDir, "/"))
+
+			// Compare every selected regular file against the quiescent live fixture,
+			// including the interrupted upload, and reject unexpected regular files.
+			expected:=map[string]string{}
+			if err:=filepath.WalkDir(srcDir,func(p string,e os.DirEntry,err error)error{
+				if err!=nil{return err};if !e.Type().IsRegular(){return nil}
+				rel,err:=filepath.Rel(srcDir,p);if err!=nil{return err}
+				if runtime.GOOS=="darwin" && rel==tmExcludedRel{return nil}
+				expected[rel]=sha256File(t,p);return nil
+			});err!=nil{t.Fatal(err)}
+			if err:=filepath.WalkDir(restoredRoot,func(p string,e os.DirEntry,err error)error{
+				if err!=nil{return err};if !e.Type().IsRegular(){return nil}
+				rel,err:=filepath.Rel(restoredRoot,p);if err!=nil{return err}
+				want,ok:=expected[rel];if !ok{return fmt.Errorf("unexpected restored file %q",rel)}
+				if sha256File(t,p)!=want{return fmt.Errorf("restored content mismatch for %q",rel)}
+				delete(expected,rel);return nil
+			});err!=nil{t.Fatal(err)}
+			if len(expected)!=0{t.Fatalf("missing selected files: %v",expected)}
+			if link,err:=os.Readlink(filepath.Join(restoredRoot,"clean_docs/link_to_readme.txt"));err!=nil||link!="readme.txt"{t.Fatalf("symlink mismatch: %q %v",link,err)}
 
 			// Verify unchanged sparse file restored byte-for-byte (proves darwin.sparse_extents survived incremental snapshots AND restore!).
 			restoredSparse := filepath.Join(restoredRoot, sparseRel)
@@ -493,7 +536,7 @@ func TestLiveCloudBackToBack(t *testing.T) {
 			}
 
 			// 9. Final cloud check after all snapshots.
-			runCmd(t, env, resticBin, "check")
+			runCmd(t, env, resticBin, "check","--read-data")
 			t.Logf("=== %s LIVE CLOUD BACK-TO-BACK E2E PASSED 100%% ===", rem.name)
 		})
 	}

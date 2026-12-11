@@ -19,10 +19,9 @@ import (
 
 var journalCRC32CTable = crc32.MakeTable(crc32.Castagnoli)
 
-// ResumeJournal persists completed file nodes, committed packs, and in-flight
-// cloud provider upload sessions (Box chunked session IDs / OneDrive Graph uploadUrls)
-// bound to a pinned APFS snapshot name so an interrupted initial or incremental backup
-// resumes from the exact checkpoint instead of restarting from byte 0.
+// ResumeJournal persists completed file nodes bound to a verified APFS UUID.
+// Pack and provider upload-session record types are reserved metadata; the rclone
+// transport does not implement cross-process multipart upload continuation.
 type ResumeJournal struct {
 	mu                 sync.Mutex
 	path               string
