@@ -888,6 +888,12 @@ func (arch *Archiver) saveTree(ctx context.Context, snPath string, atree *tree, 
 }
 
 func (arch *Archiver) dirPathToNode(snPath, target string) (node *data.Node, err error) {
+	// An absolute target can have structural ancestors outside its source
+	// volume (e.g. /System/Volumes or /Volumes). These are archive containers,
+	// not selected source directories. Never read their live metadata.
+	if source, ok := arch.FS.(interface{ ArchiveOnlyAncestor(string) bool }); ok && source.ArchiveOnlyAncestor(target) {
+		return &data.Node{Name:path.Base(snPath), Type:data.NodeTypeDir, Mode:os.ModeDir|0700}, nil
+	}
 	meta, err := arch.FS.OpenFile(target, 0, true)
 	if err != nil {
 		return nil, err

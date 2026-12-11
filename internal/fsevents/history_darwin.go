@@ -116,7 +116,7 @@ static dispatch_queue_t histStartStream(FSEventStreamRef stream, const char *lab
 		return NULL;
 	}
 	FSEventStreamSetDispatchQueue(stream, queue);
-	FSEventStreamStart(stream);
+	if (!FSEventStreamStart(stream)) { dispatch_release(queue); return NULL; }
 	return queue;
 }
 

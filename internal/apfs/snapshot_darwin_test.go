@@ -151,3 +151,20 @@ func TestVerifySnapshotMountIdentity(t *testing.T) {
 		})
 	}
 }
+
+func TestArchiveOnlyAncestorDoesNotAuthorizeLiveReads(t *testing.T) {
+	for _, tc := range []struct{volume, path string; want bool}{
+		{DefaultDataVolume,"/System",true},
+		{DefaultDataVolume,"/System/Volumes",true},
+		{DefaultDataVolume,"/System/Volumes/Data",false},
+		{DefaultDataVolume,"/usr/bin",false},
+		{"/Volumes/External","/Volumes",true},
+		{"/Volumes/External","/Volumes/External",false},
+		{"/Volumes/External","/Volumes/External/dir",false},
+		{"/Volumes/External","/Volumes/Other",false},
+	} {
+		h:=&SnapshotHandle{VolumePath:tc.volume,MountPoint:t.TempDir()}
+		s:=NewSnapshotFS(fs.NewLocal(),h)
+		if got:=s.ArchiveOnlyAncestor(tc.path);got!=tc.want {t.Fatalf("volume=%q path=%q got=%v want=%v",tc.volume,tc.path,got,tc.want)}
+	}
+}
