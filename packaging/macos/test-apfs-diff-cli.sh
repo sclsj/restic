@@ -52,6 +52,9 @@ cmp src/dirty/add "$ROOT/restore-second/src/dirty/add"
 test ! -e "$ROOT/restore-second/src/dirty/remove"
 test ! -e "$ROOT/restore-second/src/dirty/hidden.txt"
 sleep 2
+backup noop --exclude '*.txt' --skip-if-unchanged
+grep -Fq 'apfs: refreshed local snapshot baseline for unchanged repository tree' "$ROOT/backup-noop.log"
+sleep 2
 backup changed-selection
 if grep -Fq 'apfs [snapshot-diff]' "$ROOT/backup-changed-selection.log"; then
   echo "Changed selection improperly authorized an old source" >&2

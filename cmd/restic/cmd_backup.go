@@ -1087,8 +1087,15 @@ func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, te
 
 	// Bind the actual APFS source to the exact successfully published parent.
 	// The OS may purge this source later; that causes a safe fallback.
-	if snapshotDiffPath!="" && complete && !opts.DryRun && !id.IsNull() && fsevents.ValidateSourceCoverage(snapshotDiffTargets)==nil {
-		if err:=fsevents.SaveCursorState(snapshotDiffPath,fsevents.CursorState{BaselineVersion:fsevents.BaselineVersion,SnapshotID:id.String(),Selection:snapshotDiffSelection,VolumeUUID:snapshotDiffVolume,APFSSnapshotName:apfsHandle.Name,APFSSnapshotUUID:apfsHandle.UUID});err!=nil{printer.E("warning: unable to save local snapshot baseline: %v",err)}
+	if snapshotDiffPath!="" && fsevents.ValidateSourceCoverage(snapshotDiffTargets)==nil {
+		var parentID restic.ID
+		if parentSnapshot!=nil && parentSnapshot.ID()!=nil {parentID=*parentSnapshot.ID()}
+		baselineID:=snapshotDiffPublicationID(id,parentID,opts.SkipIfUnchanged,complete,opts.DryRun)
+		if !baselineID.IsNull() {
+			if err:=fsevents.SaveCursorState(snapshotDiffPath,fsevents.CursorState{BaselineVersion:fsevents.BaselineVersion,SnapshotID:baselineID.String(),Selection:snapshotDiffSelection,VolumeUUID:snapshotDiffVolume,APFSSnapshotName:apfsHandle.Name,APFSSnapshotUUID:apfsHandle.UUID});err!=nil{
+				printer.E("warning: unable to save local snapshot baseline: %v",err)
+			}else if id.IsNull()&&!gopts.JSON{printer.P("apfs: refreshed local snapshot baseline for unchanged repository tree\n")}
+		}
 	}
 
 	if hits,misses,bytes,enabled:=repo.BackupTreeCacheStats();enabled&&!gopts.JSON {
@@ -1182,4 +1189,16 @@ func computeBackupSelectionFingerprint(opts BackupOptions, canonicalTargets []st
 	raw, _ := json.Marshal(payload)
 	sum := sha256.Sum256(raw)
 	return hex.EncodeToString(sum[:])
+}
+
+
+// On successful return, Archiver.Snapshot returns a null ID for a real,
+// non-dry-run backup only when SkipIfUnchanged is set and the new root tree
+// exactly equals the parent root tree. In that case bind the fresh local
+// snapshot to the existing parent, without publishing an extra cloud snapshot.
+func snapshotDiffPublicationID(published,parent restic.ID,skipIfUnchanged,complete,dryRun bool)restic.ID{
+	if !complete||dryRun{return restic.ID{}}
+	if !published.IsNull(){return published}
+	if skipIfUnchanged&&!parent.IsNull(){return parent}
+	return restic.ID{}
 }

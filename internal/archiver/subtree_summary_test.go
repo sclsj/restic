@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/restic/restic/internal/backend/cache"
 	"github.com/restic/restic/internal/fs"
 	"github.com/restic/restic/internal/repository"
 	"github.com/restic/restic/internal/restic"
@@ -85,6 +86,27 @@ func BenchmarkSkippedSubtreeSummary(b *testing.B){
 		for b.Loop(){delete(r.cache,*sn.Tree);if _,ok:=a.inspectSkippedSubtree(b.Context(),*sn.Tree);!ok{b.Fatal("cold validation")}}
 		b.ReportMetric(float64(r.treeLoads)/float64(b.N),"tree-loads/op")
 	})
+	// Exercise the production encrypted local file cache, not the map stub.
+	localCache,err:=cache.New(repo.Config().ID.String(),b.TempDir())
+	if err!=nil{b.Fatal(err)}
+	repo.UseCache(localCache,b.Logf)
+	repo.EnableBackupTreeCache()
+	disk:=&summaryDiskRepo{Repository:repo}
+	da:=New(disk,fs.NewLocal(),Options{})
+	if _,ok:=da.inspectSkippedSubtree(b.Context(),*sn.Tree);!ok{b.Fatal("seed encrypted disk summary")}
+	b.Run("warm-encrypted-disk",func(b *testing.B){
+		disk.treeLoads=0
+		b.ReportAllocs()
+		for b.Loop(){if _,ok:=da.inspectSkippedSubtree(b.Context(),*sn.Tree);!ok{b.Fatal("disk validation")}}
+		if disk.treeLoads!=0{b.Fatal("encrypted summary missed")}
+		b.ReportMetric(float64(disk.treeLoads)/float64(b.N),"tree-loads/op")
+	})
+}
+
+type summaryDiskRepo struct{*repository.Repository;treeLoads int}
+func (r *summaryDiskRepo) LoadBlob(ctx context.Context,h restic.BlobHandle,b []byte)([]byte,error){
+	if h.Type==restic.TreeBlob{r.treeLoads++}
+	return r.Repository.LoadBlob(ctx,h,b)
 }
 
 

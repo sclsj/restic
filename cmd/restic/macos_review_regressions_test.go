@@ -1,6 +1,7 @@
 package main
 
 import (
+	"github.com/restic/restic/internal/restic"
 	"bytes"
 	"os"
 	"path/filepath"
@@ -182,5 +183,22 @@ func TestSelectionFingerprintIncludesImplicitCacheExclusion(t *testing.T) {
 		fp:=computeBackupSelectionFingerprint(opts,targets)
 		if seen[fp] {t.Fatal("different implicit cache exclusions shared a fingerprint")}
 		seen[fp]=true
+	}
+}
+
+func TestSnapshotDiffPublicationID(t *testing.T){
+	parent:=restic.Hash([]byte("parent"))
+	published:=restic.Hash([]byte("published"))
+	for _,x:=range []struct{id,parent restic.ID;skip,complete,dry bool;want restic.ID}{
+		{published,parent,false,true,false,published},
+		{restic.ID{},parent,true,true,false,parent},
+		{restic.ID{},parent,false,true,false,restic.ID{}},
+		{restic.ID{},parent,true,false,false,restic.ID{}},
+		{restic.ID{},parent,true,true,true,restic.ID{}},
+		{restic.ID{},restic.ID{},true,true,false,restic.ID{}},
+		{published,parent,true,false,false,restic.ID{}},
+		{published,parent,true,true,true,restic.ID{}},
+	}{
+		if got:=snapshotDiffPublicationID(x.id,x.parent,x.skip,x.complete,x.dry);got!=x.want{t.Fatalf("%+v got %v",x,got)}
 	}
 }
