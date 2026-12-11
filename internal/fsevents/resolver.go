@@ -185,7 +185,7 @@ func ResolveIncrementalPlan(ctx context.Context, req ResolveRequest, deps Resolv
 			NextCursor:     id,
 			VolumeUUID:     curUUID,
 			UsedDaemon:     usedDaemon,
-			ShouldCommitID: id,
+			ShouldCommitID: 0, // a fallback never authorizes pruning an unverified event window
 		}
 	}
 	if reason := baselineRejection(req, curUUID, curKernelID); reason != "" {

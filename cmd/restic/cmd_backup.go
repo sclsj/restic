@@ -1006,54 +1006,52 @@ func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, te
 		return errors.Fatalf("unable to save snapshot: %v", err)
 	}
 
-	// Backup finished writing snapshot: release APFS snapshot pin and delete resume WAL.
-	if apfsHandle != nil {
-		apfsHandle.MarkCompleted()
-	}
-	if resumeJournal != nil {
-		_ = resumeJournal.CloseAndRemove()
-		resumeJournal = nil
-	}
-	if success.Load() && werr == nil && !opts.DryRun && !id.IsNull() {
-		if fseventsCursorPath != "" && fseventsPlan.NextCursor > 0 && fseventsPlan.VolumeUUID != "" && fseventsCoverageOK && fsevents.ValidateSourceCoverage(fseventsTargets)==nil {
-			// Certify only a real, successfully committed repository snapshot.
-			// Write before pruning history. On failure the old certificate
-			// cannot authorize reuse of the new parent.
-			if err := fsevents.SaveCursorState(fseventsCursorPath, fsevents.CursorState{
-				BaselineVersion: fsevents.BaselineVersion,
-				Selection:    fseventsSelection,
-				EventID:      fseventsPlan.NextCursor,
-				VolumeUUID:   fseventsPlan.VolumeUUID,
-				SnapshotID:   id.String(),
-				SnapshotTime: timeStamp,
-				Mode:         string(fseventsPlan.Mode),
-			}); err != nil {
-				printer.E("warning: unable to certify FSEvents baseline: %v", err)
-			} else if fseventsClient != nil && fseventsPlan.UsedDaemon && fseventsPlan.ShouldCommitID > 0 {
-				// The worker context has been cancelled above. Use a bounded
-				// post-commit context for this optional daemon notification.
-				commitCtx, cancelCommit := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
-				defer cancelCommit()
-				if err := fseventsClient.CommitCursor(commitCtx, fseventsPlan.ShouldCommitID); err != nil {
-					printer.E("warning: unable to commit FSEvents cursor: %v", err)
-				}
+	// A successful repository publication alone does not establish a complete
+	// source. Keep the resume state if workers or source reads failed.
+	complete := success.Load() && werr == nil
+	if complete && !opts.DryRun {
+		if resumeJournal != nil {
+			if err := resumeJournal.CloseAndRemove(); err != nil {
+				printer.E("warning: unable to remove completed resume journal: %v",err)
+			} else {
+				resumeJournal = nil
 			}
 		}
-	} else if !success.Load() && fseventsCursorPath != "" && !opts.DryRun && !id.IsNull() {
-		// Source read errors occurred: do NOT commit the daemon cursor and explicitly mark
-		// this snapshot incomplete so the next backup cannot reuse its subtrees via FSEvents.
-		_ = fsevents.SaveCursorState(fseventsCursorPath, fsevents.CursorState{
-			SnapshotID:   id.String(),
-			SnapshotTime: timeStamp,
-			Mode:         string(fseventsPlan.Mode),
-			Incomplete:   true,
-		})
+		if apfsHandle != nil {
+			apfsHandle.MarkCompleted()
+		}
+	}
+	if fseventsCursorPath != "" {
+		publication := fsevents.Publication{
+			SnapshotID:id.String(),
+			SnapshotTime:timeStamp,
+			Selection:fseventsSelection,
+			Plan:fseventsPlan,
+			SourceComplete:success.Load(),
+			WorkersComplete:werr==nil,
+			Published:!id.IsNull(),
+			DryRun:opts.DryRun,
+			CoverageVerified:fseventsCoverageOK && fsevents.ValidateSourceCoverage(fseventsTargets)==nil,
+		}
+		commitCtx,cancelCommit:=context.WithTimeout(context.WithoutCancel(ctx),5*time.Second)
+		defer cancelCommit()
+		var prune func(context.Context,uint64)error
+		if fseventsClient!=nil {prune=fseventsClient.CommitCursor}
+		if err:=fsevents.PublishBaseline(commitCtx,publication,func(cert fsevents.CursorState)error {
+			return fsevents.SaveCursorState(fseventsCursorPath,cert)
+		},prune);err!=nil {
+			printer.E("warning: unable to finalize FSEvents baseline: %v",err)
+		}
 	}
 
 	// Report finished execution
 	progressReporter.Finish(id, summary, opts.DryRun)
 	if runtime.GOOS == "darwin" && opts.Notify {
-		_ = macos.SendNotification("restic backup complete", fmt.Sprintf("Snapshot %s saved (%d new, %d changed files)", id.Str(), summary.Files.New, summary.Files.Changed))
+		if complete && !opts.DryRun {
+			_ = macos.SendNotification("restic backup complete", fmt.Sprintf("Snapshot %s saved (%d new, %d changed files)", id.Str(), summary.Files.New, summary.Files.Changed))
+		} else if !complete {
+			_ = macos.SendNotification("restic backup incomplete", "Source or worker errors occurred; no new FSEvents baseline was certified.")
+		}
 	}
 	if !success.Load() {
 		return ErrInvalidSourceData
