@@ -56,7 +56,7 @@ func (s *spyFS) reset() {
 }
 
 // collectTreeFiles walks a saved restic snapshot tree and returns snapshotPath -> node summary.
-func collectTreeFiles(t *testing.T, repo restic.Loader, treeID restic.ID, prefix string, out map[string]*data.Node) {
+func collectTreeFiles(t testing.TB, repo restic.Loader, treeID restic.ID, prefix string, out map[string]*data.Node) {
 	t.Helper()
 	tree, err := data.LoadTree(context.Background(), repo, treeID)
 	if err != nil {
@@ -428,7 +428,7 @@ func TestFSEventsRelativeAndSymlinkedTargetCapturesDaemonEdit(t *testing.T) {
 // Compare logical bytes, not chunk IDs: a different valid chunking strategy
 // must not produce a false failure. Sources stay quiescent between the
 // optimized and reference snapshots.
-func assertLogicalSnapshotEqual(t *testing.T, repo restic.Loader, got, want *data.Snapshot) {
+func assertLogicalSnapshotEqual(t testing.TB, repo restic.Loader, got, want *data.Snapshot) {
 	t.Helper()
 	gotNodes := map[string]*data.Node{}
 	wantNodes := map[string]*data.Node{}

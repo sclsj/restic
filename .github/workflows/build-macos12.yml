@@ -53,6 +53,7 @@ jobs:
           go test -run '^$' -bench 'BenchmarkDirtyPathIndexLookup|BenchmarkCertifiedBackupTraversal' -benchtime=200ms -count=3 -benchmem ./internal/fsevents ./internal/archiver | tee benchmark-results.txt
 
       - name: Upload benchmark results
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: incremental-benchmarks

@@ -23,7 +23,10 @@ func TestPrivilegedSnapshotMountAndResume(t *testing.T) {
 	defer os.RemoveAll(dir)
 	source:=filepath.Join(dir,"file")
 	if err:=os.WriteFile(source,[]byte("snapshot original"),0600);err!=nil {t.Fatal(err)}
-	base:=t.TempDir()
+	base,err:=os.MkdirTemp("/private/tmp","restic-apfs-mount-")
+	if err!=nil {t.Fatal(err)}
+	// MkdirTemp creates mode 0700; testing.TempDir may use 0755.
+	defer func(){entries,err:=os.ReadDir(base);if err!=nil {t.Error(err);return};for _,e:=range entries {p:=filepath.Join(base,e.Name());if e.Type().IsRegular() && filepath.Ext(p)==".lock" {_=os.Remove(p)}};if err:=os.Remove(base);err!=nil {t.Errorf("cleanup temporary base (left intact if mount remains): %v",err)}}()
 	cfg:=SnapshotConfig{VolumePath:DefaultDataVolume,MountBaseDir:base}
 	h,err:=CreateOrResumeSnapshot(ctx,cfg)
 	if err!=nil {t.Fatalf("real snapshot create/mount: %v",err)}
