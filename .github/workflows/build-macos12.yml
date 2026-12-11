@@ -119,6 +119,23 @@ jobs:
         run: go test -c -o "$RUNNER_TEMP/apfs-test" ./internal/apfs
       - name: Record hosted runner macOS version
         run: sw_vers
+      - name: Enable Time Machine daemon and probe APFS snapshot creation
+        shell: bash
+        run: |
+          set -euo pipefail
+          service=system/com.apple.backupd
+          plist=/System/Library/LaunchDaemons/com.apple.backupd.plist
+          sudo -n launchctl enable "$service"
+          # bootstrap returns an error if the service is already loaded.
+          if ! sudo -n launchctl print "$service" >/dev/null 2>&1; then
+            sudo -n launchctl bootstrap system "$plist"
+          fi
+          sudo -n launchctl kickstart "$service"
+          sudo -n launchctl print "$service"
+          sudo -n tmutil localsnapshot
+          diskutil apfs listSnapshots /System/Volumes/Data
+          # Avoid a same-second Time Machine snapshot name collision with the test.
+          sleep 2
       - name: Real APFS snapshot and resume (no snapshot deletion)
         run: sudo -n env RESTIC_TEST_PRIVILEGED_APFS=1 "$RUNNER_TEMP/apfs-test" -test.v -test.run '^TestPrivilegedSnapshotMountAndResume$' -test.timeout 5m
       - name: Build native binary for privileged snapshot comparison
