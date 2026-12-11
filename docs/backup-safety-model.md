@@ -76,3 +76,26 @@ Lean proof, a proof of APFS semantics, or proof that the backend honors its
 contract. Real privileged APFS tests, real-provider failure tests and the
 final Monterey validation remain necessary. In particular, filesystem changes
 between observations and hardware/OS bugs are outside the finite model.
+
+
+## APFS physical extent and remote transport limits
+
+A physical mapping is only a cache hint. Clone-cache hits must verify the
+SHA-256 digest of the actual logical bytes before returning previously
+recorded chunk IDs. Extent maps must partition the complete logical file;
+transformed files (compressed or dataless) use the normal logical reader.
+The cache can reduce repeated chunking but cannot promise avoided disk reads.
+Old baseline and resume schemas are invalidated when this contract changes.
+
+The rclone backend uses the REST protocol over a subprocess's standard
+streams. The resume journal contains upload-session record types, but they
+are not connected to the rclone upload implementation. Consequently, a
+restarted backup can reuse already indexed content from a validated source
+checkpoint, not continue an interrupted Box/OneDrive multipart session from
+its last uploaded byte. Do not advertise provider-level session resume.
+
+`TestRcloneChildInterruptedUpload` forcibly terminates a real rclone process
+during a REST upload against a disposable local directory. It verifies prior
+objects, requires the interrupted operation to report failure, reopens the
+backend, and verifies the retried content. It exercises process and transport
+failure, but not the actual Box or Microsoft Graph service.
