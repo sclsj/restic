@@ -65,4 +65,39 @@ jobs:
           sudo -n log show --last 5m --info \
             --predicate '(process == "kernel" OR process == "sandboxd") AND (eventMessage CONTAINS[c] "snapshot" OR eventMessage CONTAINS[c] "backupd" OR eventMessage CONTAINS[c] "tmutil")'
           echo "=== Diagnostic complete: localsnapshot exit code $rc ==="
+          if [[ "$rc" != 0 ]]; then
+            echo "=== Controlled retry: stock backupd service ==="
+            service=system/com.apple.backupd
+            plist=/System/Library/LaunchDaemons/com.apple.backupd.plist
+            ls -l "$plist"
+            if sudo -n launchctl print-disabled system | grep -E '"com.apple.backupd" => (disabled|true)'; then
+              restore_disabled() {
+                echo "=== Restore original disabled service state ==="
+                sudo -n launchctl bootout "$service"
+                sudo -n launchctl disable "$service"
+                sudo -n launchctl print-disabled system | grep -F '"com.apple.backupd"'
+              }
+              trap restore_disabled EXIT
+              sudo -n launchctl enable "$service"
+              echo "enable exit: $?"
+              if ! sudo -n launchctl print "$service" >/dev/null 2>&1 && [[ -f "$plist" ]]; then
+                sudo -n launchctl bootstrap system "$plist"
+                echo "bootstrap exit: $?"
+              fi
+              sudo -n launchctl print "$service"
+              sudo -n launchctl kickstart "$service"
+              echo "kickstart exit: $?"
+              echo "=== Retrying snapshot creation ==="
+              sudo -n tmutil localsnapshot
+              retry_rc=$?
+              echo "Retry exit code: $retry_rc"
+              diskutil apfs listSnapshots /System/Volumes/Data
+              sudo -n tmutil listlocalsnapshots /System/Volumes/Data
+              sudo -n log show --last 2m --info --debug \
+                --predicate 'subsystem == "com.apple.TimeMachine" OR process == "backupd" OR process == "tmutil"'
+              echo "=== Controlled retry complete: localsnapshot exit code $retry_rc ==="
+            else
+              echo "Service not explicitly disabled; no service change attempted."
+            fi
+          fi
           exit 0
