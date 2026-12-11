@@ -2827,3 +2827,28 @@ func TestDisappearedFile(t *testing.T) {
 		rtest.Assert(t, excluded, "testfile should have been excluded")
 	}
 }
+
+
+// Verify that a producer-side failure is observable even before errgroup
+// cancellation has propagated to the caller's context.
+func TestTreeSaverPublishesWorkerFailure(t *testing.T){
+	ctx:=t.Context()
+	wg,workerCtx:=errgroup.WithContext(ctx)
+	s:=newTreeSaver(workerCtx,wg,1,nil,func(_ string,err error)error{return err})
+	want:=fmt.Errorf("injected tree child error")
+	child:=newFutureNodeWithResult(futureNodeResult{target:"child",err:want})
+	future:=s.Save(workerCtx,"/dir","dir",&data.Node{},[]futureNode{child},nil)
+	// Use the uncancelled parent context so the channel must carry the error.
+	got:=future.take(ctx)
+	if !errors.Is(got.err,want){t.Fatalf("worker result = %v, want %v",got.err,want)}
+	if err:=wg.Wait();!errors.Is(err,want){t.Fatalf("worker error = %v",err)}
+}
+
+func TestTreeSaverCancelledSubmissionPublishesError(t *testing.T){
+	ctx,cancel:=context.WithCancel(t.Context())
+	cancel()
+	s:=&treeSaver{ch:make(chan saveTreeJob)}
+	fn:=s.Save(ctx,"/dir","dir",&data.Node{},nil,nil)
+	got:=fn.take(t.Context())
+	if !errors.Is(got.err,context.Canceled){t.Fatalf("cancelled submission = %v",got.err)}
+}

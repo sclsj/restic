@@ -475,6 +475,10 @@ func (fn *futureNode) take(ctx context.Context) futureNodeResult {
 	case <-ctx.Done():
 		return futureNodeResult{err: ctx.Err()}
 	}
+	// A closed channel may race with cancellation; preserve the context error
+	// when it is already available. A missing result without cancellation is
+	// still a hard failure, never an excluded or successful node.
+	if err:=ctx.Err();err!=nil{return futureNodeResult{err:err}}
 	return futureNodeResult{err: errors.Errorf("no result")}
 }
 

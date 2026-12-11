@@ -57,6 +57,7 @@ func (s *treeSaver) Save(ctx context.Context, snPath string, target string, node
 	case s.ch <- job:
 	case <-ctx.Done():
 		debug.Log("not saving tree, context is cancelled")
+		ch <- futureNodeResult{snPath:snPath,target:target,err:ctx.Err()}
 		close(ch)
 	}
 
@@ -180,6 +181,9 @@ func (s *treeSaver) worker(ctx context.Context, jobs <-chan saveTreeJob) error {
 		node, stats, err := s.save(ctx, &job)
 		if err != nil {
 			debug.Log("error saving tree blob: %v", err)
+			// Publish the failure before closing the buffered channel. Otherwise
+			// a consumer can observe EOF before errgroup propagates cancellation.
+			job.ch <- futureNodeResult{snPath:job.snPath,target:job.target,err:err}
 			close(job.ch)
 			return err
 		}

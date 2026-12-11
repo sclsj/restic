@@ -94,6 +94,7 @@ func (s *fileSaver) Save(ctx context.Context, snPath string, target string, file
 	case <-ctx.Done():
 		debug.Log("not sending job, context is cancelled: %v", ctx.Err())
 		_ = file.Close()
+		ch <- futureNodeResult{snPath:snPath,target:target,err:ctx.Err()}
 		close(ch)
 	}
 
