@@ -40,6 +40,7 @@ func TestBackupTreeCacheAcrossRepositoryReopen(t *testing.T) {
 	bh:=restic.BlobHandle{Type:restic.TreeBlob,ID:id}
 	got,err:=reopened.LoadBlob(t.Context(),bh,nil)
 	if err!=nil||!bytes.Equal(got,raw)||b.loads.Load()!=0 {t.Fatalf("cache hit: loads=%d data=%q err=%v",b.loads.Load(),got,err)}
+	if hits,misses,n,enabled:=reopened.BackupTreeCacheStats();!enabled||hits!=1||misses!=0||n!=uint64(len(raw)){t.Fatalf("unexpected cache counters %d %d %d %v",hits,misses,n,enabled)}
 	// Local metadata must not be stored as plaintext.
 	path:=reopened.cachedTreePath(id)
 	cipher,err:=os.ReadFile(path)

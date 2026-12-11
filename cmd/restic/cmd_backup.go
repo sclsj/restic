@@ -1091,6 +1091,9 @@ func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, te
 		if err:=fsevents.SaveCursorState(snapshotDiffPath,fsevents.CursorState{BaselineVersion:fsevents.BaselineVersion,SnapshotID:id.String(),Selection:snapshotDiffSelection,VolumeUUID:snapshotDiffVolume,APFSSnapshotName:apfsHandle.Name,APFSSnapshotUUID:apfsHandle.UUID});err!=nil{printer.E("warning: unable to save local snapshot baseline: %v",err)}
 	}
 
+	if hits,misses,bytes,enabled:=repo.BackupTreeCacheStats();enabled&&!gopts.JSON {
+		printer.P("apfs tree cache: %d hits, %d misses, %d logical metadata bytes served locally\n",hits,misses,bytes)
+	}
 	// Report finished execution
 	progressReporter.Finish(id, summary, opts.DryRun)
 	if runtime.GOOS == "darwin" && opts.Notify {

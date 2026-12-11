@@ -18,6 +18,12 @@ func (r *Repository) EnableBackupTreeCache() {
 	}
 }
 
+// BackupTreeCacheStats reports plaintext tree bytes served locally, not
+// measured network bytes saved (the ordinary pack cache can also hit).
+func (r *Repository) BackupTreeCacheStats()(hits,misses,bytes uint64,enabled bool){
+	return r.treeCacheHits.Load(),r.treeCacheMisses.Load(),r.treeCacheBytes.Load(),r.treeBlobCacheDir!=""
+}
+
 const maxCachedTreeSize=64*1024*1024
 
 func (r *Repository) cachedTreePath(id restic.ID) string {

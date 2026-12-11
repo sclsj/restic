@@ -9,6 +9,7 @@ import (
 	"math"
 	"runtime"
 	"sync"
+	"sync/atomic"
 
 	"github.com/klauspost/compress/zstd"
 	"github.com/restic/chunker"
@@ -38,6 +39,7 @@ type Repository struct {
 	idx   *index.MasterIndex
 	cache *cache.Cache
 	treeBlobCacheDir string // optional, enabled only by backup
+	treeCacheHits,treeCacheMisses,treeCacheBytes atomic.Uint64
 
 	opts Options
 
@@ -263,8 +265,12 @@ func (r *Repository) LoadBlob(ctx context.Context, bh restic.BlobHandle, buf []b
 	// A current index entry is still mandatory, even for a cache hit.
 	if bh.Type == restic.TreeBlob && r.treeBlobCacheDir != "" {
 		if size,ok:=r.LookupBlobSize(bh);ok {
-			if local,ok:=r.loadCachedTree(bh.ID,size,buf);ok {return local,nil}
+			if local,ok:=r.loadCachedTree(bh.ID,size,buf);ok {
+				r.treeCacheHits.Add(1);r.treeCacheBytes.Add(uint64(len(local)))
+				return local,nil
+			}
 		}
+		r.treeCacheMisses.Add(1)
 	}
 	// try cached pack files first
 	sortCachedPacksFirst(r.cache, blobs)

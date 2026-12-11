@@ -105,3 +105,7 @@ jobs:
         run: sw_vers
       - name: Real APFS snapshot and resume (no snapshot deletion)
         run: sudo -n env RESTIC_TEST_PRIVILEGED_APFS=1 "$RUNNER_TEMP/apfs-test" -test.v -test.run '^TestPrivilegedSnapshotMountAndResume$' -test.timeout 5m
+      - name: Build native binary for privileged snapshot comparison
+        run: go build -o "$RUNNER_TEMP/restic-apfs-diff" ./cmd/restic
+      - name: Compare two real snapshots through the CLI
+        run: sudo -n bash packaging/macos/test-apfs-diff-cli.sh "$RUNNER_TEMP/restic-apfs-diff"

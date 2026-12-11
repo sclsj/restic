@@ -64,3 +64,7 @@ is using it. `--no-cache` disables this additional tree cache.
   after hosted nonprivileged checks pass.
 - No provider-level multipart resume or authoritative changed-block map is
   introduced by this feature.
+
+## Observability and dedicated CLI test
+
+The backup prints `apfs tree cache: H hits, M misses, B logical metadata bytes served locally`. These are local cache statistics, not a direct network byte measurement, since ordinary restic pack caching may also avoid network reads. A dedicated privileged CLI test (`packaging/macos/test-apfs-diff-cli.sh`) disables FSEvents to require the actual two-snapshot comparison, checks cache hits, verifies restores and tests changed selection. It creates real Time Machine snapshots but no production repository and deletes no Time Machine snapshots. Use it only after the ordinary workflow passes.

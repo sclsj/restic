@@ -58,3 +58,5 @@ with the appropriate source version. With APFS enabled, the real-machine test
 also requires evidence of pinned-source resume and a subsequent fresh snapshot.
 
 For the experimental local snapshot comparison, see [APFS snapshot diff](apfs-snapshot-diff.md). The privileged probe now also creates a second immutable source and verifies the local comparison. Test the opt-in CLI path against a disposable local repository before using it with a cloud repository.
+
+For the new experimental flag, the final privileged local CLI gate is `sudo bash packaging/macos/test-apfs-diff-cli.sh ./dist-macos12/restic-macos`. It requires actual local snapshot comparison (FSEvents disabled), cache hits and successful restore. Run only on an authorized target Mac once the new candidate passes ordinary hosted CI.
