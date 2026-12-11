@@ -42,6 +42,8 @@ type Repository struct {
 	treeCacheHits,treeCacheMisses,treeCacheBytes atomic.Uint64
 
 	opts Options
+	// Bound simultaneous full-pack FEC encoding/reconstruction allocations.
+	parityMu sync.Mutex
 
 	packerWg    *errgroup.Group
 	mainWg      *errgroup.Group
@@ -71,6 +73,7 @@ type Options struct {
 	Compression   CompressionMode
 	PackSize      uint
 	NoExtraVerify bool
+	PackParity bool
 }
 
 // CompressionMode configures if data should be compressed.
@@ -130,6 +133,10 @@ func (c *CompressionMode) Type() string {
 
 // New returns a new repository with backend be.
 func New(be backend.Backend, opts Options) (*Repository, error) {
+	if opts.PackParity {
+		supported:=backend.AsBackend[interface{backend.Backend; SupportsPackParity() bool}](be)
+		if supported==nil || !supported.SupportsPackParity(){return nil,fmt.Errorf("pack parity currently supports only local and rclone repositories")}
+	}
 	if opts.Compression == CompressionInvalid {
 		return nil, errors.New("invalid compression mode")
 	}
@@ -286,6 +293,9 @@ func (r *Repository) LoadBlob(ctx context.Context, bh restic.BlobHandle, buf []b
 		}
 
 		buf, err = r.loadBlob(ctx, blobs, buf)
+	}
+	if err!=nil && r.opts.PackParity && ctx.Err()==nil {
+		buf,err=r.recoverBlobFromParity(ctx,blobs,err)
 	}
 	if err==nil && bh.Type==restic.TreeBlob && r.treeBlobCacheDir!="" {r.storeCachedTree(bh.ID,buf,true)}
 	return buf, err

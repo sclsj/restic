@@ -59,6 +59,7 @@ type Options struct {
 	Compression        repository.CompressionMode
 	PackSize           uint
 	NoExtraVerify      bool
+	PackParity         bool
 	InsecureNoPassword bool
 
 	backend.TransportOptions
@@ -108,6 +109,7 @@ func (opts *Options) AddFlags(f *pflag.FlagSet) {
 	f.BoolVar(&opts.CleanupCache, "cleanup-cache", false, "auto remove old cache directories")
 	const compressionFlag = "compression"
 	f.Var(&opts.Compression, compressionFlag, "compression mode (only available for repository format version 2), one of (auto|off|fastest|better|max) (default: $RESTIC_COMPRESSION)")
+	f.BoolVar(&opts.PackParity, "pack-parity", false, "experimental: store parity for new encrypted packs and recover failed blob reads (local/rclone)")
 	f.BoolVar(&opts.NoExtraVerify, "no-extra-verify", false, "skip additional verification of data before upload (see documentation)")
 	f.IntVar(&opts.Limits.UploadKb, "limit-upload", 0, "limits uploads to a maximum `rate` in KiB/s. (default: unlimited)")
 	f.IntVar(&opts.Limits.DownloadKb, "limit-download", 0, "limits downloads to a maximum `rate` in KiB/s. (default: unlimited)")
@@ -363,6 +365,7 @@ func createRepositoryInstance(be backend.Backend, gopts Options) (*repository.Re
 		Compression:   gopts.Compression,
 		PackSize:      gopts.PackSize * 1024 * 1024,
 		NoExtraVerify: gopts.NoExtraVerify,
+		PackParity: gopts.PackParity,
 	})
 	if err != nil {
 		return nil, errors.Fatalf("%s", err)

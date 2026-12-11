@@ -369,3 +369,6 @@ func (b *Local) Warmup(_ context.Context, _ []backend.Handle) ([]backend.Handle,
 	return []backend.Handle{}, nil
 }
 func (b *Local) WarmupWait(_ context.Context, _ []backend.Handle) error { return nil }
+
+// SupportsPackParity reports support for the fork-private fec namespace.
+func (*Local) SupportsPackParity() bool { return true }

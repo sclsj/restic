@@ -25,6 +25,7 @@ var defaultLayoutPaths = map[backend.FileType]string{
 	backend.IndexFile:    "index",
 	backend.LockFile:     "locks",
 	backend.KeyFile:      "keys",
+	backend.ParityFile:   "fec",
 }
 
 func NewDefaultLayout(path string, join func(...string) string) *DefaultLayout {
@@ -66,7 +67,8 @@ func (l *DefaultLayout) Filename(h backend.Handle) string {
 
 // Paths returns all directory names needed for a repo.
 func (l *DefaultLayout) Paths() (dirs []string) {
-	for _, p := range defaultLayoutPaths {
+	for t, p := range defaultLayoutPaths {
+		if t == backend.ParityFile { continue } // created only on first parity save
 		dirs = append(dirs, l.join(l.path, p))
 	}
 

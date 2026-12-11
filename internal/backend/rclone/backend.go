@@ -352,3 +352,6 @@ func (be *rclone) Properties() backend.Properties {
 	properties.HasFlakyErrors = true
 	return properties
 }
+
+// SupportsPackParity reports support for the fork-private fec namespace.
+func (*rclone) SupportsPackParity() bool { return true }

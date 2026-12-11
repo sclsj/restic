@@ -267,6 +267,13 @@ func (r *Repository) savePacker(ctx context.Context, t restic.BlobType, p *packe
 
 	debug.Log("saved as %v", h)
 
+	// Never publish an index reference to this new pack until its parity
+	// upload also succeeds. A crash can leave unreferenced immutable objects,
+	// but never an index reference created before the parity Save returns.
+	if r.opts.PackParity {
+		if err:=r.savePackParity(ctx,id,p.tmpfile);err!=nil{return err}
+	}
+
 	err = p.tmpfile.Close()
 	if err != nil {
 		return errors.Wrap(err, "close tempfile")

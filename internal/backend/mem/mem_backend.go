@@ -253,3 +253,5 @@ func (be *MemoryBackend) Warmup(_ context.Context, _ []backend.Handle) ([]backen
 	return []backend.Handle{}, nil
 }
 func (be *MemoryBackend) WarmupWait(_ context.Context, _ []backend.Handle) error { return nil }
+
+func (*MemoryBackend) SupportsPackParity() bool { return true }

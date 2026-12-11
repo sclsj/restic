@@ -18,6 +18,8 @@ const (
 	SnapshotFile
 	IndexFile
 	ConfigFile
+	// ParityFile is an optional fork-private object, outside the stock pack inventory.
+	ParityFile
 )
 
 // Keep in sync with restic.FileType.String().
@@ -37,6 +39,8 @@ func (t FileType) String() string {
 		s = "index"
 	case ConfigFile:
 		s = "config"
+	case ParityFile:
+		s = "fec"
 	}
 	return s
 }
@@ -65,6 +69,7 @@ func (h Handle) Valid() error {
 	case SnapshotFile:
 	case IndexFile:
 	case ConfigFile:
+	case ParityFile:
 	default:
 		return errors.Errorf("invalid Type %d", h.Type)
 	}
