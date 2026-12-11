@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"sync/atomic"
@@ -24,6 +25,7 @@ type commitFaultBackend struct {
 	backend.Backend
 	kind backend.FileType
 	after bool
+	partial bool
 	armed atomic.Bool
 	hits atomic.Uint64
 }
@@ -33,6 +35,13 @@ func (b *commitFaultBackend) Save(ctx context.Context,h backend.Handle,r backend
 		return b.Backend.Save(ctx,h,r)
 	}
 	b.hits.Add(1)
+	if b.partial {
+		// Simulate a killed remote writer leaving a truncated object but
+		// returning failure. No index or snapshot may authorize this pack.
+		buf:=make([]byte,min(int64(17),r.Length()))
+		if _,err:=io.ReadFull(r,buf);err!=nil{return err}
+		if err:=b.Backend.Save(ctx,h,backend.NewByteReader(buf,b.Backend.Hasher()));err!=nil{return err}
+	}
 	if b.after {
 		if err:=b.Backend.Save(ctx,h,r);err!=nil {return err}
 	}
@@ -41,11 +50,14 @@ func (b *commitFaultBackend) Save(ctx context.Context,h backend.Handle,r backend
 
 func TestRepositoryCommitBoundaryFailures(t *testing.T) {
 	for _,kind:=range []backend.FileType{backend.PackFile,backend.IndexFile,backend.SnapshotFile} {
-		for _,after:=range []bool{false,true} {
-			t.Run(fmt.Sprintf("%v/after=%v",kind,after),func(t *testing.T){
+		modes:=[]string{"before","after"}
+		if kind==backend.PackFile{modes=append(modes,"partial")}
+		for _,mode:=range modes {
+			after:=mode=="after"
+			t.Run(fmt.Sprintf("%v/%s",kind,mode),func(t *testing.T){
 				ctx,cancel:=context.WithTimeout(t.Context(),45*time.Second)
 				defer cancel()
-				b:=&commitFaultBackend{Backend:mem.New(),kind:kind,after:after}
+				b:=&commitFaultBackend{Backend:mem.New(),kind:kind,after:after,partial:mode=="partial"}
 				repo,_:=repository.TestRepositoryWithBackend(t,b,2,repository.Options{})
 				dir:=t.TempDir()
 				source:=filepath.Join(dir,"file")

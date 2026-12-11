@@ -123,3 +123,5 @@ release candidate must pass the full ordinary and race suites, the real CLI
 integration, and content comparisons. Privileged APFS and real cloud tests
 must be reported separately with the actual OS and provider. A hosted failure
 before snapshot creation leaves that feature unverified, not waived.
+
+A real rclone process kill on hosted CI left a zero-length object at the intended pack name. Remote writes are not guaranteed atomic. Failed pack writes must never be indexed; partial unindexed objects can remain as orphans. The transport test now retries the exact object and verifies all bytes and the earlier committed object, without assuming absence after failure. The repository fault-injection test additionally persists a truncated pack before returning an upload error, then verifies no incomplete snapshot was published and recovery succeeds. No automatic deletion of potentially shared remote objects is introduced.

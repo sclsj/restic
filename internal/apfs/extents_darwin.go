@@ -32,6 +32,13 @@ type packedLog2Phys [20]byte
 // For a 128 GiB sparse VM image with 40 GiB allocated, HoleBytes == 88 GiB and those
 // zero extents are never read, hashed, or uploaded.
 func QueryExtents(f *os.File) (*ExtentMap, error) {
+	return queryExtents(f,true)
+}
+
+// QueryLogicalExtents discovers only data and holes, not physical addresses.
+func QueryLogicalExtents(f *os.File)(*ExtentMap,error){return queryExtents(f,false)}
+
+func queryExtents(f *os.File,physical bool) (*ExtentMap, error) {
 	var st syscall.Stat_t
 	if err := syscall.Fstat(int(f.Fd()), &st); err != nil {
 		return nil, fmt.Errorf("apfs: fstat failed: %w", err)
@@ -54,7 +61,9 @@ func QueryExtents(f *os.File) (*ExtentMap, error) {
 	}
 
 	fd := int(f.Fd())
-	defer func() { _, _ = syscall.Seek(fd, 0, io.SeekStart) }()
+	start,err:=syscall.Seek(fd,0,io.SeekCurrent)
+	if err!=nil{return nil,err}
+	defer func() { _, _ = syscall.Seek(fd, start, io.SeekStart) }()
 	var pos int64
 
 	for pos < size {
@@ -96,6 +105,12 @@ func QueryExtents(f *os.File) (*ExtentMap, error) {
 
 		if holeOff<=dataOff {return nil,fmt.Errorf("apfs: non-advancing SEEK_HOLE result %d",holeOff)}
 
+		if !physical {
+			em.Extents=append(em.Extents,Extent{LogicalOffset:dataOff,Length:holeOff-dataOff})
+			em.AllocatedBytes+=holeOff-dataOff
+			pos=holeOff
+			continue
+		}
 		// Subdivide the allocated data range [dataOff, holeOff) into contiguous physical
 		// APFS extents via F_LOG2PHYS_EXT so APFS clonefile() shared blocks can be deduplicated.
 		cur := dataOff
