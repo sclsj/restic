@@ -136,7 +136,7 @@ func OpenResumeJournal(path string, expectedHeader ResumeHeader) (*ResumeJournal
 				// Only resume WALs bound to the same repository and a non-empty immutable
 				// APFS snapshot (never reuse file entries recorded on a mutable live filesystem).
 				if e.Header != nil &&
-					e.Header.Version == 2 &&
+					e.Header.Version == 3 &&
 					e.Header.APFSSnapshotUUID != "" &&
 					e.Header.RepoID == expectedHeader.RepoID &&
 					e.Header.Selection == expectedHeader.Selection &&
@@ -191,7 +191,7 @@ func OpenResumeJournal(path string, expectedHeader ResumeHeader) (*ResumeJournal
 	j.file = f
 
 	if !resumed {
-		j.Header.Version = 2
+		j.Header.Version = 3
 		if j.Header.StartedAt.IsZero() {
 			j.Header.StartedAt = time.Now()
 		}

@@ -1,6 +1,7 @@
 package apfs
 
 import (
+	"bytes"
 	"encoding/json"
 	"sync"
 	"testing"
@@ -9,54 +10,54 @@ import (
 )
 
 func TestCloneExtentCacheAccountingAndConcurrency(t *testing.T) {
-	cache := NewCloneExtentCache()
-	b1 := restic.Hash([]byte("clone-block-1"))
-	b2 := restic.Hash([]byte("clone-block-2"))
-
-	// Miss before recording, and invalid zero/negative offsets always miss.
-	if _, ok := cache.Lookup(1, 4096, 1024*1024); ok {
-		t.Fatal("expected cache miss on empty CloneExtentCache")
+	cache:=NewCloneExtentCache()
+	cache.SnapshotDevice=1
+	payload:=bytes.Repeat([]byte{0xAB},4096)
+	digest:=restic.Hash(payload)
+	ids:=[]restic.ID{digest}
+	lookup:=func(dev uint64,off,length int64,p []byte)(CachedExtentBlobs,bool){
+		return cache.LookupVerified(t.Context(),dev,off,length,bytes.NewReader(p))
 	}
-	cache.Record(1, 0, 4096, []restic.ID{b1})
-	if _, ok := cache.Lookup(1, 0, 4096); ok {
-		t.Fatal("expected physOff==0 to never be cached")
+	if _,ok:=lookup(1,4096,4096,payload);ok {t.Fatal("unexpected initial hit")}
+	cache.RecordVerified(1,4096,4096,ids,digest)
+	for _,p:=range [][]byte{payload[:4095],bytes.Repeat([]byte{0xAC},4096)} {
+		if _,ok:=lookup(1,4096,4096,p);ok {t.Fatal("false physical alias accepted")}
 	}
-
-	cache.Record(1, 4096, 1024*1024, []restic.ID{b1, b2})
-
-	got, ok := cache.Lookup(1, 4096, 1024*1024)
-	if !ok {
-		t.Fatal("expected cache hit after Record")
-	}
-	if len(got.BlobIDs) != 2 || !got.BlobIDs[0].Equal(b1) || !got.BlobIDs[1].Equal(b2) {
-		t.Fatalf("unexpected cached blobs: %+v", got)
-	}
-	if cache.Hits != 1 || cache.Saved != 1024*1024 {
-		t.Fatalf("unexpected hit/saved stats: hits=%d saved=%d", cache.Hits, cache.Saved)
-	}
-
-	// Different device or length must miss.
-	if _, ok := cache.Lookup(2, 4096, 1024*1024); ok {
-		t.Fatal("expected cache miss for different device ID")
-	}
-	if _, ok := cache.Lookup(1, 4096, 512*1024); ok {
-		t.Fatal("expected cache miss for different extent length")
-	}
-
-	// Concurrent reads/writes must be race-free.
+	if _,ok:=lookup(2,4096,4096,payload);ok {t.Fatal("wrong device accepted")}
+	if _,ok:=lookup(1,4096,2048,payload);ok {t.Fatal("wrong length accepted")}
+	got,ok:=lookup(1,4096,4096,payload)
+	if !ok||len(got.BlobIDs)!=1||got.BlobIDs[0]!=digest {t.Fatal("valid cache miss")}
+	got.BlobIDs[0]=restic.ID{}
+	got,ok=lookup(1,4096,4096,payload)
+	if !ok||got.BlobIDs[0]!=digest {t.Fatal("caller mutated cache")}
+	if cache.Hits!=2||cache.Saved!=8192 {t.Fatal("incorrect hit accounting")}
 	var wg sync.WaitGroup
-	for g := 0; g < 8; g++ {
+	for g:=0;g<8;g++ {
 		wg.Add(1)
-		go func(idx int) {
-			defer wg.Done()
-			for i := 0; i < 100; i++ {
-				off := int64((idx*100 + i + 1) * 4096)
-				cache.Record(1, off, 4096, []restic.ID{b1})
-				_, _ = cache.Lookup(1, off, 4096)
-			}
-		}(g)
+		go func(g int){defer wg.Done();for i:=0;i<100;i++ {
+			off:=int64((g*100+i+1)*4096)
+			cache.RecordVerified(1,off,4096,ids,digest)
+			if _,ok:=lookup(1,off,4096,payload);!ok {t.Error("verified concurrent cache miss")}
+		}}(g)
 	}
 	wg.Wait()
+}
+
+func TestExtentMapValidate(t *testing.T) {
+	valid:=ExtentMap{LogicalSize:8,AllocatedBytes:4,HoleBytes:4,Extents:[]Extent{{Length:4,PhysicalOffset:4096},{LogicalOffset:4,Length:4,IsHole:true}}}
+	if err:=valid.Validate();err!=nil {t.Fatal(err)}
+	for _,mutate:=range []func(*ExtentMap){
+		func(m *ExtentMap){m.Extents[0].Length=0},
+		func(m *ExtentMap){m.Extents[1].LogicalOffset=3},
+		func(m *ExtentMap){m.Extents[1].LogicalOffset=5},
+		func(m *ExtentMap){m.Extents[1].Length=1<<62},
+		func(m *ExtentMap){m.Extents[1].PhysicalOffset=4096},
+		func(m *ExtentMap){m.AllocatedBytes=3},
+		func(m *ExtentMap){m.LogicalSize=9},
+	} {
+		m:=valid;m.Extents=append([]Extent(nil),valid.Extents...);mutate(&m)
+		if err:=m.Validate();err==nil {t.Fatalf("invalid map accepted: %+v",m)}
+	}
 }
 
 func TestSparseOffsetMappingAndParsing(t *testing.T) {

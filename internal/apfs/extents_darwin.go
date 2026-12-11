@@ -37,7 +37,13 @@ func QueryExtents(f *os.File) (*ExtentMap, error) {
 		return nil, fmt.Errorf("apfs: fstat failed: %w", err)
 	}
 
+	// Compressed or dataless files can have storage layouts that do not
+	// describe the logical byte stream. Use the ordinary reader instead.
+	const ufCompressed = 0x20
+	const sfDataless = 0x40000000
+	if st.Flags&(ufCompressed|sfDataless)!=0 {return nil,fmt.Errorf("apfs: transformed file requires logical reads")}
 	size := st.Size
+	if size<0 {return nil,fmt.Errorf("apfs: invalid file size")}
 	em := &ExtentMap{
 		DeviceID:    uint64(st.Dev),
 		Inode:       st.Ino,
@@ -68,6 +74,7 @@ func QueryExtents(f *os.File) (*ExtentMap, error) {
 			return nil, fmt.Errorf("apfs: SEEK_DATA at %d: %w", pos, err)
 		}
 
+		if dataOff < pos || dataOff > size {return nil,fmt.Errorf("apfs: invalid SEEK_DATA result %d",dataOff)}
 		if dataOff > pos {
 			holeLen := dataOff - pos
 			em.Extents = append(em.Extents, Extent{
@@ -78,6 +85,7 @@ func QueryExtents(f *os.File) (*ExtentMap, error) {
 			em.HoleBytes += holeLen
 		}
 
+		if dataOff==size {break}
 		holeOff, err := syscall.Seek(fd, dataOff, seekHole)
 		if err != nil {
 			return nil, fmt.Errorf("apfs: SEEK_HOLE at %d: %w", dataOff, err)
@@ -85,6 +93,8 @@ func QueryExtents(f *os.File) (*ExtentMap, error) {
 		if holeOff > size {
 			holeOff = size
 		}
+
+		if holeOff<=dataOff {return nil,fmt.Errorf("apfs: non-advancing SEEK_HOLE result %d",holeOff)}
 
 		// Subdivide the allocated data range [dataOff, holeOff) into contiguous physical
 		// APFS extents via F_LOG2PHYS_EXT so APFS clonefile() shared blocks can be deduplicated.
@@ -98,7 +108,7 @@ func QueryExtents(f *os.File) (*ExtentMap, error) {
 			_, _, errno := syscall.Syscall(syscall.SYS_FCNTL, uintptr(fd), uintptr(fLog2PhysExt), uintptr(unsafe.Pointer(&l2p[0])))
 			contigBytes := int64(binary.LittleEndian.Uint64(l2p[4:12]))
 			devOffset := int64(binary.LittleEndian.Uint64(l2p[12:20]))
-			if errno != 0 || contigBytes <= 0 {
+			if errno != 0 || contigBytes <= 0 || devOffset <= 0 {
 				// Fallback to single logical data extent if F_LOG2PHYS_EXT is unavailable.
 				em.Extents = append(em.Extents, Extent{
 					LogicalOffset: cur,
@@ -124,5 +134,6 @@ func QueryExtents(f *os.File) (*ExtentMap, error) {
 		pos = holeOff
 	}
 
+	if err:=em.Validate();err!=nil {return nil,err}
 	return em, nil
 }

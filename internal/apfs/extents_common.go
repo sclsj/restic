@@ -1,7 +1,10 @@
 package apfs
 
 import (
+	"context"
+	"crypto/sha256"
 	"encoding/json"
+	"io"
 	"fmt"
 	"sync"
 
@@ -69,7 +72,7 @@ func MapDataOffsetToLogical(extents []Extent, dataOffset int64) (int64, error) {
 	return 0, fmt.Errorf("apfs: sparse data offset %d exceeds allocated extent bytes %d", dataOffset, consumed)
 }
 
-// PhysicalExtentKey uniquely identifies an immutable physical extent inside a mounted APFS snapshot.
+// PhysicalExtentKey identifies a candidate cache entry, not proof of logical content identity.
 type PhysicalExtentKey struct {
 	DeviceID       uint64
 	PhysicalOffset int64
@@ -80,12 +83,12 @@ type PhysicalExtentKey struct {
 type CachedExtentBlobs struct {
 	BlobIDs []restic.ID
 	Bytes   uint64
+	Digest  restic.ID
 }
 
-// CloneExtentCache deduplicates APFS clonefile() extents across files in O(extents).
-// When a 2 GiB file is cloned via APFS Copy-on-Write and 2 blocks are mutated, all
-// unmodified physical extents share identical (DeviceID, PhysicalOffset, Length) tuples
-// inside the read-only APFS snapshot and are resolved directly without disk reads or hashing.
+// CloneExtentCache uses physical mappings as hints. Every hit verifies logical
+// bytes using SHA-256, independent of APFS compression/encryption/mapping
+// semantics. It can save chunking work but does not skip reading data.
 type CloneExtentCache struct {
 	SnapshotDevice uint64
 	mu             sync.RWMutex
@@ -100,31 +103,57 @@ func NewCloneExtentCache() *CloneExtentCache {
 	}
 }
 
-func (c *CloneExtentCache) Lookup(dev uint64, physOff, length int64) (CachedExtentBlobs, bool) {
-	if physOff <= 0 || length <= 0 {
-		return CachedExtentBlobs{}, false
+// Validate checks that the map exactly partitions the logical file without
+// overlapping, skipping, or overflowing any range.
+func (em *ExtentMap) Validate() error {
+	if em==nil || em.LogicalSize<0 {return fmt.Errorf("apfs: invalid extent map")}
+	var pos,data,hole int64
+	for _,e:=range em.Extents {
+		if e.LogicalOffset!=pos || e.Length<=0 || e.Length>em.LogicalSize-pos ||
+			e.PhysicalOffset<0 || (e.IsHole && e.PhysicalOffset!=0) {
+			return fmt.Errorf("apfs: invalid extent at offset %d",pos)
+		}
+		pos+=e.Length
+		if e.IsHole {hole+=e.Length} else {data+=e.Length}
 	}
-	key := PhysicalExtentKey{DeviceID: dev, PhysicalOffset: physOff, Length: length}
-	c.mu.RLock()
-	val, ok := c.entries[key]
-	c.mu.RUnlock()
-	if ok {
-		c.mu.Lock()
-		c.Hits++
-		c.Saved += uint64(length)
-		c.mu.Unlock()
+	if pos!=em.LogicalSize || data!=em.AllocatedBytes || hole!=em.HoleBytes {
+		return fmt.Errorf("apfs: incomplete extent coverage")
 	}
-	return val, ok
+	return nil
 }
 
-func (c *CloneExtentCache) Record(dev uint64, physOff, length int64, blobs []restic.ID) {
-	if physOff <= 0 || length <= 0 || len(blobs) == 0 {
-		return
+func (c *CloneExtentCache) LookupVerified(ctx context.Context,dev uint64,physOff,length int64,r io.Reader) (CachedExtentBlobs,bool) {
+	if dev==0 || c.SnapshotDevice!=dev || physOff<=0 || length<=0 || r==nil {return CachedExtentBlobs{},false}
+	key:=PhysicalExtentKey{DeviceID:dev,PhysicalOffset:physOff,Length:length}
+	c.mu.RLock()
+	val,ok:=c.entries[key]
+	c.mu.RUnlock()
+	if !ok {return CachedExtentBlobs{},false}
+	h:=sha256.New()
+	buf:=make([]byte,128*1024)
+	for left:=length;left>0; {
+		if ctx.Err()!=nil {return CachedExtentBlobs{},false}
+		n:=min(left,int64(len(buf)))
+		if _,err:=io.ReadFull(r,buf[:n]);err!=nil {return CachedExtentBlobs{},false}
+		_,_=h.Write(buf[:n])
+		left-=n
 	}
-	copied := make([]restic.ID, len(blobs))
-	copy(copied, blobs)
-	key := PhysicalExtentKey{DeviceID: dev, PhysicalOffset: physOff, Length: length}
+	var digest restic.ID
+	copy(digest[:],h.Sum(nil))
+	if digest!=val.Digest {return CachedExtentBlobs{},false}
+	val.BlobIDs=append([]restic.ID(nil),val.BlobIDs...)
 	c.mu.Lock()
-	c.entries[key] = CachedExtentBlobs{BlobIDs: copied, Bytes: uint64(length)}
+	c.Hits++
+	c.Saved+=uint64(length)
+	c.mu.Unlock()
+	return val,true
+}
+
+func (c *CloneExtentCache) RecordVerified(dev uint64,physOff,length int64,blobs []restic.ID,digest restic.ID) {
+	if dev==0 || c.SnapshotDevice!=dev || physOff<=0 || length<=0 || len(blobs)==0 || digest.IsNull() {return}
+	for _,id:=range blobs {if id.IsNull(){return}}
+	key:=PhysicalExtentKey{DeviceID:dev,PhysicalOffset:physOff,Length:length}
+	c.mu.Lock()
+	c.entries[key]=CachedExtentBlobs{BlobIDs:append([]restic.ID(nil),blobs...),Bytes:uint64(length),Digest:digest}
 	c.mu.Unlock()
 }

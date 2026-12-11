@@ -171,7 +171,7 @@ func normalizeSnapPath(p string) string {
 // CursorState persists the committed FSEvents cursor along with the macOS volume UUID
 // and parent snapshot binding so reboots, volume reformats, and stale cursors are safely detected.
 // BaselineVersion invalidates certificates produced under older safety rules.
-const BaselineVersion = 3
+const BaselineVersion = 4
 
 type CursorState struct {
 	BaselineVersion int `json:"baseline_version,omitempty"`

@@ -379,7 +379,7 @@ func TestSparseFileFullLogicalStreamAndSnapshotBoundCloneCache(t *testing.T) {
 	}
 	for _, ext := range em.Extents {
 		if !ext.IsHole && ext.PhysicalOffset > 0 {
-			unboundCache.Record(em.DeviceID, ext.PhysicalOffset, ext.Length, []restic.ID{restic.Hash([]byte("poison"))})
+			unboundCache.RecordVerified(em.DeviceID, ext.PhysicalOffset, ext.Length, []restic.ID{restic.Hash([]byte("poison"))},restic.Hash([]byte("poison")))
 		}
 	}
 

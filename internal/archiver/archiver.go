@@ -514,13 +514,17 @@ func (fn *futureNode) take(ctx context.Context) futureNodeResult {
 // allBlobsPresent checks if all blobs (contents) of the given node are
 // present in the index.
 func (arch *Archiver) allBlobsPresent(previous *data.Node) bool {
-	// check if all blobs are contained in index
-	for _, id := range previous.Content {
-		if _, ok := arch.Repo.LookupBlobSize(restic.BlobHandle{Type: restic.DataBlob, ID: id}); !ok {
-			return false
-		}
+	if raw,ok:=previous.GenericAttributes[data.TypeDarwinSparseExtents];ok {
+		_,err:=apfs.LegacySparseLayout(raw,previous.Size,previous.Content,arch.Repo.LookupBlobSize)
+		return err==nil
 	}
-	return true
+	var total uint64
+	for _, id := range previous.Content {
+		n, ok := arch.Repo.LookupBlobSize(restic.BlobHandle{Type: restic.DataBlob, ID: id})
+		if !ok || uint64(n)>previous.Size-total {return false}
+		total+=uint64(n)
+	}
+	return total==previous.Size
 }
 
 // save saves a target (file or directory) to the repo. If the item is
@@ -1005,6 +1009,7 @@ func (arch *Archiver) runWorkers(ctx context.Context, wg *errgroup.Group, upload
 	arch.fileSaver.APFSCloneCache = arch.Options.APFSCloneCache
 	arch.fileSaver.ResumeJournal = arch.Options.ResumeJournal
 	arch.fileSaver.Abs = arch.FS.Abs
+	arch.fileSaver.VerifyNodeContent = arch.allBlobsPresent
 	arch.fileSaver.VerifyBlobExists = func(id restic.ID) bool {
 		_, ok := arch.Repo.LookupBlobSize(restic.BlobHandle{Type: restic.DataBlob, ID: id})
 		return ok

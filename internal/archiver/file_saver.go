@@ -2,6 +2,7 @@ package archiver
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -36,6 +37,7 @@ type fileSaver struct {
 	APFSCloneCache   *apfs.CloneExtentCache
 	ResumeJournal    *ResumeJournal
 	VerifyBlobExists func(id restic.ID) bool
+	VerifyNodeContent func(*data.Node) bool
 	Abs              func(string) (string, error)
 }
 
@@ -247,7 +249,7 @@ func (s *fileSaver) saveFile(ctx context.Context, chnker restic.Chunker, chunkSt
 	if s.ResumeJournal != nil && absSource != "" {
 		if prevNode, ok := s.ResumeJournal.LookupCompletedFile(snPath, absSource, node.DeviceID); ok &&
 			prevNode.Size == node.Size && prevNode.Inode == node.Inode && prevNode.DeviceID == node.DeviceID {
-			allPresent := true
+			allPresent := s.VerifyNodeContent != nil && s.VerifyNodeContent(prevNode)
 			if s.VerifyBlobExists != nil {
 				for _, id := range prevNode.Content {
 					if !s.VerifyBlobExists(id) {
@@ -274,7 +276,7 @@ func (s *fileSaver) saveFile(ctx context.Context, chnker restic.Chunker, chunkSt
 	if s.APFSSparse || s.APFSCloneCache != nil {
 		if prov, ok := f.(osFileProvider); ok {
 			if osFile := prov.OSFile(); osFile != nil {
-				if extentMap, qErr := apfs.QueryExtents(osFile); qErr == nil && extentMap != nil && (extentMap.HoleBytes > 0 || s.APFSCloneCache != nil) {
+				if extentMap, qErr := apfs.QueryExtents(osFile); qErr == nil && extentMap != nil && extentMap.Validate()==nil && uint64(extentMap.LogicalSize)==node.Size && extentMap.DeviceID==node.DeviceID && (s.APFSSparse || extentMap.HoleBytes==0) && (extentMap.HoleBytes > 0 || s.APFSCloneCache != nil) {
 					if extentMap.HoleBytes > 0 {
 						if node.GenericAttributes == nil {
 							node.GenericAttributes = make(map[data.GenericAttributeType]json.RawMessage)
@@ -444,7 +446,7 @@ func (s *fileSaver) saveAPFSExtents(
 
 		// APFS clonefile physical extent cache hit: reuse previously computed chunk IDs.
 		if useCloneCache && ext.PhysicalOffset > 0 {
-			if cached, ok := s.APFSCloneCache.Lookup(em.DeviceID, ext.PhysicalOffset, ext.Length); ok {
+			if cached, ok := s.APFSCloneCache.LookupVerified(ctx,em.DeviceID, ext.PhysicalOffset, ext.Length,io.NewSectionReader(f,ext.LogicalOffset,ext.Length)); ok {
 				lock.Lock()
 				node.Content = append(node.Content, cached.BlobIDs...)
 				lock.Unlock()
@@ -453,7 +455,9 @@ func (s *fileSaver) saveAPFSExtents(
 			}
 		}
 
-		sr := io.NewSectionReader(f, ext.LogicalOffset, ext.Length)
+		var sr io.Reader = io.NewSectionReader(f, ext.LogicalOffset, ext.Length)
+		digest:=sha256.New()
+		if useCloneCache && ext.PhysicalOffset>0 {sr=io.TeeReader(sr,digest)}
 		chnker.Reset()
 		chunkState.reset()
 
@@ -527,7 +531,9 @@ func (s *fileSaver) saveAPFSExtents(
 		}
 
 		if useCloneCache && ext.PhysicalOffset > 0 {
-			s.APFSCloneCache.Record(em.DeviceID, ext.PhysicalOffset, ext.Length, extBlobs)
+			var id restic.ID
+			copy(id[:],digest.Sum(nil))
+			s.APFSCloneCache.RecordVerified(em.DeviceID, ext.PhysicalOffset, ext.Length, extBlobs,id)
 		}
 		lock.Lock()
 		node.Content = append(node.Content, extBlobs...)

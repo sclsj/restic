@@ -168,7 +168,7 @@ func (opts *BackupOptions) AddFlags(f *pflag.FlagSet) {
 		f.StringVar(&opts.FSEventsSocket, "fsevents-socket", fsevents.DefaultUserSocketPath(), "Unix domain socket path for restic fseventsd")
 		f.BoolVar(&opts.FSEventsAutoStart, "fsevents-autostart", true, "automatically start a detached restic fseventsd background daemon if not running when --use-fsevents is enabled")
 		f.BoolVar(&opts.APFSSparse, "apfs-sparse", true, "skip APFS sparse zero holes via SEEK_DATA/SEEK_HOLE without hashing or uploading zeros")
-		f.BoolVar(&opts.APFSCloneDedupe, "apfs-clone-dedupe", true, "deduplicate APFS clonefile() shared physical extents via F_LOG2PHYS_EXT")
+		f.BoolVar(&opts.APFSCloneDedupe, "apfs-clone-dedupe", true, "reuse chunk IDs for APFS clone extents after logical SHA-256 verification")
 		f.BoolVar(&opts.ExcludeTMExcluded, "exclude-tm-excluded", true, "honor macOS Time Machine exclusion xattrs (com.apple.metadata:com_apple_backup_excludeItem)")
 		f.BoolVar(&opts.PreventSleep, "prevent-sleep", true, "acquire IOKit IOPMAssertion to prevent macOS idle sleep during backup")
 		f.BoolVar(&opts.PauseOnBattery, "pause-on-battery", false, "defer or pause scheduled backup when Mac is running on battery power")
