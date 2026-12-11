@@ -52,8 +52,11 @@ cmp src/dirty/add "$ROOT/restore-second/src/dirty/add"
 test ! -e "$ROOT/restore-second/src/dirty/remove"
 test ! -e "$ROOT/restore-second/src/dirty/hidden.txt"
 sleep 2
+"$BIN" snapshots --json > "$ROOT/snapshots-before-noop.json"
 backup noop --exclude '*.txt' --skip-if-unchanged
 grep -Fq 'apfs: refreshed local snapshot baseline for unchanged repository tree' "$ROOT/backup-noop.log"
+"$BIN" snapshots --json > "$ROOT/snapshots-after-noop.json"
+cmp "$ROOT/snapshots-before-noop.json" "$ROOT/snapshots-after-noop.json"
 sleep 2
 backup changed-selection
 if grep -Fq 'apfs [snapshot-diff]' "$ROOT/backup-changed-selection.log"; then

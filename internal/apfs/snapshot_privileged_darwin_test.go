@@ -28,6 +28,8 @@ func TestPrivilegedSnapshotMountAndResume(t *testing.T) {
 	clean:=filepath.Join(dir,"clean")
 	if err:=os.Mkdir(clean,0700);err!=nil{t.Fatal(err)}
 	if err:=os.WriteFile(filepath.Join(clean,"same"),[]byte("same"),0600);err!=nil{t.Fatal(err)}
+	genFixtures:=prepareGenerationFixtures(t,dir)
+	defer genFixtures.close(t)
 	base,err:=os.MkdirTemp("/private/tmp","restic-apfs-mount-")
 	if err!=nil {t.Fatal(err)}
 	// MkdirTemp creates mode 0700; testing.TempDir may use 0755.
@@ -38,6 +40,7 @@ func TestPrivilegedSnapshotMountAndResume(t *testing.T) {
 	defer h.Cleanup()
 	if h.UUID=="" {t.Fatal("no UUID on real snapshot")}
 	if err:=os.WriteFile(source,[]byte("live modified"),0600);err!=nil {t.Fatal(err)}
+	genFixtures.mutate(t)
 	check:=func(handle *SnapshotHandle) {
 		t.Helper()
 		f,err:=NewSnapshotFS(fs.NewLocal(),handle).OpenFile(source,0,false)
@@ -82,6 +85,7 @@ func TestPrivilegedSnapshotMountAndResume(t *testing.T) {
 		if err:=f.Close();err!=nil{t.Fatal(err)}
 	}
 	idx:=fsevents.NewDirtyPathIndex(entries)
+	genFixtures.inspect(t,NewSnapshotFS(fs.NewLocal(),resumed),NewSnapshotFS(fs.NewLocal(),fresh),idx)
 	if idx.ShouldSkipDir(source){t.Fatal("real APFS comparison missed modification")}
 	if !idx.ShouldSkipDir(clean){t.Fatal("unchanged real APFS subtree was not reusable")}
 	if err:=fresh.Cleanup();err!=nil{t.Fatal(err)}
