@@ -1,0 +1,115 @@
+package apfs
+
+import (
+	"bytes"
+	"context"
+	"fmt"
+	"io"
+	"os"
+	"reflect"
+	"sort"
+
+	"github.com/restic/restic/internal/data"
+	"github.com/restic/restic/internal/fs"
+	"github.com/restic/restic/internal/fsevents"
+)
+
+// CompareSnapshotViews compares two verified immutable sources without using
+// repository data. Metadata differences are dirty; equal metadata alone is
+// never evidence of equal file content. Any unreadable node aborts the proof.
+// Callers must separately bind the older view to the exact complete parent.
+func CompareSnapshotViews(ctx context.Context,older,newer fs.FS,targets []string,withAtime bool)([]fsevents.DirtyEntry,error) {
+	var dirty []fsevents.DirtyEntry
+	// Reuse bounded buffers for exact logical byte comparisons.
+	aBuf,bBuf:=make([]byte,256*1024),make([]byte,256*1024)
+	mark:=func(p string,recursive bool){dirty=append(dirty,fsevents.DirtyEntry{Path:p,MustScanSubDirs:recursive})}
+	var walk func(string)error
+	walk=func(p string)error{
+		if err:=ctx.Err();err!=nil{return err}
+		a,ae:=older.OpenFile(p,fs.O_NOFOLLOW,true)
+		b,be:=newer.OpenFile(p,fs.O_NOFOLLOW,true)
+		if a!=nil {defer a.Close()}
+		if b!=nil {defer b.Close()}
+		if ae!=nil||be!=nil {
+			if (ae==nil||os.IsNotExist(ae))&&(be==nil||os.IsNotExist(be)){
+				mark(p,true);return nil
+			}
+			return fmt.Errorf("snapshot comparison %q: older=%v newer=%v",p,ae,be)
+		}
+		an,err:=snapshotDiffNode(a,withAtime)
+		if err!=nil{return err}
+		bn,err:=snapshotDiffNode(b,withAtime)
+		if err!=nil{return err}
+		if an.Type!=bn.Type {mark(p,true);return nil}
+		equal:=reflect.DeepEqual(an,bn)
+		switch bn.Type {
+		case data.NodeTypeDir:
+			if !equal {mark(p,false)}
+			if err:=a.MakeReadable();err!=nil{return err}
+			if err:=b.MakeReadable();err!=nil{return err}
+			oldNames,err:=a.Readdirnames(-1)
+			if err!=nil{return err}
+			newNames,err:=b.Readdirnames(-1)
+			if err!=nil{return err}
+			sort.Strings(oldNames);sort.Strings(newNames)
+			i,j:=0,0
+			for i<len(oldNames)||j<len(newNames){
+				if err:=ctx.Err();err!=nil{return err}
+				if j==len(newNames)||(i<len(oldNames)&&oldNames[i]<newNames[j]){
+					mark(newer.Join(p,oldNames[i]),true);i++
+				}else if i==len(oldNames)||newNames[j]<oldNames[i]{
+					mark(newer.Join(p,newNames[j]),true);j++
+				}else{
+					if err:=walk(newer.Join(p,newNames[j]));err!=nil{return err};i++;j++
+				}
+			}
+		case data.NodeTypeFile:
+			if !equal||an.Links!=1||bn.Links!=1 {mark(p,false);return nil}
+			if err:=a.MakeReadable();err!=nil{return err}
+			if err:=b.MakeReadable();err!=nil{return err}
+			same,err:=equalSnapshotBytes(ctx,a,b,bn.Size,aBuf,bBuf)
+			if err!=nil{return err}
+			if !same{mark(p,false)}
+		case data.NodeTypeSymlink:
+			if !equal {mark(p,false)}
+		default:
+			// Special files do not provide a portable content-equality contract.
+			mark(p,true)
+		}
+		return nil
+	}
+	for _,target:=range targets{
+		abs,err:=newer.Abs(target)
+		if err!=nil{return nil,err}
+		if err:=walk(abs);err!=nil{return nil,err}
+	}
+	return dirty,nil
+}
+
+func snapshotDiffNode(f fs.File,withAtime bool)(*data.Node,error){
+	var warning error
+	n,err:=f.ToNode(false,func(format string,args ...any){warning=fmt.Errorf(format,args...)})
+	if err!=nil{return nil,err}
+	if warning!=nil{return nil,warning}
+	if n==nil||n.Error!=""{return nil,fmt.Errorf("snapshot comparison: incomplete metadata")}
+	n.DeviceID=0 // snapshot mount device numbers differ
+	n.Path=""
+	if !withAtime{n.AccessTime=n.ModTime}
+	return n,nil
+}
+
+func equalSnapshotBytes(ctx context.Context,a,b io.Reader,size uint64,ab,bb []byte)(bool,error){
+	for left:=size;left>0;{
+		if err:=ctx.Err();err!=nil{return false,err}
+		n:=int(min(left,uint64(len(ab))))
+		if _,err:=io.ReadFull(a,ab[:n]);err!=nil{return false,err}
+		if _,err:=io.ReadFull(b,bb[:n]);err!=nil{return false,err}
+		if !bytes.Equal(ab[:n],bb[:n]){return false,nil}
+		left-=uint64(n)
+	}
+	for _,r:=range []io.Reader{a,b}{
+		var one [1]byte
+		if n,err:=r.Read(one[:]);n!=0||err!=io.EOF{return false,fmt.Errorf("snapshot file size changed or read failed")}
+	}
+	return true,nil
+}

@@ -185,6 +185,8 @@ type CursorState struct {
 	SnapshotTime time.Time `json:"snapshot_time,omitempty"`
 	Mode         string    `json:"mode,omitempty"`
 	Incomplete   bool      `json:"incomplete,omitempty"`
+	APFSSnapshotName string `json:"apfs_snapshot_name,omitempty"`
+	APFSSnapshotUUID string `json:"apfs_snapshot_uuid,omitempty"`
 	UpdatedAt    time.Time `json:"updated_at,omitempty"`
 }
 

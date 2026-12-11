@@ -114,6 +114,7 @@ type BackupOptions struct {
 	ResumeJournalPath     string
 	APFSSparse            bool
 	APFSCloneDedupe       bool
+	APFSSnapshotDiff      bool
 	StorageProfile        string
 	ExcludeTMExcluded     bool
 	PreventSleep          bool
@@ -171,6 +172,7 @@ func (opts *BackupOptions) AddFlags(f *pflag.FlagSet) {
 		f.BoolVar(&opts.FSEventsAutoStart, "fsevents-autostart", true, "automatically start a detached restic fseventsd background daemon if not running when --use-fsevents is enabled")
 		f.BoolVar(&opts.APFSSparse, "apfs-sparse", true, "skip APFS sparse zero holes via SEEK_DATA/SEEK_HOLE without hashing or uploading zeros")
 		f.BoolVar(&opts.APFSCloneDedupe, "apfs-clone-dedupe", true, "reuse chunk IDs for APFS clone extents after logical SHA-256 verification")
+		f.BoolVar(&opts.APFSSnapshotDiff,"apfs-snapshot-diff",false,"compare prior and current APFS snapshots locally when event history cannot certify changes; cache authenticated repository trees locally")
 		f.BoolVar(&opts.ExcludeTMExcluded, "exclude-tm-excluded", true, "honor macOS Time Machine exclusion xattrs (com.apple.metadata:com_apple_backup_excludeItem)")
 		f.BoolVar(&opts.PreventSleep, "prevent-sleep", true, "acquire IOKit IOPMAssertion to prevent macOS idle sleep during backup")
 		f.BoolVar(&opts.PauseOnBattery, "pause-on-battery", false, "defer or pause scheduled backup when Mac is running on battery power")
@@ -605,6 +607,7 @@ func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, te
 	}
 	defer unlock()
 	if repo.Cache()!=nil {opts.cacheExclusionBase=repo.Cache().BaseDir()}
+	if runtime.GOOS=="darwin" && opts.UseFsSnapshot && opts.APFSSnapshotDiff {repo.EnableBackupTreeCache()}
 
 	progressReporter := backup.NewProgress(printer, gopts.Quiet, gopts.JSON, term.CanUpdateStatus())
 	defer progressReporter.Done()
@@ -798,6 +801,8 @@ func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, te
 	var fseventsSelection string
 	var fseventsTargets []string
 	var fseventsCoverageOK bool
+	var snapshotDiffPath,snapshotDiffSelection,snapshotDiffVolume string
+	var snapshotDiffTargets []string
 	if runtime.GOOS == "darwin" && opts.UseFSEvents && !opts.Stdin && !opts.StdinCommand {
 		canonicalTargets := canonicalizeFSEventsTargets(targets)
 		fseventsTargets = canonicalTargets
@@ -859,6 +864,36 @@ func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, te
 		if !fseventsPlan.UsedDaemon && opts.FSEventsAutoStart && !opts.DryRun {
 			if started, sErr := fsevents.EnsureDaemonRunning(ctx, opts.FSEventsSocket, fsevents.DefaultUserJournalPath(), canonicalTargets); sErr == nil && started && !gopts.JSON {
 				printer.P("fsevents: auto-started background daemon on %s (use `restic fseventsd install` for persistent launchd survival across reboots)\n", opts.FSEventsSocket)
+			}
+		}
+	}
+
+	// A local APFS diff is a fallback, not a replacement for certified event history.
+	// It can establish clean paths without downloading repository trees to compare
+	// source metadata. Previous repository references are still checked by archiver.
+	if apfsHandle!=nil && opts.APFSSnapshotDiff && resumeSnapName=="" && !opts.WithAtime && !opts.ExcludeCloudFiles && len(opts.ExcludeIfPresent)==0 && !opts.ExcludeCaches {
+		snapshotDiffTargets=canonicalizeFSEventsTargets(targets)
+		if fsevents.ValidateSourceCoverage(snapshotDiffTargets)==nil {
+			snapshotDiffVolume=apfsCursorVolumeUUID
+			snapshotDiffSelection=computeBackupSelectionFingerprint(opts,snapshotDiffTargets,targets...)
+			cacheDir:=gopts.CacheDir
+			if cacheDir=="" {if c,e:=os.UserCacheDir();e==nil{cacheDir=filepath.Join(c,"restic","apfs-diff")}}
+			if cacheDir!="" && snapshotDiffVolume!="" {
+				snapshotDiffPath=filepath.Join(cacheDir,"restic-apfs-diff-"+repo.Config().ID.String()+"-"+snapshotDiffSelection+".json")
+				if !opts.Force && fseventsDirtyIndex==nil && parentSnapshot!=nil && parentSnapshot.ID()!=nil {
+					base:=fsevents.LoadCursorState(snapshotDiffPath)
+					if apfs.SnapshotDiffBaselineMatches(base,parentSnapshot.ID().String(),snapshotDiffSelection,snapshotDiffVolume) && base.APFSSnapshotUUID!=apfsHandle.UUID {
+						old,e:=apfs.CreateOrResumeSnapshot(ctx,apfs.SnapshotConfig{VolumePath:apfsHandle.VolumePath,ExistingName:base.APFSSnapshotName,ExistingUUID:base.APFSSnapshotUUID})
+						if e==nil {
+							entries,diffErr:=apfs.CompareSnapshotViews(ctx,apfs.NewSnapshotFS(fs.NewLocal(),old),targetFS,targets,opts.WithAtime)
+							if closeErr:=old.Cleanup();closeErr!=nil {printer.E("warning: old APFS snapshot unmount: %v",closeErr)}
+							if diffErr==nil && fsevents.ValidateSourceCoverage(snapshotDiffTargets)==nil {
+								fseventsDirtyIndex=fsevents.NewDirtyPathIndex(entries)
+								if !gopts.JSON {printer.P("apfs [snapshot-diff]: compared two local immutable snapshots (%d dirty entries)\\n",len(entries))}
+							}else if !gopts.JSON{printer.P("apfs: local diff unavailable, full read required (%v)\\n",diffErr)}
+						}else if !gopts.JSON{printer.P("apfs: previous snapshot unavailable, full read required (%v)\\n",e)}
+					}
+				}
 			}
 		}
 	}
@@ -949,7 +984,7 @@ func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, te
 		APFSCloneCache:     apfsCloneCache,
 		ResumeJournal:      resumeJournal,
 		FSEventsDirtyIndex: fseventsDirtyIndex,
-		ForceReadFiles:    runtime.GOOS == "darwin" && opts.UseFSEvents && fseventsDirtyIndex == nil,
+		ForceReadFiles:    runtime.GOOS == "darwin" && (opts.UseFSEvents || (apfsHandle!=nil && opts.APFSSnapshotDiff)) && fseventsDirtyIndex == nil,
 	})
 	arch.SelectByName = selectByNameFilter
 	arch.Select = selectFilter
@@ -1045,6 +1080,12 @@ func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, te
 		},prune);err!=nil {
 			printer.E("warning: unable to finalize FSEvents baseline: %v",err)
 		}
+	}
+
+	// Bind the actual APFS source to the exact successfully published parent.
+	// The OS may purge this source later; that causes a safe fallback.
+	if snapshotDiffPath!="" && complete && !opts.DryRun && !id.IsNull() && fsevents.ValidateSourceCoverage(snapshotDiffTargets)==nil {
+		if err:=fsevents.SaveCursorState(snapshotDiffPath,fsevents.CursorState{BaselineVersion:fsevents.BaselineVersion,SnapshotID:id.String(),Selection:snapshotDiffSelection,VolumeUUID:snapshotDiffVolume,APFSSnapshotName:apfsHandle.Name,APFSSnapshotUUID:apfsHandle.UUID});err!=nil{printer.E("warning: unable to save local snapshot baseline: %v",err)}
 	}
 
 	// Report finished execution

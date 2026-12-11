@@ -37,6 +37,7 @@ type Repository struct {
 	keyID restic.ID
 	idx   *index.MasterIndex
 	cache *cache.Cache
+	treeBlobCacheDir string // optional, enabled only by backup
 
 	opts Options
 
@@ -258,6 +259,13 @@ func (r *Repository) LoadBlob(ctx context.Context, bh restic.BlobHandle, buf []b
 		return nil, errors.Errorf("id %v not found in repository", bh.ID)
 	}
 
+	// A local content-addressed tree is independent of remote pack layout.
+	// A current index entry is still mandatory, even for a cache hit.
+	if bh.Type == restic.TreeBlob && r.treeBlobCacheDir != "" {
+		if size,ok:=r.LookupBlobSize(bh);ok {
+			if local,ok:=r.loadCachedTree(bh.ID,size,buf);ok {return local,nil}
+		}
+	}
 	// try cached pack files first
 	sortCachedPacksFirst(r.cache, blobs)
 
@@ -273,6 +281,7 @@ func (r *Repository) LoadBlob(ctx context.Context, bh restic.BlobHandle, buf []b
 
 		buf, err = r.loadBlob(ctx, blobs, buf)
 	}
+	if err==nil && bh.Type==restic.TreeBlob && r.treeBlobCacheDir!="" {r.storeCachedTree(bh.ID,buf,true)}
 	return buf, err
 }
 
@@ -1065,6 +1074,8 @@ func (r *Repository) saveBlob(ctx context.Context, t restic.BlobType, buf *resti
 	} else {
 		newID = id
 	}
+
+	if t==restic.TreeBlob && r.treeBlobCacheDir!="" {r.storeCachedTree(newID,buf.Data,false)}
 
 	// first try to add to pending blobs; if not successful, this blob is already known
 	known = !r.idx.AddPending(restic.BlobHandle{ID: newID, Type: t}, uint(len(buf.Data)))
