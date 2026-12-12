@@ -135,6 +135,13 @@ func TestLiveCloudPackParity(t *testing.T) {
 			// Raw repository check must not silently report the damaged
 			// object as healthy merely because restore could reconstruct it.
 			run(false,"check","--read-data","--pack-parity")
+			// Export the exact repaired ciphertext without any remote mutation.
+			exportPath:=filepath.Join(root,"recovered-pack")
+			run(true,"repo-parity","recover-pack",id,"--output",exportPath)
+			exported,err:=os.ReadFile(exportPath)
+			if err!=nil||!bytes.Equal(exported,cipher){t.Fatalf("ciphertext export mismatch: %v",err)}
+			run(false,"repo-parity","recover-pack",id,"--output",exportPath)
+			if !bytes.Equal(rc("cat",packPath),broken){t.Fatal("export rewrote remote pack")}
 			// A truncated data blob must recover through the range-read fallback.
 			replace(packPath,cipher[:len(cipher)-shard])
 			restore("truncated",true,true)
@@ -175,7 +182,16 @@ func TestLiveCloudPackParity(t *testing.T) {
 			run(true,"repo-parity","audit")
 			out:=run(true,"prune","--repack-uncompressed")
 			if !strings.Contains(out,"repacking packs"){t.Fatal("prune did not exercise repack")}
-			run(true,"repo-parity","audit")
+			audit:=run(true,"repo-parity","audit")
+			if strings.Contains(audit,"orphan=0"){t.Fatal("fixture did not produce orphan sidecars")}
+			before:=rc("lsf","--files-only",remotePath+"/fec")
+			preview:=run(true,"repo-parity","gc")
+			if !strings.Contains(preview,"ORPHAN CANDIDATE"){t.Fatal("no cleanup candidates")}
+			if !bytes.Equal(before,rc("lsf","--files-only",remotePath+"/fec")){t.Fatal("preview modified repository")}
+			run(true,"repo-parity","gc","--apply")
+			if out:=run(true,"repo-parity","audit");!strings.Contains(out,"orphan=0"){t.Fatal("orphan cleanup incomplete")}
+			if !bytes.Equal(policy,rc("cat",policyPath)){t.Fatal("cleanup modified policy")}
+			run(true,"repo-parity","gc","--apply")
 			restore("post-repack",false,true)
 			run(true,"check","--read-data")
 			t.Log("ENCRYPTED PACK PARITY TRANSPORT TEST PASSED")

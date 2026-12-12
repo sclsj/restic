@@ -208,3 +208,31 @@ func TestParityRecoveredCiphertextCacheIsImmutable(t *testing.T){
 	if !bytes.Equal(fresh.parityRecoveredBytes,cipher){t.Fatal("cached ciphertext mutated")}
 	if !bytes.Equal(readParityObject(t,b,h),broken){t.Fatal("cache rewrote remote")}
 }
+
+
+func TestParityGCRejectsMissingIndexedPackAndRetainsPolicy(t *testing.T){
+	r,b:=TestRepositoryWithBackend(t,nil,2,Options{PackParity:true})
+	raw:=[]byte("live indexed pack")
+	if err:=saveParityFixture(t,r,raw);err!=nil{t.Fatal(err)}
+	h:=getParityPack(t,r,raw)
+	id,err:=restic.ParseID(h.Name);if err!=nil{t.Fatal(err)}
+	if err:=r.EnablePackParityPolicy(t.Context());err!=nil{t.Fatal(err)}
+	policy:=readParityObject(t,b,parityPolicyHandle())
+	// A genuine orphan has neither an indexed nor a physical pack.
+	oldCipher:=[]byte("old ciphertext fixture")
+	oldID:=restic.Hash(oldCipher)
+	if err:=r.publishPackParity(t.Context(),oldID,oldCipher);err!=nil{t.Fatal(err)}
+	if n,err:=r.CollectOrphanParity(t.Context(),false,nil);err!=nil||n!=1{t.Fatalf("preview %d %v",n,err)}
+	if _,err:=b.Stat(t.Context(),parityHandle(oldID));err!=nil{t.Fatal("preview removed orphan")}
+	cipher:=readParityObject(t,b,h)
+	if err:=b.Remove(t.Context(),h);err!=nil{t.Fatal(err)}
+	if n,err:=r.CollectOrphanParity(t.Context(),true,nil);err==nil||n!=0{t.Fatalf("cleanup accepted missing indexed pack: %d %v",n,err)}
+	for _,i:=range []restic.ID{id,oldID}{if _,err:=b.Stat(t.Context(),parityHandle(i));err!=nil{t.Fatal("removed parity after failed audit")}}
+	if err:=b.Save(t.Context(),h,backend.NewByteReader(cipher,b.Hasher()));err!=nil{t.Fatal(err)}
+	if n,err:=r.CollectOrphanParity(t.Context(),true,nil);err!=nil||n!=1{t.Fatalf("cleanup %d %v",n,err)}
+	if _,err:=b.Stat(t.Context(),parityHandle(oldID));!b.IsNotExist(err){t.Fatal("orphan not removed")}
+	if _,err:=b.Stat(t.Context(),parityHandle(id));err!=nil{t.Fatal("removed live parity")}
+	if !bytes.Equal(policy,readParityObject(t,b,parityPolicyHandle())){t.Fatal("changed policy")}
+	if n,err:=r.CollectOrphanParity(t.Context(),true,nil);err!=nil||n!=0{t.Fatalf("cleanup not idempotent %d %v",n,err)}
+	if _,err:=r.RecoverIndexedPack(t.Context(),oldID);err==nil{t.Fatal("exported unindexed pack")}
+}

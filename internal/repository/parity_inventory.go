@@ -94,3 +94,77 @@ func (r *Repository) backfillPackParity(ctx context.Context,id restic.ID,size in
 	if err:=ctx.Err();err!=nil{return err}
 	return r.publishPackParity(ctx,id,raw)
 }
+
+
+// CollectOrphanParity is an explicit maintenance operation. Caller must
+// hold an exclusive lock, have a fresh index and verify snapshot structure.
+// Never infer deletion eligibility from a missing physical pack alone.
+func (r *Repository) CollectOrphanParity(ctx context.Context,apply bool,report func(string,...any))(int,error){
+	if !r.parityPolicyRequired{return 0,fmt.Errorf("orphan cleanup requires persistent parity policy")}
+	if report==nil{report=func(string,...any){}}
+	stats,err:=r.AuditPackParity(ctx,false,report)
+	if err!=nil{return 0,err}
+	if stats.Unindexed!=0{return 0,fmt.Errorf("unindexed packs present; resolve repository consistency before parity cleanup")}
+	indexed:=map[restic.ID]bool{}
+	for b:=range r.ListBlobs(){if err:=ctx.Err();err!=nil{return 0,err};indexed[b.PackID()]=true}
+	packs:=map[restic.ID]bool{}
+	if err:=r.List(ctx,restic.PackFile,func(id restic.ID,_ int64)error{packs[id]=true;return nil});err!=nil{return 0,err}
+	// Recheck the second inventory as well. Do not act on a listing that
+	// disagrees with the index or the preceding successful audit.
+	for id:=range indexed{if !packs[id]{return 0,fmt.Errorf("indexed pack missing from second listing: %v",id)}}
+	for id:=range packs{if !indexed[id]{return 0,fmt.Errorf("unindexed pack appeared: %v",id)}}
+	var candidates []restic.ID
+	seen:=map[restic.ID]bool{}
+	if err:=r.be.List(ctx,backend.ParityFile,func(fi backend.FileInfo)error{
+		if fi.Name==parityPolicyName{return nil}
+		id,err:=restic.ParseID(fi.Name)
+		if err!=nil||id.String()!=fi.Name{return fmt.Errorf("unexpected parity object %q",fi.Name)}
+		if seen[id]{return fmt.Errorf("duplicate sidecar %v",id)}
+		seen[id]=true
+		if !indexed[id]&&!packs[id]{candidates=append(candidates,id)}
+		return nil
+	});err!=nil{return 0,err}
+	for id:=range indexed{if !seen[id]{return 0,fmt.Errorf("indexed sidecar missing from second listing: %v",id)}}
+	if len(candidates)!=stats.Orphan{return 0,fmt.Errorf("orphan inventory changed; rerun audit")}
+	sort.Slice(candidates,func(i,j int)bool{return candidates[i].String()<candidates[j].String()})
+	// Validate every candidate before any deletion. Invalid or unknown
+	// objects are evidence, not garbage.
+	for _,id:=range candidates{
+		if err:=ctx.Err();err!=nil{return 0,err}
+		if err:=r.confirmPackAbsent(ctx,id);err!=nil{return 0,err}
+		if _,err:=r.loadPackParity(ctx,id);err!=nil{return 0,fmt.Errorf("invalid orphan %v (retained): %w",id,err)}
+		report("ORPHAN CANDIDATE %v",id)
+	}
+	if !apply{return len(candidates),nil}
+	removed:=0
+	for _,id:=range candidates{
+		if err:=ctx.Err();err!=nil{return removed,err}
+		if err:=r.confirmPackAbsent(ctx,id);err!=nil{return removed,err}
+		h:=parityHandle(id)
+		if err:=r.be.Remove(ctx,h);err!=nil{return removed,fmt.Errorf("remove orphan %v: %w",id,err)}
+		if _,err:=r.be.Stat(ctx,h);err==nil||!r.be.IsNotExist(err){return removed,fmt.Errorf("could not confirm removal of %v: %v",id,err)}
+		removed++
+		report("REMOVED ORPHAN %v",id)
+	}
+	return removed,nil
+}
+
+func (r *Repository) confirmPackAbsent(ctx context.Context,id restic.ID)error{
+	if err:=ctx.Err();err!=nil{return err}
+	_,err:=r.be.Stat(ctx,backend.Handle{Type:backend.PackFile,Name:id.String()})
+	if err==nil{return fmt.Errorf("orphan candidate still has a physical pack: %v",id)}
+	if !r.be.IsNotExist(err){return fmt.Errorf("checking candidate %v: %w",id,err)}
+	return ctx.Err()
+}
+
+// RecoverIndexedPack returns only the exact original ciphertext of a pack
+// in the current index. It bypasses the recovery cache and never writes to
+// the backend. Caller holds an exclusive lock and disables ordinary cache.
+func (r *Repository) RecoverIndexedPack(ctx context.Context,id restic.ID)([]byte,error){
+	if !r.opts.PackParity{return nil,fmt.Errorf("parity mode not enabled")}
+	for b:=range r.ListBlobs(){
+		if err:=ctx.Err();err!=nil{return nil,err}
+		if b.PackID()==id{return r.reconstructPack(ctx,id,false)}
+	}
+	return nil,fmt.Errorf("pack %v not present in current index",id)
+}
