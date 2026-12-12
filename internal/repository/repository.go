@@ -45,6 +45,9 @@ type Repository struct {
 	// Bound simultaneous full-pack FEC encoding/reconstruction allocations.
 	parityMu sync.Mutex
 	parityPolicyRequired bool // authenticated persistent policy seen in this session
+	// One immutable, verified ciphertext pack, protected by parityMu.
+	parityRecoveredID restic.ID
+	parityRecoveredBytes []byte
 
 	packerWg    *errgroup.Group
 	mainWg      *errgroup.Group

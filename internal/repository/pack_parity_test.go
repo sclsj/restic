@@ -63,7 +63,12 @@ func TestEncryptedPackParityRecovery(t *testing.T){
 	side[len(side)-1]^=1
 	replaceParityObject(t,b,parityHandle(id),side)
 	replaceParityObject(t,b,h,broken)
-	if _,err:=reopened.LoadBlob(t.Context(),bh,nil);err==nil{t.Fatal("tampered parity accepted")}
+	// A new session must not recover from a tampered sidecar. The original
+	// session may legitimately retain the already verified ciphertext.
+	fresh:=TestOpenBackend(t,b)
+	fresh.opts.PackParity=true
+	if err:=fresh.LoadIndex(t.Context(),restic.NoopTerminalCounterFactory);err!=nil{t.Fatal(err)}
+	if _,err:=fresh.LoadBlob(t.Context(),bh,nil);err==nil{t.Fatal("tampered parity accepted")}
 }
 
 type parityFailBackend struct{backend.Backend; mode string}
@@ -151,4 +156,55 @@ func TestPersistentParityPolicyAcrossReopen(t *testing.T){
 	replaceParityObject(t,b,parityPolicyHandle(),marker)
 	if err:=b.Remove(t.Context(),parityPolicyHandle());err!=nil{t.Fatal(err)}
 	if err:=reopened.RefreshPackParityPolicy(t.Context());err==nil{t.Fatal("known policy disappearance accepted")}
+}
+
+
+type parityProbeBackend struct{
+	backend.Backend
+	policyLoads int
+	sidecarLoads int
+	failPolicyLoad bool
+}
+func (*parityProbeBackend) SupportsPackParity()bool{return true}
+func (b *parityProbeBackend) Load(ctx context.Context,h backend.Handle,length int,offset int64,fn func(io.Reader)error)error{
+	if h==parityPolicyHandle(){
+		b.policyLoads++
+		if b.failPolicyLoad{return fmt.Errorf("injected policy read failure")}
+	}else if h.Type==backend.ParityFile{b.sidecarLoads++}
+	return b.Backend.Load(ctx,h,length,offset,fn)
+}
+func TestAbsentParityPolicyDoesNotLoad(t *testing.T){
+	b:=&parityProbeBackend{Backend:TestBackend(t)}
+	r,_:=TestRepositoryWithBackend(t,b,2,Options{})
+	if err:=r.RefreshPackParityPolicy(t.Context());err!=nil{t.Fatal(err)}
+	if b.policyLoads!=0||r.opts.PackParity{t.Fatal("missing policy triggered Load or changed mode")}
+	if err:=r.EnablePackParityPolicy(t.Context());err!=nil{t.Fatal(err)}
+	b.failPolicyLoad=true
+	fresh:=TestOpenBackend(t,b)
+	if err:=fresh.RefreshPackParityPolicy(t.Context());err==nil{t.Fatal("observed policy read failure treated as absence")}
+}
+
+func TestParityRecoveredCiphertextCacheIsImmutable(t *testing.T){
+	b:=&parityProbeBackend{Backend:TestBackend(t)}
+	r,_:=TestRepositoryWithBackend(t,b,2,Options{PackParity:true,Compression:CompressionOff})
+	raw:=bytes.Repeat([]byte("immutable recovery"),4096)
+	if err:=saveParityFixture(t,r,raw);err!=nil{t.Fatal(err)}
+	h:=getParityPack(t,r,raw)
+	cipher:=readParityObject(t,b,h)
+	broken:=bytes.Clone(cipher);broken[17]^=1
+	replaceParityObject(t,b,h,broken)
+	fresh:=TestOpenBackend(t,b)
+	fresh.opts.PackParity=true
+	if err:=fresh.LoadIndex(t.Context(),restic.NoopTerminalCounterFactory);err!=nil{t.Fatal(err)}
+	bh:=restic.BlobHandle{Type:restic.DataBlob,ID:restic.Hash(raw)}
+	before:=b.sidecarLoads
+	for i:=0;i<3;i++{
+		got,err:=fresh.LoadBlob(t.Context(),bh,nil)
+		if err!=nil||!bytes.Equal(got,raw){t.Fatalf("recovery %d: %v",i,err)}
+		// Caller and decryptor must never alias retained ciphertext.
+		got[0]^=0xff
+	}
+	if b.sidecarLoads-before!=1{t.Fatalf("sidecar loads = %d, want 1",b.sidecarLoads-before)}
+	if !bytes.Equal(fresh.parityRecoveredBytes,cipher){t.Fatal("cached ciphertext mutated")}
+	if !bytes.Equal(readParityObject(t,b,h),broken){t.Fatal("cache rewrote remote")}
 }

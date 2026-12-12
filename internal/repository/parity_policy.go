@@ -27,17 +27,25 @@ func (r *Repository) supportsPackParity()bool{
 // transport failure as an absent optional policy.
 func (r *Repository) RefreshPackParityPolicy(ctx context.Context)error{
 	if !r.supportsPackParity(){return nil}
+	if err:=ctx.Err();err!=nil{return err}
 	want:=r.parityPolicyPlaintext()
+	// Stat has the backend's optional-object existence semantics: unlike
+	// Load it does not repeatedly retry and log an expected missing object.
+	// Once a marker is observed, a subsequent failed read is never absence.
+	fi,err:=r.be.Stat(ctx,parityPolicyHandle())
+	if err!=nil{
+		if ctx.Err()!=nil{return ctx.Err()}
+		if r.be.IsNotExist(err)&&!r.parityPolicyRequired{return nil}
+		return fmt.Errorf("checking persistent parity policy: %w",err)
+	}
+	if fi.Size!=int64(len(want)+crypto.Extension){return fmt.Errorf("invalid persistent parity policy size")}
 	var raw []byte
-	err:=r.be.Load(ctx,parityPolicyHandle(),0,0,func(rd io.Reader)error{
+	err=r.be.Load(ctx,parityPolicyHandle(),0,0,func(rd io.Reader)error{
 		var e error
 		raw,e=boundedRead(rd,len(want)+crypto.Extension)
 		return e
 	})
-	if err!=nil{
-		if r.be.IsNotExist(err)&&!r.parityPolicyRequired{return nil}
-		return fmt.Errorf("loading persistent parity policy: %w",err)
-	}
+	if err!=nil{return fmt.Errorf("loading persistent parity policy: %w",err)}
 	if len(raw)!=len(want)+crypto.Extension{return fmt.Errorf("invalid persistent parity policy length")}
 	n:=r.key.NonceSize()
 	plain,err:=r.key.Open(nil,raw[:n],raw[n:],nil)

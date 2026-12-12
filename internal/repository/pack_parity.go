@@ -87,6 +87,10 @@ func (r *Repository) loadPackParity(ctx context.Context,id restic.ID)(*parity.Pa
 func (r *Repository) reconstructPack(ctx context.Context,id restic.ID,metadata bool)([]byte,error){
 	r.parityMu.Lock()
 	defer r.parityMu.Unlock()
+	return r.reconstructPackLocked(ctx,id,metadata)
+}
+
+func (r *Repository) reconstructPackLocked(ctx context.Context,id restic.ID,metadata bool)([]byte,error){
 	if err:=ctx.Err();err!=nil{return nil,err}
 	sc,err:=r.loadPackParity(ctx,id)
 	if err!=nil{return nil,err}
@@ -107,14 +111,41 @@ func (r *Repository) reconstructPack(ctx context.Context,id restic.ID,metadata b
 	return res.Repaired,nil
 }
 
+// Keep at most one 64 MiB recovered pack in memory. The stored bytes are
+// immutable and are never passed directly to the in-place decryptor.
+// Raw maintenance reads must not use this cache: they must see corruption.
+const parityRecoveryCacheLimit = 64 * 1024 * 1024
+
+func (r *Repository) recoveredBlobCiphertext(ctx context.Context,blob *pack.PackedBlob)([]byte,error){
+	r.parityMu.Lock()
+	defer r.parityMu.Unlock()
+	if err:=ctx.Err();err!=nil{return nil,err}
+	id:=blob.PackID()
+	raw:=r.parityRecoveredBytes
+	if len(raw)==0||r.parityRecoveredID!=id{
+		// Drop the previous entry before allocating another full pack.
+		r.parityRecoveredBytes=nil
+		r.parityRecoveredID=restic.ID{}
+		raw=nil
+		var err error
+		raw,err=r.reconstructPackLocked(ctx,id,blob.Blob.Type.IsMetadata())
+		if err!=nil{return nil,err}
+		if len(raw)<=parityRecoveryCacheLimit{
+			r.parityRecoveredID=id
+			r.parityRecoveredBytes=raw
+		}
+	}
+	start,end:=uint64(blob.Blob.Offset),uint64(blob.Blob.Offset)+uint64(blob.Blob.Length)
+	if end>uint64(len(raw)){return nil,fmt.Errorf("parity: blob range outside verified pack")}
+	return bytes.Clone(raw[start:end]),nil
+}
+
 func (r *Repository) recoverBlobFromParity(ctx context.Context,blobs []*pack.PackedBlob,original error)([]byte,error){
 	for _,blob:=range blobs{
 		if err:=ctx.Err();err!=nil{return nil,err}
-		raw,err:=r.reconstructPack(ctx,blob.PackID(),blob.Blob.Type.IsMetadata())
+		ciphertext,err:=r.recoveredBlobCiphertext(ctx,blob)
 		if err!=nil{continue}
-		start,end:=uint64(blob.Blob.Offset),uint64(blob.Blob.Offset)+uint64(blob.Blob.Length)
-		if end>uint64(len(raw)){continue}
-		it:=newPackBlobIterator(blob.PackID(),newByteReader(raw[start:end]),blob.Blob.Offset,pack.Blobs{blob.Blob},r.key,r.getZstdDecoder())
+		it:=newPackBlobIterator(blob.PackID(),newByteReader(ciphertext),blob.Blob.Offset,pack.Blobs{blob.Blob},r.key,r.getZstdDecoder())
 		val,err:=it.Next()
 		if err==nil&&val.Err==nil{return val.Plaintext,nil}
 	}
