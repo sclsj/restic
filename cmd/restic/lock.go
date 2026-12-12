@@ -24,7 +24,15 @@ func internalOpenWithLocked(ctx context.Context, gopts global.Options, dryRun bo
 		if err != nil {
 			return nil, nil, nil, err
 		}
-	} else {
+	}
+
+	// Refresh after acquiring the lock: an exclusive policy enable may
+	// have completed between repository open and lock acquisition.
+	if err := repo.RefreshPackParityPolicy(ctx); err != nil {
+		unlock()
+		return nil, nil, nil, err
+	}
+	if dryRun {
 		repo.SetDryRun()
 	}
 

@@ -153,6 +153,31 @@ func TestLiveCloudPackParity(t *testing.T) {
 			replace(packPath,cipher)
 			restore("final",false,true)
 			run(true,"check","--read-data")
+			// Enable persistent policy only after the existing coverage audit.
+			run(true,"repo-parity","enable")
+			policyPath:=remotePath+"/fec/policy-v1"
+			policy:=rc("cat",policyPath)
+			if len(policy)==0{t.Fatal("missing policy")}
+			run(true,"repo-parity","enable")
+			if !bytes.Equal(policy,rc("cat",policyPath)){t.Fatal("policy rewritten")}
+			replace(packPath,broken)
+			restore("persistent-auto",false,true)
+			replace(packPath,cipher)
+			badPolicy:=append([]byte(nil),policy...);badPolicy[len(badPolicy)-1]^=1
+			replace(policyPath,badPolicy)
+			run(false,"snapshots")
+			replace(policyPath,policy)
+			// A subsequent backup and prune without any --pack-parity flag
+			// must preserve protection, including newly repacked objects.
+			if _,err:=rand.Read(want);err!=nil{t.Fatal(err)}
+			if err:=os.WriteFile(filepath.Join(root,"src","payload"),want,0600);err!=nil{t.Fatal(err)}
+			run(true,"backup","--compression","off","--force","--no-scan","src")
+			run(true,"repo-parity","audit")
+			out:=run(true,"prune","--repack-uncompressed")
+			if !strings.Contains(out,"repacking packs"){t.Fatal("prune did not exercise repack")}
+			run(true,"repo-parity","audit")
+			restore("post-repack",false,true)
+			run(true,"check","--read-data")
 			t.Log("ENCRYPTED PACK PARITY TRANSPORT TEST PASSED")
 		})
 	}

@@ -127,3 +127,28 @@ func TestParityInventoryBackfillAndFailClosed(t *testing.T){
 	if stats,err:=r.AuditPackParity(t.Context(),false,nil);err==nil||stats.MissingPack!=1||stats.Orphan!=1{t.Fatalf("missing pack: %+v %v",stats,err)}
 	if _,err:=b.Stat(t.Context(),parityHandle(id));err!=nil{t.Fatal("deleted orphan sidecar")}
 }
+
+
+func TestPersistentParityPolicyAcrossReopen(t *testing.T){
+	r,b:=TestRepositoryWithBackend(t,nil,2,Options{PackParity:true})
+	raw:=[]byte("first protected pack")
+	if err:=saveParityFixture(t,r,raw);err!=nil{t.Fatal(err)}
+	if _,err:=r.AuditPackParity(t.Context(),false,nil);err!=nil{t.Fatal(err)}
+	if err:=r.EnablePackParityPolicy(t.Context());err!=nil{t.Fatal(err)}
+	marker:=readParityObject(t,b,parityPolicyHandle())
+	reopened:=TestOpenBackend(t,b)
+	if reopened.opts.PackParity{t.Fatal("fixture unexpectedly enabled parity before refresh")}
+	if err:=reopened.RefreshPackParityPolicy(t.Context());err!=nil{t.Fatal(err)}
+	if !reopened.opts.PackParity||!reopened.parityPolicyRequired{t.Fatal("persistent policy not loaded")}
+	if err:=reopened.LoadIndex(t.Context(),restic.NoopTerminalCounterFactory);err!=nil{t.Fatal(err)}
+	if err:=saveParityFixture(t,reopened,[]byte("new blob without explicit flag"));err!=nil{t.Fatal(err)}
+	if stats,err:=reopened.AuditPackParity(t.Context(),false,nil);err!=nil||stats.Protected!=2{t.Fatalf("persistent coverage: %+v %v",stats,err)}
+	if err:=reopened.EnablePackParityPolicy(t.Context());err!=nil{t.Fatal(err)}
+	if !bytes.Equal(marker,readParityObject(t,b,parityPolicyHandle())){t.Fatal("policy rewritten")}
+	broken:=append([]byte(nil),marker...);broken[len(broken)-1]^=1
+	replaceParityObject(t,b,parityPolicyHandle(),broken)
+	if err:=TestOpenBackend(t,b).RefreshPackParityPolicy(t.Context());err==nil{t.Fatal("corrupt policy accepted")}
+	replaceParityObject(t,b,parityPolicyHandle(),marker)
+	if err:=b.Remove(t.Context(),parityPolicyHandle());err!=nil{t.Fatal(err)}
+	if err:=reopened.RefreshPackParityPolicy(t.Context());err==nil{t.Fatal("known policy disappearance accepted")}
+}

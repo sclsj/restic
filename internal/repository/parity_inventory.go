@@ -37,6 +37,7 @@ func (r *Repository) AuditPackParity(ctx context.Context, backfill bool, report 
 	if err:=r.List(ctx,restic.PackFile,func(id restic.ID,size int64)error{packs[id]=size;return nil});err!=nil{return stats,err}
 	sidecars:=map[restic.ID]bool{}
 	if err:=r.be.List(ctx,backend.ParityFile,func(fi backend.FileInfo)error{
+		if fi.Name==parityPolicyName{return nil}
 		id,err:=restic.ParseID(fi.Name)
 		if err!=nil||id.String()!=fi.Name{return fmt.Errorf("unexpected parity object name %q",fi.Name)}
 		if sidecars[id]{return fmt.Errorf("duplicate parity object %v",id)}

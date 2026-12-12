@@ -44,6 +44,7 @@ type Repository struct {
 	opts Options
 	// Bound simultaneous full-pack FEC encoding/reconstruction allocations.
 	parityMu sync.Mutex
+	parityPolicyRequired bool // authenticated persistent policy seen in this session
 
 	packerWg    *errgroup.Group
 	mainWg      *errgroup.Group
