@@ -73,6 +73,7 @@ type SnapshotHandle struct {
 	mu          sync.Mutex
 	deviceID    uint64
 	sourceDeviceID uint64
+	sourceMount    sourceMountIdentity
 	mountLock   *os.File
 	pinFD       int // Open O_RDONLY|O_DIRECTORY fd on MountPoint prevents apfs_vfsop_unmount & tmutil pruning
 	closed      bool
@@ -235,6 +236,7 @@ func CreateOrResumeSnapshot(ctx context.Context, cfg SnapshotConfig) (*SnapshotH
 		mountLock: mountLock,
 		deviceID:    uint64(st.Dev),
 		sourceDeviceID: uint64(sourceStat.Dev),
+		sourceMount:    mountIdentity(&sourceFS),
 		Name:        snapName,
 		DateStamp:   dateStamp,
 		VolumePath:  cfg.VolumePath,
@@ -532,11 +534,8 @@ func (s *SnapshotFS) resolveChecked(name string, noFollow bool) (string, error) 
 		}
 	}
 	var liveStat syscall.Stat_t
-	if err := syscall.Lstat(live, &liveStat); err == nil {
-		if uint64(liveStat.Dev) != h.sourceDeviceID {
-			return "", fmt.Errorf("apfs: source %q is on a different volume", abs)
-		}
-	} else if !os.IsNotExist(err) {
+	err = syscall.Lstat(live, &liveStat)
+	if err := h.verifyLiveVolume(live, uint64(liveStat.Dev), err); err != nil {
 		return "", fmt.Errorf("apfs: cannot verify source volume for %q: %w", abs, err)
 	}
 	var resolved string

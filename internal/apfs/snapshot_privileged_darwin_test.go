@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"syscall"
 	"testing"
 	"time"
 	"github.com/restic/restic/internal/fsevents"
@@ -28,6 +29,12 @@ func TestPrivilegedSnapshotMountAndResume(t *testing.T) {
 	clean:=filepath.Join(dir,"clean")
 	if err:=os.Mkdir(clean,0700);err!=nil{t.Fatal(err)}
 	if err:=os.WriteFile(filepath.Join(clean,"same"),[]byte("same"),0600);err!=nil{t.Fatal(err)}
+	// A link on the snapshot mount will resolve to the live source. The
+	// protected-path fallback must check its containing mount as well.
+	link := filepath.Join(dir, "back-to-live")
+	if err := os.Symlink(source, link); err != nil {
+		t.Fatal(err)
+	}
 	genFixtures:=prepareGenerationFixtures(t,dir)
 	defer genFixtures.close(t)
 	base,err:=os.MkdirTemp("/private/tmp","restic-apfs-mount-")
@@ -43,6 +50,14 @@ func TestPrivilegedSnapshotMountAndResume(t *testing.T) {
 	genFixtures.mutate(t)
 	check:=func(handle *SnapshotHandle) {
 		t.Helper()
+		if err := handle.verifyLiveVolume(source, 0, syscall.EPERM); err != nil {
+			t.Fatalf("denied path on the verified live volume: %v", err)
+		}
+		for _, path := range []string{source, link} {
+			if err := handle.verifyLiveVolume(handle.ResolveSnapshotPath(path), 0, syscall.EPERM); err == nil {
+				t.Fatalf("accepted snapshot mount as live volume for %q", path)
+			}
+		}
 		f,err:=NewSnapshotFS(fs.NewLocal(),handle).OpenFile(source,0,false)
 		if err!=nil {t.Fatal(err)}
 		defer f.Close()
