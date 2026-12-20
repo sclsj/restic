@@ -3,10 +3,13 @@ package archiver
 import (
 	"bytes"
 	"context"
+	"errors"
+	"hash/maphash"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -196,55 +199,49 @@ func TestResumeJournalLegacyCompatAndRepoMismatch(t *testing.T) {
 	_ = jOther.CloseAndRemove()
 }
 
-func TestResumeJournalRemoteIndexVerificationLogic(t *testing.T) {
-	dir := t.TempDir()
-	jPath := filepath.Join(dir, "verify.wal")
-
-	b1 := restic.Hash([]byte("committed-blob-1"))
-	b2 := restic.Hash([]byte("unflushed-blob-2"))
-	const snapName = "com.apple.TimeMachine.2026-12-10-010000.local"
-	const snapDev uint64 = 99
-
-	j, _, err := OpenResumeJournal(jPath, ResumeHeader{RepoID: "repo-verify"})
+func TestResumeJournalMissingBlobForcesReread(t *testing.T) {
+	local := fs.NewLocal()
+	path := createTestFiles(t, 1)[0]
+	f, err := local.OpenFile(path, os.O_RDONLY, false)
 	if err != nil {
-		t.Fatalf("OpenResumeJournal: %v", err)
+		t.Fatal(err)
 	}
-	defer func() { _ = j.CloseAndRemove() }()
-	if err := j.SetAPFSSnapshotIdentity(snapName, testSnapshotUUID); err != nil {
-		t.Fatalf("SetAPFSSnapshotName: %v", err)
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil {
+		t.Fatal(err)
 	}
-	if err := j.BindSnapshot(snapName, testSnapshotUUID, snapDev); err != nil { t.Fatal(err) }
-
-	if err := j.RecordCompletedFile("/a.bin", "/src/a.bin", snapDev, &data.Node{
-		Name: "a.bin", Type: data.NodeTypeFile, Size: 100, DeviceID: snapDev, Content: []restic.ID{b1},
-	}); err != nil {
-		t.Fatalf("RecordCompletedFile a.bin: %v", err)
+	n, err := f.ToNode(false, t.Logf)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if err := j.RecordCompletedFile("/b.bin", "/src/b.bin", snapDev, &data.Node{
-		Name: "b.bin", Type: data.NodeTypeFile, Size: 200, DeviceID: snapDev, Content: []restic.ID{b1, b2},
-	}); err != nil {
-		t.Fatalf("RecordCompletedFile b.bin: %v", err)
+	n.Content = []restic.ID{restic.Hash([]byte("unflushed"))}
+	j := openBoundJournal(t, filepath.Join(t.TempDir(), "resume.wal"), ResumeHeader{RepoID: "repo"}, false)
+	if err := j.BindSnapshot("snapshot", testSnapshotUUID, info.DeviceID); err != nil {
+		t.Fatal(err)
 	}
-
-	remoteIndex := map[restic.ID]bool{b1: true}
-	verifyNode := func(snPath, srcPath string) bool {
-		prev, ok := j.LookupCompletedFile(snPath, srcPath, snapDev)
-		if !ok {
-			return false
-		}
-		for _, id := range prev.Content {
-			if !remoteIndex[id] {
-				return false
-			}
-		}
-		return true
+	if err := j.RecordCompletedFile("/file", path, info.DeviceID, n); err != nil {
+		t.Fatal(err)
 	}
 
-	if !verifyNode("/a.bin", "/src/a.bin") {
-		t.Fatal("expected /a.bin to be safely resumable when all blobs exist in remote index")
+	// Exercise the production lookup and size check against an empty index.
+	arch := New(repository.TestRepository(t), local, Options{})
+	s, saver, ctx, wg := startFileSaver(t.Context(), t, local)
+	s.Abs = local.Abs
+	s.ResumeJournal = j
+	checked := false
+	s.VerifyNodeContent = func(prev *data.Node) bool {
+		checked = true
+		return arch.allBlobsPresent(prev)
 	}
-	if verifyNode("/b.bin", "/src/b.bin") {
-		t.Fatal("expected /b.bin to force re-upload when b2 was unflushed before crash")
+	future := s.Save(ctx, "/file", path, f, func() {}, func() {}, func(*data.Node, ItemStats) {})
+	res := future.take(ctx)
+	s.TriggerShutdown()
+	if err := wg.Wait(); err != nil {
+		t.Fatal(err)
+	}
+	if !checked || res.err != nil || saver.saved[filepath.Base(path)] != 1 {
+		t.Fatalf("missing blob did not trigger re-upload: checked=%v, saved=%v, err=%v", checked, saver.saved, res.err)
 	}
 }
 
@@ -535,4 +532,250 @@ func TestResumeJournalSeparatesArchiveAndMountDevices(t *testing.T){
 	if err:=j.BindSnapshot("snapshot",testSnapshotUUID,101);err!=nil{t.Fatal(err)}
 	if _,ok:=j.LookupCompletedFile("/file","/src/file",100);ok{t.Fatal("old mount accepted")}
 	if got,ok:=j.LookupCompletedFile("/file","/src/file",101);!ok||got.DeviceID!=42{t.Fatal("stable archive identity lost on remount")}
+}
+
+func TestResumeJournalLargeNodeLine(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "resume.wal")
+	h := ResumeHeader{RepoID: "repo", Selection: "selection"}
+	j, _, err := OpenResumeJournal(p, h)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := j.SetAPFSSnapshotIdentity("snapshot", testSnapshotUUID); err != nil {
+		t.Fatal(err)
+	}
+	if err := j.BindSnapshot("snapshot", testSnapshotUUID, 100); err != nil {
+		t.Fatal(err)
+	}
+	// 270,000 chunk IDs * ~67 bytes/JSON entry ~= 18 MiB single WAL line (> previous 16 MiB bufio.Scanner limit).
+	content := make([]restic.ID, 270000)
+	baseID := restic.Hash([]byte("chunk"))
+	for i := range content {
+		content[i] = baseID
+	}
+	bigNode := &data.Node{Name: "disk.img", Type: data.NodeTypeFile, DeviceID: 42, Inode: 9, Size: uint64(len(content)) * 1024 * 1024, Content: content}
+	if err := j.RecordCompletedFile("/vm/disk.img", "/src/vm/disk.img", 100, bigNode); err != nil {
+		t.Fatal(err)
+	}
+	smallNode := &data.Node{Name: "after.txt", Type: data.NodeTypeFile, DeviceID: 42, Inode: 10, Size: 5, Content: []restic.ID{baseID}}
+	if err := j.RecordCompletedFile("/after.txt", "/src/after.txt", 100, smallNode); err != nil {
+		t.Fatal(err)
+	}
+	if err := j.FlushAndKeep(); err != nil {
+		t.Fatal(err)
+	}
+	// Simulate a torn partial trailing frame without a terminating newline.
+	f, err := os.OpenFile(p, os.O_WRONLY|os.O_APPEND, 0600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.WriteString(`{"crc32c":123,"payload":{"kind":"file"`); err != nil {
+		_ = f.Close()
+		t.Fatal(err)
+	}
+	if err := f.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	reopened, resumed, err := OpenResumeJournal(p, h)
+	if err != nil {
+		t.Fatalf("OpenResumeJournal failed on >16 MiB WAL line: %v", err)
+	}
+	defer reopened.CloseAndRemove()
+	if !resumed {
+		t.Fatal("expected journal to resume")
+	}
+	if err := reopened.BindSnapshot("snapshot", testSnapshotUUID, 101); err != nil {
+		t.Fatal(err)
+	}
+	gotBig, ok := reopened.LookupCompletedFile("/vm/disk.img", "/src/vm/disk.img", 101)
+	if !ok {
+		t.Fatal("large node missing")
+	}
+	if len(gotBig.Content) != len(content) {
+		t.Fatalf("large node missing or truncated: ok=%v len=%d", ok, len(gotBig.Content))
+	}
+	if _, ok := reopened.LookupCompletedFile("/after.txt", "/src/after.txt", 101); !ok {
+		t.Fatal("entry after >16 MiB line was not recovered")
+	}
+}
+
+func openBoundJournal(t *testing.T, path string, h ResumeHeader, existing bool) *ResumeJournal {
+	t.Helper()
+	open := OpenResumeJournal
+	if existing {
+		open = OpenExistingResumeJournal
+	}
+	j, resumed, err := open(path, h)
+	if err != nil || resumed != existing {
+		t.Fatalf("open: resumed=%v, err=%v", resumed, err)
+	}
+	t.Cleanup(func() { _ = j.FlushAndKeep() })
+	if !existing {
+		if err := j.SetAPFSSnapshotIdentity("snapshot", testSnapshotUUID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := j.BindSnapshot("snapshot", testSnapshotUUID, 100); err != nil {
+		t.Fatal(err)
+	}
+	return j
+}
+
+func TestResumeJournalRequireExistingPreservesWAL(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "resume.wal")
+	h := ResumeHeader{RepoID: "repo", Selection: "selection", VolumePath: "/data"}
+	if _, _, err := OpenExistingResumeJournal(p, h); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("missing journal: %v", err)
+	}
+	if _, err := os.Stat(p); !os.IsNotExist(err) {
+		t.Fatal("created missing checkpoint")
+	}
+	j := openBoundJournal(t, p, h, false)
+	if err := j.FlushAndKeep(); err != nil {
+		t.Fatal(err)
+	}
+	before, err := os.ReadFile(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, mismatch := range []ResumeHeader{
+		{RepoID: "other", Selection: h.Selection, VolumePath: h.VolumePath},
+		{RepoID: h.RepoID, Selection: "other", VolumePath: h.VolumePath},
+		{RepoID: h.RepoID, Selection: h.Selection, VolumePath: "/other"},
+	} {
+		if _, _, err := OpenExistingResumeJournal(p, mismatch); err == nil {
+			t.Fatal("accepted incompatible checkpoint")
+		}
+	}
+	if err := openBoundJournal(t, p, h, true).FlushAndKeep(); err != nil {
+		t.Fatal(err)
+	}
+	if after, err := os.ReadFile(p); err != nil || !bytes.Equal(before, after) {
+		t.Fatalf("opening checkpoint changed WAL: %v", err)
+	}
+}
+
+func TestResumeJournalOffsetsDuplicatesAndCollision(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "resume.wal")
+	h := ResumeHeader{RepoID: "repo", Selection: "selection"}
+	j := openBoundJournal(t, p, h, false)
+	const escaped = "/引号\"\\&\n"
+	record := func(path string, inode uint64) {
+		t.Helper()
+		n := &data.Node{Name: "entry", Type: data.NodeTypeFile, Inode: inode}
+		if err := j.RecordCompletedFile(path, "/source", 100, n); err != nil {
+			t.Fatal(err)
+		}
+	}
+	record(escaped, 1)
+	record("/plain", 2)
+	record(escaped, 3)
+	if err := j.FlushAndKeep(); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw = bytes.ReplaceAll(raw, []byte("\n"), []byte("\r\n\n"))
+	if err := os.WriteFile(p, append(raw, []byte(`{"crc32c":`)...), 0600); err != nil {
+		t.Fatal(err)
+	}
+	j = openBoundJournal(t, p, h, true)
+	if j.FileCount() != 2 {
+		t.Fatalf("unexpected index size %d", j.FileCount())
+	}
+	record("/after", 4)
+	if n, ok := j.LookupCompletedFile("/after", "/source", 100); !ok || n.Inode != 4 {
+		t.Fatal("bad append offset after torn frame")
+	}
+	if err := j.FlushAndKeep(); err != nil {
+		t.Fatal(err)
+	}
+	j = openBoundJournal(t, p, h, true)
+	for path, inode := range map[string]uint64{escaped: 3, "/plain": 2, "/after": 4} {
+		if n, ok := j.LookupCompletedFile(path, "/source", 100); !ok || n.Inode != inode {
+			t.Fatalf("incorrect replay for %q", path)
+		}
+	}
+	// Force two paths with the same source to share an index slot.
+	loc := j.files[maphash.String(j.seed, "/plain")]
+	j.files[maphash.String(j.seed, escaped)] = loc
+	if _, ok := j.LookupCompletedFile(escaped, "/source", 100); ok {
+		t.Fatal("hash collision returned another path")
+	}
+	// Damage a valid JSON value after indexing. Lookup must recheck the CRC.
+	f, err := os.OpenFile(p, os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	pos := bytes.Index(raw[loc.offset:][:loc.size], []byte("entry"))
+	if pos < 0 {
+		t.Fatal("missing test node")
+	}
+	if _, err := f.WriteAt([]byte("E"), loc.offset+int64(pos)); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := j.LookupCompletedFile("/plain", "/source", 100); ok {
+		t.Fatal("reused corrupt node")
+	}
+}
+
+func TestResumeJournalConcurrentLookupAndAppend(t *testing.T) {
+	j := openBoundJournal(t, filepath.Join(t.TempDir(), "resume.wal"), ResumeHeader{RepoID: "repo"}, false)
+	n := &data.Node{Name: "file", Type: data.NodeTypeFile, Inode: 42}
+	if err := j.RecordCompletedFile("/file", "/source", 100, n); err != nil {
+		t.Fatal(err)
+	}
+	var wg sync.WaitGroup
+	for range 4 {
+		wg.Go(func() {
+			for range 50 {
+				got, ok := j.LookupCompletedFile("/file", "/source", 100)
+				if !ok || got.Inode != 42 {
+					t.Error("invalid concurrent lookup")
+					return
+				}
+				got.Inode = 0 // callers must get independent nodes
+			}
+		})
+	}
+	for range 50 {
+		if err := j.RecordCompletedFile("/file", "/source", 100, n); err != nil {
+			t.Error(err)
+			break
+		}
+	}
+	wg.Wait()
+}
+
+func TestResumeJournalSnapshotChangeClearsIndex(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "resume.wal")
+	h := ResumeHeader{RepoID: "repo", Selection: "selection"}
+	j := openBoundJournal(t, p, h, false)
+	if err := j.RecordCompletedFile("/old", "/source", 100, &data.Node{Type: data.NodeTypeFile}); err != nil {
+		t.Fatal(err)
+	}
+	// Simulate a concatenated WAL with a second identity under the same name.
+	next := j.Header
+	next.APFSSnapshotUUID = "BBBBBBBB-1234-4567-89AB-0123456789AB"
+	if err := j.appendLocked(journalEntry{Kind: "header", Header: &next}); err != nil {
+		t.Fatal(err)
+	}
+	if err := j.FlushAndKeep(); err != nil {
+		t.Fatal(err)
+	}
+	j, resumed, err := OpenExistingResumeJournal(p, h)
+	if err != nil || !resumed {
+		t.Fatalf("reopen: %v %v", resumed, err)
+	}
+	defer j.FlushAndKeep()
+	if err := j.BindSnapshot(next.APFSSnapshotName, next.APFSSnapshotUUID, 100); err != nil {
+		t.Fatal(err)
+	}
+	if j.FileCount() != 0 {
+		t.Fatal("inherited files from another snapshot UUID")
+	}
 }

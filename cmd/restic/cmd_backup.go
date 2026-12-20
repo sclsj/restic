@@ -113,6 +113,7 @@ type BackupOptions struct {
 	FSEventsAutoStart     bool
 	Resume                bool
 	ResumeJournalPath     string
+	RequireResume         bool
 	APFSSparse            bool
 	APFSCloneDedupe       bool
 	APFSSnapshotDiff      bool
@@ -181,6 +182,7 @@ func (opts *BackupOptions) AddFlags(f *pflag.FlagSet) {
 		f.BoolVar(&opts.Notify, "notify", false, "send a macOS Notification Center alert when backup finishes or fails")
 	}
 	f.BoolVar(&opts.Resume, "resume", true, "resume interrupted full or incremental backups using the local WAL checkpoint journal")
+	f.BoolVar(&opts.RequireResume, "require-resume", false, "require a compatible APFS checkpoint and retain its journal and mounted snapshot even after success")
 	f.StringVar(&opts.ResumeJournalPath, "resume-journal", "", "override path to resumable backup checkpoint WAL")
 	f.StringVar(&opts.StorageProfile, "storage-profile", "auto", "optimize pack size, workers, and retry backoff for measured remote profile (auto|box|onedriveb|none)")
 	f.BoolVar(&opts.SkipIfUnchanged, "skip-if-unchanged", false, "skip snapshot creation if identical to parent snapshot")
@@ -341,8 +343,15 @@ func readFilenamesRaw(r io.Reader) (names []string, err error) {
 	}
 }
 
+func (opts BackupOptions) canResume() bool {
+	return runtime.GOOS == "darwin" && opts.UseFsSnapshot && opts.Resume && !opts.DryRun && !opts.Stdin && !opts.StdinCommand
+}
+
 // Check returns an error when an invalid combination of options was set.
 func (opts BackupOptions) Check(gopts global.Options, args []string) error {
+	if opts.RequireResume && !opts.canResume() {
+		return errors.Fatal("--require-resume needs an APFS snapshot backup with --resume enabled and without --dry-run")
+	}
 	if opts.APFSSnapshotDiff && (!opts.UseFsSnapshot || opts.Stdin || opts.StdinCommand) {
 		return errors.Fatal("--apfs-snapshot-diff requires an APFS filesystem snapshot and file or directory targets")
 	}
@@ -682,7 +691,7 @@ func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, te
 	var resumeJournal *archiver.ResumeJournal
 	var resumeSnapName string
 	var resumeSnapUUID string
-	if runtime.GOOS == "darwin" && opts.UseFsSnapshot && opts.Resume && !opts.DryRun && !opts.Stdin && !opts.StdinCommand {
+	if opts.canResume() {
 		repoIDStr := repo.Config().ID.String()
 		selection := computeBackupSelectionFingerprint(opts, canonicalizeFSEventsTargets(targets), targets...)
 		jPath := opts.ResumeJournalPath
@@ -691,7 +700,11 @@ func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, te
 			if err != nil { return err }
 			jPath = filepath.Join(cache, "restic", "resume", repoIDStr+"-"+selection+".wal")
 		}
-		if j, resumed, jErr := archiver.OpenResumeJournal(jPath, archiver.ResumeHeader{
+		openJournal := archiver.OpenResumeJournal
+		if opts.RequireResume {
+			openJournal = archiver.OpenExistingResumeJournal
+		}
+		if j, resumed, jErr := openJournal(jPath, archiver.ResumeHeader{
 			RepoID:     repoIDStr,
 			Selection:  selection,
 			VolumePath: opts.APFSSnapshotVolume,
@@ -702,7 +715,7 @@ func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, te
 				resumeSnapUUID = j.Header.APFSSnapshotUUID
 				if !gopts.JSON {
 					printer.P("resume: restored checkpoint journal (%d files, %d packs committed, snapshot=%s)\n",
-						len(j.Files), len(j.Packs), resumeSnapName)
+						j.FileCount(), len(j.Packs), resumeSnapName)
 				}
 			}
 			defer func() {
@@ -739,7 +752,7 @@ func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, te
 			VolumePath:      opts.APFSSnapshotVolume,
 			ExistingName:    resumeSnapName,
 			ExistingUUID:    resumeSnapUUID,
-			KeepOnInterrupt: opts.KeepAPFSSnapshotOnErr,
+			KeepOnInterrupt: opts.RequireResume || opts.KeepAPFSSnapshotOnErr,
 			MessageHandler: func(msg string, args ...any) {
 				if !gopts.JSON {
 					printer.P(msg, args...)
@@ -1055,7 +1068,9 @@ func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, te
 	// A successful repository publication alone does not establish a complete
 	// source. Keep the resume state if workers or source reads failed.
 	complete := success.Load() && werr == nil
-	if complete && !opts.DryRun {
+	// A required checkpoint belongs to the caller. Leave both the WAL and
+	// the mount available for verification even after publication.
+	if complete && !opts.DryRun && !opts.RequireResume {
 		if resumeJournal != nil {
 			if err := resumeJournal.CloseAndRemove(); err != nil {
 				printer.E("warning: unable to remove completed resume journal: %v",err)

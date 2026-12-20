@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/restic/restic/internal/errors"
+	"github.com/restic/restic/internal/global"
 	rtest "github.com/restic/restic/internal/test"
 )
 
@@ -138,4 +139,23 @@ func TestReadFilenamesRaw(t *testing.T) {
 	rtest.Assert(t, err != nil, "no error for zero byte")
 	rtest.Assert(t, strings.Contains(err.Error(), "zero byte"),
 		"wrong error message: %v", err.Error())
+}
+
+func TestRequireResumeOptions(t *testing.T) {
+	for _, opts := range []BackupOptions{
+		{Resume: true},
+		{UseFsSnapshot: true},
+		{UseFsSnapshot: true, Resume: true, DryRun: true},
+		{UseFsSnapshot: true, Resume: true, Stdin: true},
+		{UseFsSnapshot: true, Resume: true, StdinCommand: true},
+	} {
+		opts.RequireResume = true
+		if err := opts.Check(global.Options{}, nil); err == nil || !strings.Contains(err.Error(), "--require-resume") {
+			t.Fatalf("expected --require-resume error, got %v", err)
+		}
+	}
+	opts := BackupOptions{UseFsSnapshot: true, Resume: true, RequireResume: true}
+	if err := opts.Check(global.Options{}, nil); (err == nil) != (runtime.GOOS == "darwin") {
+		t.Fatalf("unexpected platform eligibility: %v", err)
+	}
 }

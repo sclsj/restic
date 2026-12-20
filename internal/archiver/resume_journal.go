@@ -2,13 +2,16 @@ package archiver
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/json"
 	"errors"
-	"io"
 	"fmt"
 	"hash/crc32"
+	"hash/maphash"
+	"io"
 	"os"
 	"path/filepath"
+	"strconv"
 	"sync"
 	"time"
 
@@ -23,13 +26,15 @@ var journalCRC32CTable = crc32.MakeTable(crc32.Castagnoli)
 // Pack and provider upload-session record types are reserved metadata; the rclone
 // transport does not implement cross-process multipart upload continuation.
 type ResumeJournal struct {
-	mu                 sync.Mutex
+	mu                 sync.RWMutex
 	path               string
 	file               *os.File
 	stateLock          *os.File
 	Header             ResumeHeader
-	Files              map[string]*data.Node
-	FileSources        map[string]string
+	files              map[uint64]journalLocation
+	seed               maphash.Seed
+	end                int64
+	needsSeparator     bool
 	Packs              map[restic.ID]int64
 	UploadTokens       map[string]UploadSessionState
 	activeSnapshotName string
@@ -79,8 +84,109 @@ type journalFrame struct {
 	Payload json.RawMessage `json:"payload"`
 }
 
+// The WAL itself is the node store. A hash is only a hint: lookup checks
+// the full archive and source paths after reading and verifying the frame.
+type journalLocation struct {
+	offset int64
+	size   int
+}
+
+func (j *ResumeJournal) FileCount() int {
+	j.mu.RLock()
+	defer j.mu.RUnlock()
+	return len(j.files)
+}
+
+// Avoid copying and parsing the entire payload twice for frames produced by
+// appendLocked. Other JSON layouts still go through the regular decoder.
+func journalPayload(line []byte) []byte {
+	if body, ok := bytes.CutPrefix(line, []byte(`{"crc32c":`)); ok {
+		sum, tail, found := bytes.Cut(body, []byte(`,"payload":`))
+		payload, closed := bytes.CutSuffix(tail, []byte("}"))
+		if found && closed && len(sum) <= 10 {
+			if n, err := strconv.ParseUint(string(sum), 10, 32); err == nil && uint32(n) == crc32.Checksum(payload, journalCRC32CTable) {
+				return payload
+			}
+		}
+	}
+	var f journalFrame
+	if json.Unmarshal(line, &f) != nil || crc32.Checksum(f.Payload, journalCRC32CTable) != f.CRC32C {
+		return nil
+	}
+	return f.Payload
+}
+
+// Most paths need no JSON unescaping. Defer decoding the node (potentially
+// millions of chunk IDs) until the archiver asks for that specific file.
+func (j *ResumeJournal) indexFrame(line []byte, loc journalLocation, expected ResumeHeader, resumed bool) bool {
+	payload := journalPayload(line)
+	if len(payload) == 0 {
+		return resumed
+	}
+	if rest, ok := bytes.CutPrefix(payload, []byte(`{"kind":"file","path":"`)); ok {
+		if !resumed {
+			return false
+		}
+		if end := bytes.IndexAny(rest, "\\\""); end > 0 && rest[end] == '"' {
+			j.files[maphash.Bytes(j.seed, rest[:end])] = loc
+			return true
+		}
+	}
+	// Escaped paths and alternate JSON layouts still need unescaping, but
+	// decoding their full node during replay would defeat lazy loading.
+	var e struct {
+		Kind, Path string
+		Header     *ResumeHeader
+		PackID     *restic.ID `json:"pack_id"`
+		PackLen    int64      `json:"pack_len"`
+		Session    *UploadSessionState
+	}
+	if json.Unmarshal(payload, &e) != nil {
+		return resumed
+	}
+	switch e.Kind {
+	case "header":
+		h := e.Header
+		valid := h != nil && h.Version == 4 && h.APFSSnapshotUUID != "" && h.APFSSnapshotName != "" &&
+			h.RepoID == expected.RepoID && h.Selection == expected.Selection &&
+			(expected.VolumePath == "" || h.VolumePath == expected.VolumePath)
+		if !valid || !resumed || j.Header.APFSSnapshotName != h.APFSSnapshotName || j.Header.APFSSnapshotUUID != h.APFSSnapshotUUID || j.Header.VolumePath != h.VolumePath {
+			clear(j.files)
+			clear(j.Packs)
+			clear(j.UploadTokens)
+		}
+		j.Header = expected
+		if valid {
+			j.Header = *h
+		}
+		return valid
+	case "file":
+		if resumed && e.Path != "" {
+			j.files[maphash.String(j.seed, e.Path)] = loc
+		}
+	case "pack":
+		if resumed && e.PackID != nil {
+			j.Packs[*e.PackID] = e.PackLen
+		}
+	case "upload_session":
+		if resumed && e.Session != nil {
+			j.UploadTokens[e.Session.PackTempID] = *e.Session
+		}
+	}
+	return resumed
+}
+
 // OpenResumeJournal loads an existing WAL checkpoint journal or initializes a new one.
 func OpenResumeJournal(path string, expectedHeader ResumeHeader) (*ResumeJournal, bool, error) {
+	return openResumeJournal(path, expectedHeader, false)
+}
+
+// OpenExistingResumeJournal refuses to replace a missing or incompatible WAL.
+func OpenExistingResumeJournal(path string, expectedHeader ResumeHeader) (*ResumeJournal, bool, error) {
+	return openResumeJournal(path, expectedHeader, true)
+}
+
+func openResumeJournal(path string, expectedHeader ResumeHeader, requireExisting bool) (*ResumeJournal, bool, error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
 		return nil, false, err
 	}
@@ -93,7 +199,9 @@ func OpenResumeJournal(path string, expectedHeader ResumeHeader) (*ResumeJournal
 	}
 	opened := false
 	defer func() {
-		if !opened { _ = stateLock.Close() }
+		if !opened {
+			_ = stateLock.Close()
+		}
 	}()
 	if fi, err := os.Lstat(path); err == nil && !fi.Mode().IsRegular() {
 		return nil, false, fmt.Errorf("resume journal must be a regular file: %q", path)
@@ -101,110 +209,83 @@ func OpenResumeJournal(path string, expectedHeader ResumeHeader) (*ResumeJournal
 		return nil, false, err
 	}
 	j := &ResumeJournal{
-		stateLock: stateLock,
+		stateLock:    stateLock,
 		path:         path,
 		Header:       expectedHeader,
-		Files:        make(map[string]*data.Node, 4096),
-		FileSources:  make(map[string]string, 4096),
+		files:        make(map[uint64]journalLocation, 4096),
+		seed:         maphash.MakeSeed(),
 		Packs:        make(map[restic.ID]int64, 512),
 		UploadTokens: make(map[string]UploadSessionState, 16),
 	}
 
-	resumed := false
-	if existing, err := os.Open(path); err == nil {
-		sc := bufio.NewScanner(existing)
-		sc.Buffer(make([]byte, 64*1024), 16*1024*1024)
-		for sc.Scan() {
-			line := sc.Bytes()
-			var e journalEntry
-			var frame journalFrame
-			if err := json.Unmarshal(line, &frame); err == nil && len(frame.Payload) > 0 {
-				if crc32.Checksum(frame.Payload, journalCRC32CTable) != frame.CRC32C {
-					// Reject corrupted WAL line failing Castagnoli CRC32C verification.
-					continue
-				}
-				if err := json.Unmarshal(frame.Payload, &e); err != nil {
-					continue
-				}
-			} else {
-				// Old unframed records and torn frames cannot certify a source.
-				continue
-			}
-			switch e.Kind {
-			case "header":
-				// Only resume WALs bound to the same repository and a non-empty immutable
-				// APFS snapshot (never reuse file entries recorded on a mutable live filesystem).
-				if e.Header != nil &&
-					e.Header.Version == 4 &&
-					e.Header.APFSSnapshotUUID != "" &&
-					e.Header.RepoID == expectedHeader.RepoID &&
-					e.Header.Selection == expectedHeader.Selection &&
-					e.Header.APFSSnapshotName != "" &&
-					(expectedHeader.VolumePath == "" || e.Header.VolumePath == "" || e.Header.VolumePath == expectedHeader.VolumePath) {
-					if !resumed || j.Header.APFSSnapshotName != e.Header.APFSSnapshotName || j.Header.APFSSnapshotUUID != e.Header.APFSSnapshotUUID || j.Header.VolumePath != e.Header.VolumePath {
-						clear(j.Files); clear(j.FileSources); clear(j.Packs); clear(j.UploadTokens)
-					}
-					j.Header = *e.Header
-					resumed = true
-				} else {
-					resumed = false
-					j.Header = expectedHeader
-					clear(j.Files); clear(j.FileSources); clear(j.Packs); clear(j.UploadTokens)
-				}
-			case "file":
-				if resumed && e.Path != "" && e.Node != nil {
-					j.Files[e.Path] = e.Node
-					if e.SourcePath != "" {
-						j.FileSources[e.Path] = e.SourcePath
-					}
-				}
-			case "pack":
-				if resumed && e.PackID != nil {
-					j.Packs[*e.PackID] = e.PackLen
-				}
-			case "upload_session":
-				if resumed && e.Session != nil {
-					j.UploadTokens[e.Session.PackTempID] = *e.Session
-				}
-			}
-		}
-		scanErr := sc.Err()
-		_ = existing.Close()
-		if scanErr != nil { return nil, false, scanErr }
-	} else if !os.IsNotExist(err) {
-		return nil, false, err
-	}
-
-	flags := os.O_CREATE | os.O_WRONLY | os.O_APPEND
-	if !resumed {
-		j.Files = make(map[string]*data.Node, 4096)
-		j.FileSources = make(map[string]string, 4096)
-		j.Packs = make(map[restic.ID]int64, 512)
-		j.UploadTokens = make(map[string]UploadSessionState, 16)
-		flags = os.O_CREATE | os.O_WRONLY | os.O_TRUNC
+	flags := os.O_RDWR | os.O_APPEND
+	if !requireExisting {
+		flags |= os.O_CREATE
 	}
 	f, err := os.OpenFile(path, flags, 0600)
 	if err != nil {
 		return nil, false, fmt.Errorf("resume journal open %q: %w", path, err)
 	}
+	defer func() {
+		if !opened {
+			_ = f.Close()
+		}
+	}()
 	j.file = f
-
+	resumed, err := j.replay(f, expectedHeader)
+	if err != nil {
+		return nil, false, err
+	}
 	if !resumed {
+		if requireExisting {
+			return nil, false, fmt.Errorf("no compatible snapshot checkpoint in %q; journal left intact", path)
+		}
+		if err := f.Truncate(0); err != nil {
+			return nil, false, err
+		}
+		j.end = 0
+		j.needsSeparator = false
 		j.Header.Version = 4
 		if j.Header.StartedAt.IsZero() {
 			j.Header.StartedAt = time.Now()
 		}
 		if err := j.appendLocked(journalEntry{Kind: "header", Header: &j.Header}); err != nil {
-			_ = f.Close()
 			return nil, false, err
 		}
-	} else {
-		// Separate the next frame from a possibly torn final line.
-		if _, err := f.WriteString("\n"); err != nil { _ = f.Close(); return nil, false, err }
 	}
 
 	opened = true
 	return j, resumed, nil
+}
+
+// replay indexes byte offsets without modifying the WAL. ReadSlice borrows
+// the buffer for ordinary records. Only oversized records need a separate copy.
+func (j *ResumeJournal) replay(r io.Reader, expected ResumeHeader) (bool, error) {
+	br := bufio.NewReaderSize(r, 256*1024)
+	resumed := false
+	for {
+		line, err := br.ReadSlice('\n')
+		if err == bufio.ErrBufferFull {
+			buf := append([]byte(nil), line...)
+			for err == bufio.ErrBufferFull {
+				line, err = br.ReadSlice('\n')
+				buf = append(buf, line...)
+			}
+			line = buf
+		}
+		if err != nil && !errors.Is(err, io.EOF) {
+			return false, err
+		}
+		trimmed := bytes.TrimRight(line, "\r\n")
+		if len(trimmed) > 0 {
+			resumed = j.indexFrame(trimmed, journalLocation{j.end, len(trimmed)}, expected, resumed)
+		}
+		j.end += int64(len(line))
+		if err != nil {
+			j.needsSeparator = len(line) != 0
+			return resumed, nil
+		}
+	}
 }
 
 func (j *ResumeJournal) appendLocked(entry journalEntry) error {
@@ -224,16 +305,38 @@ func (j *ResumeJournal) appendLocked(entry journalEntry) error {
 		return fmt.Errorf("resume journal is closed")
 	}
 	b = append(b, '\n')
+	// A torn tail (including a short write in this process) must never
+	// swallow the next frame. Defer the separator until an actual append.
+	if j.needsSeparator {
+		n, err := j.file.WriteString("\n")
+		j.end += int64(n)
+		if err != nil {
+			return err
+		}
+		j.needsSeparator = false
+	}
+	loc := journalLocation{j.end, len(b) - 1}
 	n, err := j.file.Write(b)
-	if err == nil && n != len(b) { err = io.ErrShortWrite }
+	j.end += int64(n)
+	j.needsSeparator = n > 0 && n < len(b)
+	if err == nil && n != len(b) {
+		err = io.ErrShortWrite
+	}
+	if err == nil && entry.Kind == "file" {
+		j.files[maphash.String(j.seed, entry.Path)] = loc
+	}
 	return err
 }
 
 // SetAPFSSnapshotIdentity durably binds this WAL to a persistent APFS UUID.
 // Neither a snapshot name nor a mount device number alone is sufficient.
 func (j *ResumeJournal) SetAPFSSnapshotIdentity(name, uuid string) error {
-	if j == nil { return nil }
-	if name == "" || uuid == "" { return fmt.Errorf("missing snapshot identity") }
+	if j == nil {
+		return nil
+	}
+	if name == "" || uuid == "" {
+		return fmt.Errorf("missing snapshot identity")
+	}
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	if j.Header.APFSSnapshotName != "" && (j.Header.APFSSnapshotName != name || j.Header.APFSSnapshotUUID != uuid) {
@@ -242,15 +345,21 @@ func (j *ResumeJournal) SetAPFSSnapshotIdentity(name, uuid string) error {
 	next := j.Header
 	next.APFSSnapshotName = name
 	next.APFSSnapshotUUID = uuid
-	if err := j.appendLocked(journalEntry{Kind:"header", Header:&next}); err != nil { return err }
-	if err := j.file.Sync(); err != nil { return err }
+	if err := j.appendLocked(journalEntry{Kind: "header", Header: &next}); err != nil {
+		return err
+	}
+	if err := j.file.Sync(); err != nil {
+		return err
+	}
 	j.Header = next
 	return nil
 }
 
 // BindSnapshot accepts only the persistent identity already stored in the WAL.
 func (j *ResumeJournal) BindSnapshot(name, uuid string, deviceID uint64) error {
-	if j == nil { return nil }
+	if j == nil {
+		return nil
+	}
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	j.activeSnapshotName = ""
@@ -291,23 +400,27 @@ func (j *ResumeJournal) LookupCompletedFile(snPath, absSourcePath string, fileDe
 	if j == nil || absSourcePath == "" {
 		return nil, false
 	}
-	j.mu.Lock()
-	defer j.mu.Unlock()
+	j.mu.RLock()
+	defer j.mu.RUnlock()
 	if j.activeSnapshotName == "" || j.activeSnapshotUUID == "" || j.Header.APFSSnapshotName != j.activeSnapshotName || j.Header.APFSSnapshotUUID != j.activeSnapshotUUID {
 		return nil, false
 	}
 	if j.snapshotDevice == 0 || fileDeviceID != j.snapshotDevice {
 		return nil, false
 	}
-	n, ok := j.Files[snPath]
-	if !ok || n == nil {
+	loc, ok := j.files[maphash.String(j.seed, snPath)]
+	if !ok || j.file == nil {
 		return nil, false
 	}
-	recordedSrc, hasSrc := j.FileSources[snPath]
-	if !hasSrc || recordedSrc != absSourcePath {
+	line := make([]byte, loc.size)
+	if _, err := j.file.ReadAt(line, loc.offset); err != nil {
 		return nil, false
 	}
-	return n, true
+	var e journalEntry
+	if json.Unmarshal(journalPayload(line), &e) != nil || e.Kind != "file" || e.Path != snPath || e.SourcePath != absSourcePath || e.Node == nil || e.Node.Type != data.NodeTypeFile {
+		return nil, false
+	}
+	return e.Node, true
 }
 
 // RecordCompletedFile checkpoints a fully uploaded file node to the WAL only when it was
@@ -324,10 +437,7 @@ func (j *ResumeJournal) RecordCompletedFile(snPath, absSourcePath string, fileDe
 	if j.snapshotDevice == 0 || fileDeviceID != j.snapshotDevice {
 		return nil
 	}
-	if err := j.appendLocked(journalEntry{Kind: "file", Path: snPath, SourcePath: absSourcePath, Node: node}); err != nil { return err }
-	j.Files[snPath] = node
-	j.FileSources[snPath] = absSourcePath
-	return nil
+	return j.appendLocked(journalEntry{Kind: "file", Path: snPath, SourcePath: absSourcePath, Node: node})
 }
 
 // RecordCommittedPack records an immutable pack flushed to the remote backend and fsyncs.
@@ -366,10 +476,14 @@ func (j *ResumeJournal) FlushAndKeep() error {
 }
 
 func (j *ResumeJournal) close(remove bool) error {
-	if j == nil { return nil }
+	if j == nil {
+		return nil
+	}
 	j.mu.Lock()
 	defer j.mu.Unlock()
-	if j.stateLock == nil { return nil }
+	if j.stateLock == nil {
+		return nil
+	}
 	var err error
 	if j.file != nil {
 		err = errors.Join(j.file.Sync(), j.file.Close())
@@ -377,7 +491,9 @@ func (j *ResumeJournal) close(remove bool) error {
 	}
 	if remove && err == nil {
 		err = os.Remove(j.path)
-		if os.IsNotExist(err) { err = nil }
+		if os.IsNotExist(err) {
+			err = nil
+		}
 	}
 	err = errors.Join(err, j.stateLock.Close())
 	j.stateLock = nil

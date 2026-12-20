@@ -36,7 +36,6 @@ type fileSaver struct {
 	APFSSparse       bool
 	APFSCloneCache   *apfs.CloneExtentCache
 	ResumeJournal    *ResumeJournal
-	VerifyBlobExists func(id restic.ID) bool
 	VerifyNodeContent func(*data.Node) bool
 	Abs              func(string) (string, error)
 }
@@ -258,23 +257,16 @@ func (s *fileSaver) saveFile(ctx context.Context, chnker restic.Chunker, chunkSt
 	if s.ResumeJournal != nil && absSource != "" {
 		if prevNode, ok := s.ResumeJournal.LookupCompletedFile(snPath, absSource, rawDeviceID); ok &&
 			prevNode.Size == node.Size && prevNode.Inode == node.Inode && prevNode.DeviceID == node.DeviceID {
-			allPresent := s.VerifyNodeContent != nil && s.VerifyNodeContent(prevNode)
-			if s.VerifyBlobExists != nil {
-				for _, id := range prevNode.Content {
-					if !s.VerifyBlobExists(id) {
-						allPresent = false
-						debug.Log("resume: journaled file %q missing blob %s in remote index; re-uploading", snPath, id.Str())
-						break
-					}
-				}
-			}
-			if allPresent {
+			// The layout verifier checks every referenced blob and its size in
+			// one pass, including the stored extents of legacy sparse files.
+			if s.VerifyNodeContent != nil && s.VerifyNodeContent(prevNode) {
 				_ = f.Close()
 				fnr.node = prevNode
 				finishReading()
 				finish(fnr)
 				return
 			}
+			debug.Log("resume: missing blob or invalid layout for %q; re-reading", snPath)
 		}
 	}
 

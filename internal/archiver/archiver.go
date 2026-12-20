@@ -981,10 +981,6 @@ func (arch *Archiver) runWorkers(ctx context.Context, wg *errgroup.Group, upload
 	arch.fileSaver.ResumeJournal = arch.Options.ResumeJournal
 	arch.fileSaver.Abs = arch.FS.Abs
 	arch.fileSaver.VerifyNodeContent = arch.allBlobsPresent
-	arch.fileSaver.VerifyBlobExists = func(id restic.ID) bool {
-		_, ok := arch.Repo.LookupBlobSize(restic.BlobHandle{Type: restic.DataBlob, ID: id})
-		return ok
-	}
 
 	arch.treeSaver = newTreeSaver(ctx, wg, arch.Options.SaveTreeConcurrency, uploader, arch.Error)
 }
