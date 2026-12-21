@@ -102,3 +102,10 @@ func TestStagedLoadAndIncrementalReads(t *testing.T) {
 	}))
 	rtest.Equals(t, restic.NewIDSet(first, second), mi.IDs())
 }
+
+func TestLoadCapacityHint(t *testing.T) {
+	rtest.Equals(t, 0, loadCapacityHint(0, ^uint64(0)))
+	rtest.Equals(t, 10000000, loadCapacityHint(800000, 200))
+	rtest.Equals(t, 16, loadCapacityHint(1, ^uint64(0)))
+	rtest.Equals(t, 1<<24, loadCapacityHint(^uint(0), ^uint64(0)))
+}

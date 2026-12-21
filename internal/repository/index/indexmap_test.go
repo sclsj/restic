@@ -250,7 +250,7 @@ func TestIndexBlockGrowthDoesNotCopyLargeBlocks(t *testing.T) {
 	h.preallocate(1 << 20)
 	e, _ := h.Alloc()
 	h.preallocate(1 << 24)
-	if h.Ref(0) != e || h.blockSize != 1024 {
+	if h.Ref(0) != e || h.blockSize != 4096 {
 		t.Fatal("large index growth copied existing blocks")
 	}
 }
@@ -269,4 +269,20 @@ func TestMergeEntryDropsOnlyIdenticalLocations(t *testing.T) {
 	}
 	rtest.Equals(t, uint(6), m.len())
 	rtest.Equals(t, 1, len(m.wide))
+}
+
+func TestIndexBlockTransition(t *testing.T) {
+	h := newHAT()
+	for i := range uint(70000) {
+		e, n := h.Alloc()
+		if n != i {
+			t.Fatal(n)
+		}
+		e.sizes = uint64(i + 1)
+	}
+	for i := range h.Size() {
+		if h.Ref(i).sizes != uint64(i+1) {
+			t.Fatalf("lost entry %d", i)
+		}
+	}
 }

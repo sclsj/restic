@@ -385,40 +385,40 @@ func (h *hashedArrayTree) Size() uint {
 }
 
 func (h *hashedArrayTree) preallocate(numEntries uint) {
-	idx, _ := h.index(numEntries - 1)
-	// Once blocks reach 48 KiB grow only the pointer slice. Copying all
-	// preceding entries at each power of four spikes memory during loads.
-	for int(idx) >= len(h.blockList) {
-		if h.blockSize >= 1024 {
-			blocks := make([][]indexEntry, max(2*len(h.blockList), int(idx)+1))
-			copy(blocks, h.blockList)
-			h.blockList = blocks
+	if numEntries == 0 || (numEntries-1)>>h.maskShift < uint(len(h.blockList)) {
+		return
+	}
+
+	// Keep the directory of block pointers small enough for random lookups.
+	// Switch to 192 KiB blocks just once after 65,536 entries. From there
+	// on, growth copies only pointers, regardless of the repository size.
+	old := h.blockList
+	oldSize := h.blockSize
+	for h.blockSize < 256 && h.blockSize*h.blockSize < numEntries {
+		h.blockSize *= 2
+		h.maskShift++
+	}
+	if h.blockSize == 256 && numEntries > 256*256 {
+		h.blockSize = 4096
+		h.maskShift = 12
+	}
+	h.mask = h.blockSize - 1
+	last, _ := h.index(numEntries - 1)
+	if oldSize == h.blockSize {
+		h.blockList = make([][]indexEntry, max(2*len(old), int(last)+1))
+		copy(h.blockList, old)
+		return
+	}
+	h.blockList = make([][]indexEntry, max(min(h.blockSize, 256), last+1))
+	for i, src := range old {
+		if src == nil {
 			break
 		}
-		// blockList is too short -> double list and block size
-		h.blockSize *= 2
-		h.mask = h.mask*2 + 1
-		h.maskShift++
-		idx = idx / 2
-
-		oldBlocks := h.blockList
-		h.blockList = make([][]indexEntry, h.blockSize)
-
-		// pairwise merging of blocks
-		for i := 0; i < len(oldBlocks); i += 2 {
-			if oldBlocks[i] == nil && oldBlocks[i+1] == nil {
-				// merged all blocks with data. Grow will allocate the block later on
-				break
-			}
-			block := make([]indexEntry, 0, h.blockSize)
-			block = append(block, oldBlocks[i]...)
-			block = append(block, oldBlocks[i+1]...)
-			// make sure to set the correct length as not all old blocks may contain entries yet
-			h.blockList[i/2] = block[0:h.blockSize]
-			// allow GC
-			oldBlocks[i] = nil
-			oldBlocks[i+1] = nil
+		idx, sub := h.index(uint(i) * oldSize)
+		if sub == 0 {
+			h.blockList[idx] = make([]indexEntry, h.blockSize)
 		}
+		copy(h.blockList[idx][sub:], src)
 	}
 }
 

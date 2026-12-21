@@ -308,6 +308,17 @@ func (mi *MasterIndex) mergeFinalIndexes() error {
 	return nil
 }
 
+const loadSampleFiles = 16
+
+// Cap speculative growth at 16 times the observed count and 32 MiB of
+// bucket heads per blob type on 64-bit hosts, even for huge listings.
+func loadCapacityHint(seen uint, files uint64) int {
+	const limit = 1 << 24
+	sample := uint64(min(seen, limit))
+	listing := min(files, 16*loadSampleFiles)
+	return int(min(sample*listing/loadSampleFiles, limit))
+}
+
 func (mi *MasterIndex) Load(ctx context.Context, r restic.ListerLoaderUnpacked, p restic.Counter, cb func(id restic.ID, idx *Index, err error) error) error {
 	defer p.Done()
 	indexList, err := restic.MemorizeList(ctx, r, restic.IndexFile)
@@ -349,7 +360,19 @@ func (mi *MasterIndex) Load(ctx context.Context, r restic.ListerLoaderUnpacked, 
 		if idx == nil {
 			return nil
 		}
-		return staged.merge(idx)
+		if err := staged.merge(idx); err != nil {
+			return err
+		}
+		// Use authenticated, deduplicated counts for sizing. Ignore
+		// advertised backend sizes. Only reserve buckets and block pointers. A skewed
+		// sample never affects correctness or limits subsequent growth.
+		if len(staged.ids) == loadSampleFiles && numIndexFiles > loadSampleFiles {
+			for typ := range staged.byType {
+				m := &staged.byType[typ]
+				m.preallocate(loadCapacityHint(m.len(), numIndexFiles))
+			}
+		}
+		return nil
 	})
 
 	if err != nil {
