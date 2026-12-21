@@ -62,7 +62,19 @@ with open(p, "r+b") as f:
     f.truncate(st.st_size)
     f.seek((48<<20)-1)
     f.write(b'abc')
-assert os.stat(p).st_blocks < st.st_blocks
+    f.flush()
+    os.fsync(f.fileno())
+    # A clone's aggregate block accounting need not decline when this
+    # particular region becomes a hole. Check that range directly.
+    old_offset = 32 << 20
+    assert os.fstat(f.fileno()).st_size == st.st_size
+    assert os.pread(f.fileno(), 2<<20, old_offset) == bytes(2<<20)
+    with open('overwrite/src/vm/disk', 'rb') as previous:
+        assert any(os.pread(previous.fileno(), 4096, old_offset))
+    # Darwin SEEK_HOLE and SEEK_DATA are 3 and 4, respectively.
+    assert os.lseek(f.fileno(), old_offset, 3) == old_offset
+    assert os.lseek(f.fileno(), old_offset, 4) >= old_offset + (2<<20)
+    print("TRUNCATE_REGROW", st.st_size, st.st_blocks, os.fstat(f.fileno()).st_blocks)
 os.utime(p, ns=(st.st_atime_ns, st.st_mtime_ns))
 with open("src/vm/clone","r+b") as f:
     f.seek((32<<20)+4095)
