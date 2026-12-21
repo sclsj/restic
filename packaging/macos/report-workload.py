@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 
 root = Path(sys.argv[1])
-modes = ["read", "stat", "sparse", "clone", "events", "cached"]
+modes = ["read", "stat", "sparse", "clone", "events", "ordinary", "metadata", "cached"]
 phases = ["initial", "noop", "byte", "append", "holes", "churn", "fragment", "steady"]
 samples = {}
 for mode in modes + ["large"]:
@@ -22,7 +22,7 @@ for mode in modes + ["large"]:
             phase = row.pop("phase")
             assert row.pop("mode") == mode and phase not in rows
             rows[phase] = {k: float(v) for k, v in row.items()}
-        assert list(rows) == (["initial", "rewrite", "noop"] if mode == "large" else phases)
+        assert list(rows) == (["initial", "rewrite", "noop", "populate", "validate", "warm"] if mode == "large" else phases)
         rss = int(re.search(r"(\d+)\s+maximum resident set size", log)[1])
         trials.append({"phases": rows, "peak_rss": rss})
     samples[mode] = trials

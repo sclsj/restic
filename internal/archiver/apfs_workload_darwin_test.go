@@ -354,7 +354,7 @@ func editWorkload(t *testing.T, phase string) []fsevents.DirtyEntry {
 func TestAPFSMixedWorkload(t *testing.T) {
 	mode := os.Getenv("RESTIC_TEST_APFS_WORKLOAD")
 	switch mode {
-	case "read", "stat", "sparse", "clone", "events", "cached":
+	case "read", "stat", "sparse", "clone", "events", "ordinary", "metadata", "cached":
 	default:
 		t.Skip("opt-in APFS matrix")
 	}
@@ -363,10 +363,13 @@ func TestAPFSMixedWorkload(t *testing.T) {
 	dev := workloadDevice(t)
 	r, b := workloadRepo(t)
 	base := filepath.Join(b.root, "cache")
-	if mode == "cached" {
+	withCache := mode == "ordinary" || mode == "metadata" || mode == "cached"
+	if withCache {
 		c, err := cache.New(r.Config().ID.String(), base)
 		workloadOK(t, err)
 		r.UseCache(c, t.Logf)
+	}
+	if mode == "metadata" || mode == "cached" {
 		workloadOK(t, r.EnableBackupTreeCache())
 		defer r.CloseBackupTreeCache()
 	}
@@ -374,11 +377,11 @@ func TestAPFSMixedWorkload(t *testing.T) {
 	for _, phase := range []string{"initial", "noop", "byte", "append", "holes", "churn", "fragment", "steady"} {
 		dirty := editWorkload(t, phase)
 		opts := Options{ForceReadFiles: mode == "read", APFSSparse: mode != "read" && mode != "stat"}
-		if mode == "clone" || mode == "events" || mode == "cached" {
+		if mode == "clone" || mode == "events" || withCache {
 			opts.APFSCloneCache = apfs.NewCloneExtentCache()
 			opts.APFSCloneCache.SnapshotDevice = dev
 		}
-		if parent != nil && (mode == "events" || mode == "cached") {
+		if parent != nil && (mode == "events" || withCache) {
 			opts.FSEventsDirtyIndex = fsevents.NewDirtyPathIndex(dirty)
 		}
 		if mode == "cached" && parent != nil {
@@ -443,7 +446,8 @@ func TestAPFSTwoTiB(t *testing.T) {
 	r, b := workloadRepo(t)
 	zero := restic.Hash(make([]byte, chunkReadBufSize))
 	var parent *data.Snapshot
-	for _, phase := range []string{"initial", "rewrite", "noop"} {
+	base := filepath.Join(b.root, "cache")
+	for _, phase := range []string{"initial", "rewrite", "noop", "populate", "validate", "warm"} {
 		var dirty []fsevents.DirtyEntry
 		for i := range images {
 			p := fmt.Sprintf("src/vm%02d/disk", i)
@@ -475,11 +479,32 @@ func TestAPFSTwoTiB(t *testing.T) {
 		if parent != nil {
 			opts.FSEventsDirtyIndex = fsevents.NewDirtyPathIndex(dirty)
 		}
+		if phase == "populate" {
+			c, err := cache.New(r.Config().ID.String(), base)
+			workloadOK(t, err)
+			r.UseCache(c, t.Logf)
+		}
+		if phase == "populate" || phase == "validate" || phase == "warm" {
+			workloadOK(t, r.EnableBackupTreeCache())
+			checks, err := OpenReferenceCache(base, r.Config(), r.Key(), r)
+			workloadOK(t, err)
+			if checks == nil {
+				t.Fatal("missing reference cache")
+			}
+			opts.ReferenceCache = checks
+		}
 		s, sum := workloadRun(t, r, b, parent, opts, "large", phase)
+		if opts.ReferenceCache != nil {
+			if hits, _ := opts.ReferenceCache.Stats(); phase == "warm" && hits == 0 {
+				t.Fatal("did not exercise warm reference cache")
+			}
+			workloadOK(t, opts.ReferenceCache.Close())
+			r.CloseBackupTreeCache()
+		}
 		if sum.ProcessedBytes != uint64(images*size) || sum.Files.New+sum.Files.Changed+sum.Files.Unchanged != images {
 			t.Fatalf("incomplete workload: %+v", sum)
 		}
-		if phase == "noop" && sum.DataBlobs != 0 {
+		if phase != "initial" && phase != "rewrite" && sum.DataBlobs != 0 {
 			t.Fatal("unchanged data uploaded")
 		}
 		nodes := map[string]*data.Node{}

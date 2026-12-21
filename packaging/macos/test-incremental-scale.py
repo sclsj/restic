@@ -17,10 +17,18 @@ binary = str(Path(sys.argv[1]).resolve())
 out = Path(sys.argv[2]).resolve()
 count = int(sys.argv[3])
 assert count in (100000, 10000000)
-root = Path(tempfile.mkdtemp(dir="/private/tmp", prefix="apfs-perf-"))
+stage = sys.argv[4]
+state = out.parent / "fixture.json"
+if stage == "generate":
+    root = Path(tempfile.mkdtemp(dir="/private/tmp", prefix="apfs-perf-"))
+else:
+    root = Path(json.loads(state.read_text())["root"])
+    assert root.parent == Path("/private/tmp") and root.name.startswith("apfs-perf-")
+    assert not root.is_symlink() and root.stat().st_uid == 0
 os.chdir(root)
+os.umask(0o022)
 src = root / "src"
-src.mkdir()
+if stage == "generate": src.mkdir()
 env = {k:v for k,v in os.environ.items() if not k.startswith("RESTIC_")}
 env.update(RESTIC_REPOSITORY=str(root / "repo"), RESTIC_CACHE_DIR=str(root / "cache"),
            RESTIC_PASSWORD="disposable-runner-fixture", GOMEMLIMIT="3GiB")
@@ -63,20 +71,24 @@ def report(task, n, start):
 # blocks across directories while preserving distinct inodes and paths.
 shared = free() < count*4608/(1<<30)+12
 print(f"CONFIG files={count} changed={count//10} clone_groups={shared} free_GiB={free():.2f}",flush=True)
-start = time.monotonic()
-for d in range(count//100):
-    path=folder(d)
-    os.makedirs(path)
-    for j in range(100):
-        p=f"{path}/f{j:02d}"
-        k=d*100+j
-        if shared and d%100:
-            clone(f"{folder(d-d%100)}/f{j:02d}", p)
-        else:
-            with open(p,"xb") as f:
-                f.write(original(k))
-    if (d+1)%1000==0:
-        report("generate",(d+1)*100,start)
+if stage=="generate":
+    state.write_text(json.dumps(dict(root=str(root),shared=shared)))
+    start = time.monotonic()
+    for d in range(count//100):
+        path=folder(d)
+        os.makedirs(path)
+        for j in range(100):
+            p=f"{path}/f{j:02d}"
+            k=d*100+j
+            if shared and d%100:
+                clone(f"{folder(d-d%100)}/f{j:02d}", p)
+            else:
+                with open(p,"xb") as f:
+                    f.write(original(k))
+        if (d+1)%1000==0:
+            report("generate",(d+1)*100,start)
+    sys.exit(0)
+shared=json.loads(state.read_text())["shared"]
 
 # 5% clustered and 5% distributed. Across every 100 folders, edit
 # 5 entire directories plus ten entries each in the next 50 directories.
@@ -127,7 +139,7 @@ def mutate():
 def snapshots():
     return json.loads(run("snapshots","--json"))
 
-results={}
+results={} if stage=="live-daemon" else json.loads((out/"results.json").read_text())
 def backup(mode, *options):
     check_space()
     cmd=[binary,"backup","--use-fs-snapshot","--no-scan","--resume=false",
@@ -136,10 +148,18 @@ def backup(mode, *options):
     log=out/(mode+".log")
     print(f"START mode={mode} free_GiB={free():.2f}",flush=True)
     with log.open("w") as f:
-        proc=subprocess.run(["/usr/bin/time","-l",*cmd],env=env,stdout=f,stderr=subprocess.STDOUT)
+        proc=subprocess.Popen(["/usr/bin/time","-l",*cmd],env=env,stdout=f,stderr=subprocess.STDOUT)
+        started=time.monotonic()
+        while proc.poll() is None:
+            try:
+                proc.wait(timeout=60)
+            except subprocess.TimeoutExpired:
+                report(mode, count, started)
+                for pid in subprocess.run(["/usr/bin/pgrep","-P",str(proc.pid)],capture_output=True,text=True).stdout.splitlines() if proc.poll() is None else []:
+                    subprocess.run(["/bin/ps","-p",pid,"-o","pid,rss,time,%cpu,comm"])
     text=log.read_text()
     print(text[-3500:],flush=True)
-    proc.check_returncode()
+    if proc.returncode: raise subprocess.CalledProcessError(proc.returncode,cmd)
     wall,user,system=map(float,re.search(r"([.\d]+) real\s+([.\d]+) user\s+([.\d]+) sys",text).groups())
     rss=int(re.search(r"(\d+)\s+maximum resident set size",text)[1])
     snaps=snapshots()
@@ -173,40 +193,60 @@ def verify_sample(mode):
                 assert get_attr(x)==get_attr(y)
     shutil.rmtree(target)
 
-run("init")
-daemon_log=(out/"daemon.log").open("w")
-daemon=subprocess.Popen([binary,"fseventsd","--socket",str(root/"sock"),"--journal",str(root/"events.wal"),
-                         "--watch",str(src),"--latency","100ms"],env=env,stdout=daemon_log,stderr=subprocess.STDOUT)
-def stop():
-    if daemon.poll() is None:
-        daemon.terminate()
-        daemon.wait(timeout=20)
-    daemon_log.close()
+def run_mode(mode,flags):
+    for name in ("repo","cache"):
+        subprocess.run(["/bin/cp","-cR",name+"-base",name],check=True)
+    time.sleep(3)
+    backup(mode,*flags)
 
-try:
-    for i in range(100):
-        if "history_done=true" in run("fseventsd","status","--socket",str(root/"sock")):break
-        time.sleep(.15)
-    else: raise RuntimeError("daemon did not initialize")
-    backup("initial","--use-fsevents","--apfs-snapshot-diff")
-    assert list(Path("cache").glob("restic-fsevents-cursor-*"))
-    assert list(Path("cache").glob("restic-apfs-diff-*"))
-    # Keep the cache exclusion path and repository ID identical across modes.
-    for name in ("repo","cache"): os.rename(name,name+"-base")
-    mutate()
-    for mode,flags in [("live-daemon",["--use-fsevents"]),("disk-history",["--use-fsevents"]),
-                       ("snapshot-diff",["--apfs-snapshot-diff"]),("scan",[])]:
-        for name in ("repo","cache"): subprocess.run(["/bin/cp","-cR",name+"-base",name],check=True)
-        time.sleep(3)
-        row=backup(mode,*flags)
-        if mode=="live-daemon":
-            stop()
-            print("DAEMON journal_bytes=",os.stat("events.wal").st_size,flush=True)
-        verify_sample(mode)
-        run("check","--read-data")
-        for name in ("repo","cache"): shutil.rmtree(name)
-finally:
-    stop()
-assert len({results[m]["tree"] for m in results if m!="initial"})==1,"incremental trees differ"
-assert all(results[m]["selected"]==m for m in results if m!="initial"),"unavailable plan, see results"
-print("MATCHED all four published trees, restored samples and checked encrypted packs",flush=True)
+if stage=="live-daemon":
+    run("init")
+    daemon_log=(out/"daemon.log").open("w")
+    daemon=subprocess.Popen([binary,"fseventsd","--socket",str(root/"sock"),"--journal",str(root/"events.wal"),
+                             "--watch",str(src),"--latency","100ms"],env=env,stdout=daemon_log,stderr=subprocess.STDOUT)
+    def stop():
+        if daemon.poll() is None:
+            daemon.terminate()
+            _,status,usage=os.wait4(daemon.pid,0)
+            daemon.returncode=os.waitstatus_to_exitcode(status)
+            stats=dict(cpu=round(usage.ru_utime+usage.ru_stime,2),rss_mib=round(usage.ru_maxrss/2**20,2),journal_bytes=os.stat("events.wal").st_size)
+            print("DAEMON",json.dumps(stats),flush=True)
+            (out/"daemon.json").write_text(json.dumps(stats))
+        daemon_log.close()
+    try:
+        for i in range(100):
+            if "history_done=true" in run("fseventsd","status","--socket",str(root/"sock")):break
+            time.sleep(.15)
+        else: raise RuntimeError("daemon did not initialize")
+        backup("initial","--use-fsevents","--apfs-snapshot-diff")
+        assert list(Path("cache").glob("restic-fsevents-cursor-*"))
+        assert list(Path("cache").glob("restic-apfs-diff-*"))
+        # Keep the cache exclusion path and repository ID identical across modes.
+        for name in ("repo","cache"): os.rename(name,name+"-base")
+        mutate()
+        run_mode(stage,["--use-fsevents"])
+    finally:
+        stop()
+elif stage=="disk-history":
+    run_mode(stage,["--use-fsevents"])
+elif stage=="snapshot-diff":
+    run_mode(stage,["--apfs-snapshot-diff"])
+elif stage=="scan":
+    run_mode(stage,[])
+else:
+    raise ValueError(stage)
+verify_sample(stage)
+if stage=="scan" or results[stage]["tree"]!=results["live-daemon"]["tree"]:
+    # All modes must yield one identical root. Verify every path,
+    # every blob ID and every expected fixture xattr in that tree.
+    runenv=dict(env, RESTIC_EPHEMERAL_MAC="1", SCALE_FILES=str(count), SCALE_SHARED=str(int(shared)),
+                SCALE_SNAPSHOT=results[stage]["id"], RESTIC_TEST_PASSWORD=env["RESTIC_PASSWORD"])
+    subprocess.run([binary+"-oracle","-test.v","-test.run","^TestPublishedIncrementalScale$","-test.timeout","30m"],env=runenv,check=True)
+    run("check","--read-data")
+for name in ("repo","cache"):
+    shutil.rmtree(name)
+if stage=="scan":
+    assert len(results)==5
+    assert len({results[m]["tree"] for m in results if m!="initial"})==1,"incremental trees differ"
+    assert all(results[m]["selected"]==m for m in results if m!="initial"),"unavailable plan, see results"
+    print("MATCHED all four published trees, restored samples and checked final encrypted packs",flush=True)

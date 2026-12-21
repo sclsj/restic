@@ -15,9 +15,9 @@ run() {
 }
 run large 1
 # Rotate ordering to reduce page-cache and runner drift bias.
-for mode in read stat sparse clone events cached; do run "$mode" 1; done
+for mode in read stat sparse clone events ordinary metadata cached; do run "$mode" 1; done
 [[ $failed == 0 ]] || exit 1
-for mode in cached events clone sparse stat read; do run "$mode" 2; done
-for mode in sparse clone read cached stat events; do run "$mode" 3; done
+for mode in cached metadata ordinary events clone sparse stat read; do run "$mode" 2; done
+for mode in sparse clone read cached stat events ordinary metadata; do run "$mode" 3; done
 [[ $failed == 0 ]] || exit 1
 python3 packaging/macos/report-workload.py "$out"

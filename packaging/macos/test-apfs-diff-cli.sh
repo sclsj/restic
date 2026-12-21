@@ -31,6 +31,19 @@ printf 'unchanged\n' > src/clean/nested/keep
 printf 'before\n' > src/dirty/edit
 printf 'remove\n' > src/dirty/remove
 printf 'old exclusion\n' > src/dirty/hidden.txt
+# Restore the original image first, then update the same destination
+# after allocated bytes have turned back into holes at unchanged EOF.
+mkdir src/vm
+python3 - <<'CREATE'
+import random
+with open("src/vm/disk", "wb") as f:
+    f.truncate(64*1024**2+13)
+    for offset in (0, 8<<20, 32<<20, 60<<20):
+        f.seek(offset)
+        f.write(random.Random(offset).randbytes(2<<20))
+CREATE
+/bin/cp -c src/vm/disk src/vm/clone
+/bin/cp -c src/vm/disk src/vm/append
 "$BIN" init
 backup() {
   local label="$1"; shift
@@ -38,6 +51,27 @@ backup() {
   cat "$ROOT/backup-$label.log"
 }
 backup first --exclude '*.txt'
+"$BIN" restore latest --target "$ROOT/overwrite" --include /src/vm --sparse --verify
+diff -r src/vm "$ROOT/overwrite/src/vm"
+python3 - <<'MUTATE'
+import os
+p = "src/vm/disk"
+st = os.stat(p)
+with open(p, "r+b") as f:
+    f.truncate((8<<20)+123)
+    f.truncate(st.st_size)
+    f.seek((48<<20)-1)
+    f.write(b'abc')
+assert os.stat(p).st_blocks < st.st_blocks
+os.utime(p, ns=(st.st_atime_ns, st.st_mtime_ns))
+with open("src/vm/clone","r+b") as f:
+    f.seek((32<<20)+4095)
+    b=f.read(1)
+    f.seek(-1,1)
+    f.write(bytes([b[0]^255]))
+with open("src/vm/append","ab") as f:
+    f.write(b'plus-one-block'*1000)
+MUTATE
 sleep 2
 printf 'after!\n' > src/dirty/edit
 rm src/dirty/remove
@@ -45,7 +79,18 @@ printf 'new\n' > src/dirty/add
 backup second --exclude '*.txt'
 grep -Fq 'apfs [snapshot-diff]' "$ROOT/backup-second.log"
 grep -Eq 'apfs tree cache: [1-9][0-9]* hits' "$ROOT/backup-second.log"
+"$BIN" restore latest --target "$ROOT/overwrite" --include /src/vm --sparse --overwrite always --verify
+diff -r src/vm "$ROOT/overwrite/src/vm"
 "$BIN" restore latest --target "$ROOT/restore-second" --verify
+diff -r src/vm "$ROOT/restore-second/src/vm"
+python3 - <<'SPARSE'
+import os
+for name in ("disk","clone","append"):
+    fresh=os.stat("restore-second/src/vm/"+name)
+    updated=os.stat("overwrite/src/vm/"+name)
+    assert fresh.st_blocks*512 < fresh.st_size//2
+    print("RESTORE_ALLOCATION",name,"logical",fresh.st_size,"fresh",fresh.st_blocks*512,"overwritten",updated.st_blocks*512)
+SPARSE
 cmp src/clean/nested/keep "$ROOT/restore-second/src/clean/nested/keep"
 cmp src/dirty/edit "$ROOT/restore-second/src/dirty/edit"
 cmp src/dirty/add "$ROOT/restore-second/src/dirty/add"
