@@ -194,10 +194,10 @@ func TestIndexMapFirstIndexDuplicates(t *testing.T) {
 func TestCompactLocationsAndChainLinks(t *testing.T) {
 	var m indexMap
 	locations := []entryLocation{
-		{}, {widePack - 1, byteMask, byteMask, byteMask},
-		{123, 0xaa5522, 0x123456, 0xfedcba},
-		{widePack, 0, 0, 0}, {0, byteMask + 1, 0, 0},
-		{0, 0, byteMask + 1, 0}, {0, 0, 0, byteMask + 1},
+		{}, {widePack - 1, offsetMask, lengthMask, lengthMask},
+		{123, 0x3aa5522, 0x123456, 0x7edcba},
+		{widePack, 0, 0, 0}, {0, offsetMask + 1, 0, 0},
+		{0, 0, lengthMask + 1, 0}, {0, 0, 0, lengthMask + 1},
 		{math.MaxUint32, math.MaxUint32, math.MaxUint32, math.MaxUint32},
 	}
 	for _, loc := range locations {

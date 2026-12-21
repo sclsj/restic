@@ -60,14 +60,21 @@ func TestCreateIndexNineMillion(t *testing.T) {
 	repo, _ := TestRepositoryWithBackend(t, be, 2, Options{})
 	for base := 0; base < scaleRecords; base += 50000 {
 		idx := index.NewIndex()
-		for start := base; start < min(base+50000, scaleRecords); start += 1000 {
-			blobs := make(pack.Blobs, 0, 1000)
+		// Alternate the actual Box and OneDriveB pack targets. The last
+		// pack of each index can be shorter than the target.
+		target := ProfileBox.PackSizeMiB << 20
+		if (base/50000)%2 != 0 {
+			target = ProfileOneDriveB.PackSizeMiB << 20
+		}
+		for i := base; i < min(base+50000, scaleRecords); {
+			blobs := make(pack.Blobs, 0, target/3072+1)
 			var offset uint
-			for i := start; i < min(start+1000, scaleRecords); i++ {
+			for offset < target && i < min(base+50000, scaleRecords) {
 				b := scaleBlob(i)
 				b.Offset = offset
 				offset += b.Length
 				blobs = append(blobs, b)
+				i++
 			}
 			idx.StorePack(restic.NewRandomID(), blobs)
 		}
@@ -112,17 +119,33 @@ func TestLoadIndexNineMillion(t *testing.T) {
 		t.Fatalf("unexpected file count %d", reads)
 	}
 	start = time.Now()
+	var sawBox, sawOneDrive bool
+	var offset, target uint
 	for i := range scaleRecords {
+		if i%50000 == 0 {
+			target = []uint{32 << 20, 64 << 20}[(i/50000)%2]
+			offset = 0
+		}
 		b := scaleBlob(i)
+		b.Offset = offset
+		offset += b.Length
+		if offset >= target {
+			offset = 0
+		}
 		if n, ok := repo.LookupPersistedBlobSize(b.BlobHandle); !ok || n != 4096 {
 			t.Fatalf("wrong size for %d: %d, %v", i, n, ok)
 		}
 		if i%997 == 0 {
 			pbs := repo.idx.Lookup(b.BlobHandle)
-			if len(pbs) != 1 || pbs[0].Length != b.Length || pbs[0].UncompressedLength != b.UncompressedLength {
+			if len(pbs) != 1 || pbs[0].Blob != b {
 				t.Fatalf("bad location for %d", i)
 			}
+			sawBox = sawBox || b.Offset >= 31<<20 && b.Offset < 32<<20
+			sawOneDrive = sawOneDrive || b.Offset >= 63<<20 && b.Offset < 64<<20
 		}
+	}
+	if !sawBox || !sawOneDrive {
+		t.Fatal("expected locations near both cloud pack boundaries")
 	}
 	verify := time.Since(start)
 	start = time.Now()

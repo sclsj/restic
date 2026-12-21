@@ -241,15 +241,15 @@ func bloomInsertID(idx uint, nextIdx uint, id restic.ID) uint {
 }
 
 // Keep the full ID inline. The other two words normally hold a 36-bit
-// chain link, a 20-bit pack number and three 24-bit byte counts. This
-// covers default 16 MiB packs and ordinary chunks without a side lookup.
+// chain link, a 19-bit pack number, a 27-bit offset and two 23-bit lengths.
+// Ordinary chunks in packs up to 128 MiB need no side lookup.
 // The reserved pack number makes the second word an index into wide,
 // preserving all four uint32 fields even for unusual or very large packs.
 // These words are internal to the map and never written to the repository.
 type indexEntry struct {
 	id    restic.ID
-	link  uint64 // low 36 bits next, then pack number, then high 8 bits of offset
-	sizes uint64 // length, uncompressed length, low 16 bits of offset
+	link  uint64 // low 36 bits next, then pack number, then high 9 bits of offset
+	sizes uint64 // length, uncompressed length, low 18 bits of offset
 }
 
 type entryLocation struct {
@@ -257,8 +257,13 @@ type entryLocation struct {
 }
 
 const (
-	widePack = 1<<20 - 1
-	byteMask = 1<<24 - 1
+	packBits        = 19
+	lengthBits      = 23
+	offsetLowBits   = 64 - 2*lengthBits
+	offsetHighShift = bloomShift + packBits
+	widePack        = 1<<packBits - 1
+	lengthMask      = 1<<lengthBits - 1
+	offsetMask      = 1<<(offsetLowBits+64-offsetHighShift) - 1
 )
 
 func (e *indexEntry) setNext(head uint) {
@@ -268,14 +273,14 @@ func (e *indexEntry) setNext(head uint) {
 func (e *indexEntry) next() uint { return uint(e.link & bloomMask) }
 
 func (e *indexEntry) setLocation(m *indexMap, loc entryLocation) {
-	if loc.packIndex >= widePack || loc.offset|loc.length|loc.uncompressedLength > byteMask {
+	if loc.packIndex >= widePack || loc.offset > offsetMask || loc.length|loc.uncompressedLength > lengthMask {
 		e.link = widePack << bloomShift
 		e.sizes = uint64(len(m.wide))
 		m.wide = append(m.wide, loc)
 		return
 	}
-	e.link = uint64(loc.packIndex)<<bloomShift | uint64(loc.offset>>16)<<56
-	e.sizes = uint64(loc.length) | uint64(loc.uncompressedLength)<<24 | uint64(loc.offset)<<48
+	e.link = uint64(loc.packIndex)<<bloomShift | uint64(loc.offset>>offsetLowBits)<<offsetHighShift
+	e.sizes = uint64(loc.length) | uint64(loc.uncompressedLength)<<lengthBits | uint64(loc.offset)<<(2*lengthBits)
 }
 
 func (e *indexEntry) location(m *indexMap) entryLocation {
@@ -285,9 +290,9 @@ func (e *indexEntry) location(m *indexMap) entryLocation {
 	}
 	return entryLocation{
 		packIndex:          packIndex,
-		offset:             uint32(e.link>>56)<<16 | uint32(e.sizes>>48),
-		length:             uint32(e.sizes) & byteMask,
-		uncompressedLength: uint32(e.sizes>>24) & byteMask,
+		offset:             uint32(e.link>>offsetHighShift)<<offsetLowBits | uint32(e.sizes>>(2*lengthBits)),
+		length:             uint32(e.sizes) & lengthMask,
+		uncompressedLength: uint32(e.sizes>>lengthBits) & lengthMask,
 	}
 }
 
