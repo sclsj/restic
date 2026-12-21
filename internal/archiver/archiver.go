@@ -106,7 +106,7 @@ type Archiver struct {
 	treeSaver *treeSaver
 	mu        sync.Mutex
 	summary   *Summary
-	checkpointBlocked atomic.Bool
+	checkpointErrors atomic.Uint64
 
 	// Error is called for all errors that occur during backup.
 	Error ErrorFunc
@@ -122,6 +122,9 @@ type Archiver struct {
 	// CompleteItem may be called asynchronously from several different
 	// goroutines!
 	CompleteItem func(item string, action ItemAction, s ItemStats, d time.Duration)
+
+	// CompleteSubtree credits previously checkpointed descendants in bulk.
+	CompleteSubtree func(files, dirs uint)
 
 	// StartFile is called when a file is being processed by a worker.
 	StartFile func(filename string)
@@ -218,7 +221,7 @@ func New(repo archiverRepo, filesystem fs.FS, opts Options) *Archiver {
 // error calls arch.Error if it is set and the error is different from context.Canceled.
 func (arch *Archiver) error(item string, err error) error {
 	if err != nil {
-		arch.checkpointBlocked.Store(true)
+		arch.checkpointErrors.Add(1)
 	}
 	if arch.Error == nil || err == nil {
 		return err
@@ -354,6 +357,9 @@ func (arch *Archiver) wrapLoadTreeError(id restic.ID, err error) error {
 func (arch *Archiver) saveDir(ctx context.Context, snPath string, dir string, meta fs.File, previous data.TreeNodeIterator, complete fileCompleteFunc) (d futureNode, err error) {
 	debug.Log("%v %v", snPath, dir)
 
+	// An ignored source error invalidates every containing directory, but
+	// must not disable consolidation for the rest of a long backup.
+	startErrors := arch.checkpointErrors.Load()
 	treeNode, names, err := arch.dirToNodeAndEntries(snPath, dir, meta)
 	if err != nil {
 		return futureNode{}, err
@@ -408,12 +414,12 @@ func (arch *Archiver) saveDir(ctx context.Context, snPath string, dir string, me
 	}
 
 	var cp *directoryBuilder
-	if arch.Options.ResumeJournal.HasDirectoryCheckpoints() && !arch.checkpointBlocked.Load() {
+	if arch.Options.ResumeJournal.HasDirectoryCheckpoints() && arch.checkpointErrors.Load() == startErrors {
 		fi, statErr := meta.Stat()
 		source, absErr := arch.FS.Abs(dir)
 		if statErr == nil && absErr == nil && fi.Inode == treeNode.Inode && len(nodes) <= maxDirectoryRefs {
 			if d := arch.Options.ResumeJournal.boundStore(fi.DeviceID); d != nil {
-				cp = &directoryBuilder{d: d, repo: arch.Repo, path: snPath, source: source, inode: fi.Inode, blocked: &arch.checkpointBlocked}
+				cp = &directoryBuilder{d: d, repo: arch.Repo, path: snPath, source: source, inode: fi.Inode, errors: &arch.checkpointErrors, startErrors: startErrors}
 			}
 		}
 	}
@@ -541,7 +547,7 @@ func (arch *Archiver) save(ctx context.Context, snPath, target string, previous 
 	}
 	filterNotExist := func(err error) error {
 		if errors.Is(err, os.ErrNotExist) {
-			arch.checkpointBlocked.Store(true)
+			arch.checkpointErrors.Add(1)
 			return nil
 		}
 		return err
@@ -685,6 +691,9 @@ func (arch *Archiver) save(ctx context.Context, snPath, target string, previous 
 					arch.summary.ProcessedBytes += s.Bytes
 					arch.mu.Unlock()
 					arch.CompleteBlob(s.Bytes)
+					if arch.CompleteSubtree != nil {
+						arch.CompleteSubtree(s.Files, s.Dirs)
+					}
 					arch.trackItem(snItem, previous, node, ItemStats{}, time.Since(start))
 					return newFutureNodeWithResult(futureNodeResult{snPath: snPath, target: target, node: node}), false, nil
 				}
@@ -1032,7 +1041,7 @@ func (arch *Archiver) stopWorkers() {
 
 // Snapshot saves several targets and returns a snapshot.
 func (arch *Archiver) Snapshot(ctx context.Context, targets []string, opts SnapshotOptions) (*data.Snapshot, restic.ID, *Summary, error) {
-	arch.checkpointBlocked.Store(false)
+	arch.checkpointErrors.Store(0)
 	arch.summary = &Summary{
 		BackupStart: opts.BackupStart,
 	}
@@ -1093,6 +1102,12 @@ func (arch *Archiver) Snapshot(ctx context.Context, targets []string, opts Snaps
 	})
 	if err != nil {
 		return nil, restic.ID{}, nil, err
+	}
+
+	if j := arch.Options.ResumeJournal; j.HasDirectoryCheckpoints() {
+		if err := j.directories.sync(); err != nil {
+			return nil, restic.ID{}, nil, fmt.Errorf("commit directory checkpoints: %w", err)
+		}
 	}
 
 	if opts.ParentSnapshot != nil && opts.SkipIfUnchanged {

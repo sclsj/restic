@@ -720,7 +720,9 @@ func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, te
 			}
 			defer func() {
 				if resumeJournal != nil {
-					_ = resumeJournal.FlushAndKeep()
+					if err := resumeJournal.FlushAndKeep(); err != nil {
+						printer.E("warning: unable to flush resume checkpoint: %v\n", err)
+					}
 				}
 			}()
 		} else {
@@ -1034,6 +1036,7 @@ func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, te
 	arch.CompleteItem = progressReporter.CompleteItem
 	arch.StartFile = progressReporter.StartFile
 	arch.CompleteBlob = progressReporter.CompleteBlob
+	arch.CompleteSubtree = progressReporter.CompleteSubtree
 	arch.ExcludedItem = progressReporter.ExcludedItem
 
 	if opts.IgnoreInode {

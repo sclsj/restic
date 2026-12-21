@@ -19,7 +19,8 @@ type persistedIndex interface {
 
 type directoryBuilder struct {
 	d            *directoryStore
-	blocked      *atomic.Bool
+	errors       *atomic.Uint64
+	startErrors  uint64
 	repo         restic.Loader
 	path, source string
 	inode        uint64

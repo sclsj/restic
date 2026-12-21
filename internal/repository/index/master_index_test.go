@@ -755,3 +755,23 @@ func TestRewriteFullPacks(t *testing.T) {
 	rtest.Equals(t, []*pack.PackedBlob{blobA}, mi2.Lookup(blobA.Handle()))
 	rtest.Equals(t, []*pack.PackedBlob{blobB}, mi2.Lookup(blobB.Handle()))
 }
+
+func TestCheckpointRequiresPersistedIndex(t *testing.T) {
+	mi := index.NewMasterIndex()
+	h := restic.NewRandomBlobHandle()
+	if !mi.AddPending(h, 75) {
+		t.Fatal("AddPending failed")
+	}
+	if _, ok := mi.LookupPersistedSize(h); ok {
+		t.Fatal("pending blob was considered durable")
+	}
+	b := pack.Blob{BlobHandle: h, Length: uint(crypto.CiphertextLength(75)), UncompressedLength: 75}
+	rtest.OK(t, mi.StorePack(t.Context(), restic.NewRandomID(), pack.Blobs{b}, &noopSaver{}))
+	if _, ok := mi.LookupPersistedSize(h); ok {
+		t.Fatal("unpublished pack was considered durable")
+	}
+	rtest.OK(t, mi.Flush(t.Context(), &noopSaver{}))
+	if n, ok := mi.LookupPersistedSize(h); !ok || n != 75 {
+		t.Fatal("published blob not found")
+	}
+}

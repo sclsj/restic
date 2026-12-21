@@ -166,6 +166,11 @@ jobs:
           sleep 2
       - name: Real APFS snapshot and resume (no snapshot deletion)
         run: sudo -n env RESTIC_TEST_PRIVILEGED_APFS=1 "$RUNNER_TEMP/apfs-test" -test.v -test.run '^TestPrivilegedSnapshotMountAndResume$' -test.timeout 5m
+      - name: Recover a directory after interrupted publication on real APFS
+        run: |
+          go test -c -o "$RUNNER_TEMP/archiver-test" ./internal/archiver
+          sleep 2
+          sudo -n env RESTIC_TEST_PRIVILEGED_APFS=1 "$RUNNER_TEMP/archiver-test" -test.v -test.run '^TestPrivilegedDirectoryResume$' -test.timeout 5m
       - name: Build native binary for privileged snapshot comparison
         run: go build -o "$RUNNER_TEMP/restic-apfs-diff" ./cmd/restic
       - name: Compare two real snapshots through the CLI

@@ -169,7 +169,7 @@ func (s *treeSaver) save(ctx context.Context, job *saveTreeJob) (*data.Node, Ite
 			stats.TreeSizeInRepo += uint64(sizeInRepo)
 		}
 
-		if cp := job.checkpoint; cp != nil && !cp.blocked.Load() && node.Error == "" {
+		if cp := job.checkpoint; cp != nil && cp.errors.Load() == cp.startErrors && node.Error == "" {
 			if err := cp.finish(id, uint(length)); err != nil {
 				return nil, stats, err
 			}

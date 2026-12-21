@@ -5,6 +5,8 @@ package archiver
 import (
 	"bytes"
 	"errors"
+	"os"
+	"syscall"
 	"time"
 
 	bolt "go.etcd.io/bbolt"
@@ -16,7 +18,27 @@ type boltCheckpoints struct{ *bolt.DB }
 
 func init() {
 	openCheckpointDB = func(path string, existing bool) (checkpointDB, error) {
-		db, err := bolt.Open(path, 0600, &bolt.Options{Timeout: time.Second})
+		// A required resume must never create or initialize a missing sidecar.
+		opts := &bolt.Options{Timeout: time.Second}
+		opts.OpenFile = func(name string, flags int, mode os.FileMode) (*os.File, error) {
+			flags |= syscall.O_NOFOLLOW
+			if existing {
+				flags &^= os.O_CREATE
+			} else {
+				flags |= os.O_CREATE | os.O_EXCL
+			}
+			f, err := os.OpenFile(name, flags, mode)
+			if err != nil {
+				return nil, err
+			}
+			info, err := f.Stat()
+			if err != nil || !info.Mode().IsRegular() || (existing && info.Size() == 0) || info.Sys().(*syscall.Stat_t).Nlink != 1 {
+				_ = f.Close()
+				return nil, errors.New("unsafe directory checkpoint file")
+			}
+			return f, nil
+		}
+		db, err := bolt.Open(path, 0600, opts)
 		if err != nil {
 			return nil, err
 		}

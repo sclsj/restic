@@ -116,6 +116,16 @@ func (p *Progress) CompleteBlob(bytes uint64) {
 	p.mu.Unlock()
 }
 
+// CompleteSubtree counts descendants without synthesizing per-file events.
+// The directory itself and logical bytes have their own callbacks.
+func (p *Progress) CompleteSubtree(files, dirs uint) {
+	p.mu.Lock()
+	p.processed.Files += uint64(files)
+	p.processed.Dirs += uint64(dirs)
+	p.scanStarted = true
+	p.mu.Unlock()
+}
+
 // CompleteItem is the status callback function for the archiver when a
 // file/dir has been saved successfully.
 func (p *Progress) CompleteItem(item string, action archiver.ItemAction, s archiver.ItemStats, d time.Duration) {

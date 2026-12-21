@@ -99,14 +99,6 @@ func (j *ResumeJournal) EnableDirectoryCheckpoints(key *crypto.Key, resumed bool
 		if !st.Mode().IsRegular() || st.Size() == 0 {
 			return errors.New("invalid directory checkpoint file")
 		}
-	} else {
-		f, err := os.OpenFile(d.path, os.O_CREATE|os.O_EXCL|os.O_RDWR, 0600)
-		if err != nil {
-			return err
-		}
-		if err = f.Close(); err != nil {
-			return err
-		}
 	}
 	d.db, err = openCheckpointDB(d.path, resumed)
 	if err != nil {
@@ -278,6 +270,12 @@ func (d *directoryStore) flush() error {
 	d.since = time.Now()
 	return d.failure
 }
+func (d *directoryStore) sync() error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.flush()
+}
+
 func (d *directoryStore) close() error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
