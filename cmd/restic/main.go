@@ -72,6 +72,7 @@ The full documentation can be found at %s.
 	)
 
 	globalOptions.AddFlags(cmd.PersistentFlags())
+	addAuditCommand(cmd, globalOptions)
 
 	// Use our "generate" command instead of the cobra provided "completion" command
 	cmd.CompletionOptions.DisableDefaultCmd = true
@@ -125,7 +126,7 @@ The full documentation can be found at %s.
 // user for authentication).
 func needsPassword(cmd string) bool {
 	switch cmd {
-	case "apfs-snapshots", "cache", "fseventsd", "generate", "help", "options", "parity", "self-update", "version", cobra.ShellCompRequestCmd, cobra.ShellCompNoDescRequestCmd:
+	case "apfs-audit", "apfs-snapshots", "cache", "fseventsd", "generate", "help", "options", "parity", "self-update", "version", cobra.ShellCompRequestCmd, cobra.ShellCompNoDescRequestCmd:
 		return false
 	default:
 		return true

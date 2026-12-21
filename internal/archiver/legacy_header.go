@@ -30,6 +30,7 @@ func legacyPrefix(r *bufio.Reader) (ResumeHeader, int64, error) {
 			(i == 2 && (h.APFSSnapshotName != prev.APFSSnapshotName || h.APFSSnapshotUUID != prev.APFSSnapshotUUID || h.FSEventsCursor == 0 || h.FSEventsVolumeUUID == "")) {
 			return ResumeHeader{}, 0, fmt.Errorf("inconsistent or unsupported legacy header %d", i+1)
 		}
+		h.StartedAt = h.StartedAt.UTC()
 		prev = h
 	}
 	return prev, offset, nil

@@ -5,6 +5,17 @@ on:
 permissions:
   contents: read
 jobs:
+  portable:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Race test synthetic history and journal comparisons
+        run: go test -race -count=1 -v -run 'Test(Historic|LegacyAudit|Bootstrap)' ./internal/archiver ./internal/fsevents ./cmd/restic
   verify:
     runs-on: macos-latest
     timeout-minutes: 35
@@ -17,6 +28,15 @@ jobs:
       - name: Test historical replay, journal validation and parent reuse
         run: |
           go test -count=1 -v -run 'Test(Historic|LegacyAudit|Bootstrap|DataEvent|DataVolume|ParentScan|Publication|APFSAudit)' ./internal/archiver ./internal/fsevents ./internal/apfs ./cmd/restic
+      - name: Verify borrowed read-only mounts on a disposable Mac
+        run: |
+          go test -c -o "$RUNNER_TEMP/apfs.test" ./internal/apfs
+          sudo -n launchctl enable system/com.apple.backupd
+          if ! sudo -n launchctl print system/com.apple.backupd >/dev/null; then
+            sudo -n launchctl bootstrap system /System/Library/LaunchDaemons/com.apple.backupd.plist
+          fi
+          sudo -n launchctl kickstart system/com.apple.backupd
+          sudo -n env RESTIC_TEST_AUDIT_MOUNT=1 "$RUNNER_TEMP/apfs.test" -test.v -test.run '^TestAPFSAuditBorrowedMount$'
       - name: Build macOS ARM64 and check command flags
         env:
           MACOSX_DEPLOYMENT_TARGET: "12.0"
@@ -24,6 +44,7 @@ jobs:
           test "$(uname -m)" = arm64
           go build -o "$RUNNER_TEMP/restic-history" ./cmd/restic
           "$RUNNER_TEMP/restic-history" backup --help | grep fsevents-bootstrap-wal
+          "$RUNNER_TEMP/restic-history" apfs-audit --help | grep max-examples
           codesign --force --sign - "$RUNNER_TEMP/restic-history"
           cd "$RUNNER_TEMP"
           shasum -a 256 restic-history > restic-history.sha256
