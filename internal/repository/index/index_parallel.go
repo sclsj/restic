@@ -14,12 +14,21 @@ import (
 func ForAllIndexes(ctx context.Context, lister restic.Lister, repo restic.LoaderUnpacked,
 	fn func(id restic.ID, index *Index, err error) error) error {
 
-	// decoding an index can take quite some time such that this can be both CPU- or IO-bound
-	// as the whole index is kept in memory anyways, a few workers too much don't matter
-	workerCount := repo.Connections() + uint(runtime.GOMAXPROCS(0))
+	return forNewIndexes(ctx, lister, repo, nil, fn)
+}
+
+func forNewIndexes(ctx context.Context, lister restic.Lister, repo restic.LoaderUnpacked, loaded restic.IDSet,
+	fn func(id restic.ID, index *Index, err error) error) error {
+	// A worker may hold both decompressed JSON and the decoded entries.
+	// Bound that cost independently of CPU count and backend connections.
+	workerCount := min(repo.Connections()+uint(runtime.GOMAXPROCS(0)), 6)
 
 	var m sync.Mutex
 	return restic.ParallelList(ctx, lister, restic.IndexFile, workerCount, func(ctx context.Context, id restic.ID, _ int64) error {
+		// Check before fetching, authenticating and decoding the file.
+		if loaded.Has(id) {
+			return nil
+		}
 		var err error
 		var idx *Index
 

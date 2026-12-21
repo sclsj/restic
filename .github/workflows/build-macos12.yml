@@ -39,6 +39,31 @@ jobs:
           grep -q 'MARKER_CACHE files=9000000 ' marker-cache.txt
           /usr/bin/time -l "$RUNNER_TEMP/checkpoints.test" -test.run '^TestDirectoryCheckpointNineMillion$' -test.v -test.timeout=25m 2>&1 | tee checkpoint-scale.txt
           grep -q 'RESULT files=9000000 ' checkpoint-scale.txt
+      - name: Load and reload 203 encrypted indexes for nine million files
+        env:
+          RESTIC_TEST_CHECKPOINT_SCALE: "9000000"
+          GOMEMLIMIT: 3GiB
+          MACOSX_DEPLOYMENT_TARGET: "12.0"
+        run: |
+          set -euo pipefail
+          export RESTIC_TEST_INDEX_SCALE_DIR="$(mktemp -d "$RUNNER_TEMP/index-scale.XXXXXX")"
+          go test -c -o "$RUNNER_TEMP/index.test" ./internal/repository
+          "$RUNNER_TEMP/index.test" -test.run '^TestCreateIndexNineMillion$' -test.v -test.timeout=10m
+          /usr/bin/time -l "$RUNNER_TEMP/index.test" -test.run '^TestLoadIndexNineMillion$' -test.v -test.timeout=10m 2>&1 | tee index-scale.txt
+          grep -q 'INDEX_LOAD files=9000000 .* reload_reads=0$' index-scale.txt
+          # Compare the same fixture and harness with the original index package.
+          baseline=4192d88f5acdc43cd329df40f819c25838babe50
+          git fetch --no-tags --depth=1 origin "$baseline"
+          git archive "$baseline" internal/repository/index | tar -x -C "$RESTIC_TEST_INDEX_SCALE_DIR"
+          python3 - <<'PY'
+          import json, os, pathlib
+          root = pathlib.Path(os.environ["RESTIC_TEST_INDEX_SCALE_DIR"])
+          files = {str(f.resolve()): str(root / f) for f in pathlib.Path("internal/repository/index").glob("*.go") if not f.name.endswith("_test.go")}
+          (root / "overlay.json").write_text(json.dumps({"Replace": files}))
+          PY
+          go test -overlay="$RESTIC_TEST_INDEX_SCALE_DIR/overlay.json" -c -o "$RUNNER_TEMP/index-old.test" ./internal/repository
+          /usr/bin/time -l "$RUNNER_TEMP/index-old.test" -test.run '^TestLoadIndexNineMillion$' -test.v -test.timeout=10m 2>&1 | tee index-baseline.txt
+          grep -q 'INDEX_LOAD files=9000000 ' index-baseline.txt
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -47,6 +72,8 @@ jobs:
             checkpoint-scale.txt
             device-plan.txt
             marker-cache.txt
+            index-scale.txt
+            index-baseline.txt
 
   build-macos:
     runs-on: macos-latest
@@ -81,7 +108,7 @@ jobs:
         env:
           CGO_ENABLED: "1"
           MACOSX_DEPLOYMENT_TARGET: "12.0"
-        run: go test -race -count=1 ./internal/archiver ./internal/apfs ./internal/fsevents ./internal/restorer ./internal/lockfile ./internal/repository ./internal/backend/cache
+        run: go test -race -count=1 ./internal/archiver ./internal/apfs ./internal/fsevents ./internal/restorer ./internal/lockfile ./internal/repository ./internal/repository/index ./internal/backend/cache
 
       - name: Benchmark incremental traversal and event indexing
         env:

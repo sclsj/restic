@@ -50,11 +50,12 @@ func TestIndexMapForeach(t *testing.T) {
 	seen := make(map[int]struct{})
 	for e := range m.values() {
 		i := int(e.id[0])
+		loc := e.location(&m)
 		rtest.Assert(t, i < N, "unknown id %v in indexMap", e.id)
-		rtest.Equals(t, uint32(i), e.packIndex)
-		rtest.Equals(t, i, int(e.length))
-		rtest.Equals(t, i, int(e.offset))
-		rtest.Equals(t, i/2, int(e.uncompressedLength))
+		rtest.Equals(t, uint32(i), loc.packIndex)
+		rtest.Equals(t, i, int(loc.length))
+		rtest.Equals(t, i, int(loc.offset))
+		rtest.Equals(t, i/2, int(loc.uncompressedLength))
 
 		seen[i] = struct{}{}
 	}
@@ -102,7 +103,7 @@ func TestIndexMapForeachWithID(t *testing.T) {
 	n = 0
 	var packs [ndups]bool
 	for e := range m.valuesWithID(id) {
-		packs[e.packIndex] = true
+		packs[e.location(&m).packIndex] = true
 		n++
 	}
 	rtest.Equals(t, ndups, n)
@@ -119,11 +120,11 @@ func TestHashedArrayTree(t *testing.T) {
 		rtest.Assert(t, hat.Size() == i, "expected hat size %v got %v", i, hat.Size())
 		e, idx := hat.Alloc()
 		rtest.Assert(t, idx == i, "expected entry at idx %v got %v", i, idx)
-		e.length = uint32(i)
+		e.sizes = uint64(i)
 	}
 	for i := range uint(testSize) {
 		e := hat.Ref(i)
-		rtest.Assert(t, e.length == uint32(i), "expected entry to contain %v got %v", uint32(i), e.length)
+		rtest.Assert(t, e.sizes == uint64(i), "expected entry to contain %v got %v", uint32(i), e.sizes)
 	}
 }
 
@@ -188,4 +189,65 @@ func TestIndexMapFirstIndexDuplicates(t *testing.T) {
 	}
 	idx := m.firstIndex(id)
 	rtest.Equals(t, 1, idx, "unexpected index for id")
+}
+
+func TestCompactLocationsAndChainLinks(t *testing.T) {
+	var m indexMap
+	locations := []entryLocation{
+		{}, {widePack - 1, byteMask, byteMask, byteMask},
+		{123, 0xaa5522, 0x123456, 0xfedcba},
+		{widePack, 0, 0, 0}, {0, byteMask + 1, 0, 0},
+		{0, 0, byteMask + 1, 0}, {0, 0, 0, byteMask + 1},
+		{math.MaxUint32, math.MaxUint32, math.MaxUint32, math.MaxUint32},
+	}
+	for _, loc := range locations {
+		var e indexEntry
+		e.setLocation(&m, loc)
+		for _, head := range []uint{^uint(0), 0, 1, 17} {
+			e.setNext(head)
+			rtest.Equals(t, bloomCleanID(head), e.next())
+			rtest.Equals(t, loc, e.location(&m))
+		}
+	}
+	rtest.Equals(t, len(locations)-3, len(m.wide))
+
+	// Keep the same ID in distinct packs, including wide locations, across
+	// rehashes. A second ID with the same bucket and Bloom bit must miss.
+	var id, other restic.ID
+	m = indexMap{}
+	for _, loc := range locations {
+		m.add(id, loc.packIndex, loc.offset, loc.length, loc.uncompressedLength)
+	}
+	m.preallocate(4096)
+	for i := 1; ; i++ {
+		other[28], other[29], other[30], other[31] = byte(i>>24), byte(i>>16), byte(i>>8), byte(i)
+		if m.hash(id) == m.hash(other) {
+			break
+		}
+	}
+	rtest.Assert(t, m.get(other) == nil && m.firstIndex(other) == -1, "false positive")
+	m.add(other, 33, 0, 0, 0)
+	for i := range 2 {
+		if i == 1 {
+			m.preallocate(100000)
+		}
+		n := len(locations)
+		for e := range m.valuesWithID(id) {
+			n--
+			rtest.Equals(t, locations[n], e.location(&m))
+		}
+		rtest.Equals(t, 0, n)
+		rtest.Equals(t, 1, m.firstIndex(id))
+		rtest.Equals(t, len(locations)+1, m.firstIndex(other))
+	}
+}
+
+func TestIndexBlockGrowthDoesNotCopyLargeBlocks(t *testing.T) {
+	h := newHAT()
+	h.preallocate(1 << 20)
+	e, _ := h.Alloc()
+	h.preallocate(1 << 24)
+	if h.Ref(0) != e || h.blockSize != 1024 {
+		t.Fatal("large index growth copied existing blocks")
+	}
 }

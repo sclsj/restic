@@ -18,14 +18,9 @@ import (
 // key-value pairs like the standard Go map. This way, only a pointer array
 // needs to be resized when the table grows, preventing memory usage spikes.
 //
-// On 64-bit systems, the id of an indexEntry is a uint64 containing the index
-// of the entry in the `buckets` slice. This index is also stored in the
-// `next` field of an indexEntry. However, the actual number of entries
-// is far lower. Thus, the upper 28 bits are used to store a bloom filter,
-// leaving the lower 36 bits for the index in the block list. The bloom filter
-// is used to quickly check if an entry might be present in the map before
-// traversing the block list. This significantly reduces the number of cache
-// misses when following the `next` field chain for unknown ids.
+// On 64-bit systems each bucket head carries a 28-bit Bloom filter for
+// the whole chain. The remaining 36 bits identify an entry. Only the
+// entry number is needed inside the chain. Always compare full IDs.
 type indexMap struct {
 	// The number of buckets is always a power of two and never zero.
 	buckets    []uint
@@ -34,6 +29,7 @@ type indexMap struct {
 	seed maphash.Seed
 
 	blockList hashedArrayTree
+	wide      []entryLocation
 }
 
 const (
@@ -49,13 +45,9 @@ func (m *indexMap) add(id restic.ID, packIdx uint32, offset, length uint32, unco
 	h := m.hash(id)
 	e, idx := m.newEntry()
 	e.id = id
-	e.next = m.buckets[h] // Prepend to existing chain.
-	e.packIndex = packIdx
-	e.offset = offset
-	e.length = length
-	e.uncompressedLength = uncompressedLength
-
-	m.buckets[h] = bloomInsertID(idx, e.next, id)
+	e.setLocation(m, entryLocation{packIdx, offset, length, uncompressedLength})
+	e.setNext(m.buckets[h])
+	m.buckets[h] = bloomInsertID(idx, m.buckets[h], id)
 	m.numentries++
 }
 
@@ -80,11 +72,12 @@ func (m *indexMap) valuesWithID(id restic.ID) iter.Seq[*indexEntry] {
 
 		h := m.hash(id)
 		ei := m.buckets[h]
-		// checking before resolving each entry is significantly faster than
-		// checking only once at the start.
-		for bloomHasID(ei, id) {
+		if !bloomHasID(ei, id) {
+			return
+		}
+		for ei != 0 {
 			e := m.resolve(ei)
-			ei = e.next
+			ei = e.next()
 			if e.id != id {
 				continue
 			}
@@ -103,12 +96,15 @@ func (m *indexMap) get(id restic.ID) *indexEntry {
 
 	h := m.hash(id)
 	ei := m.buckets[h]
-	for bloomHasID(ei, id) {
+	if !bloomHasID(ei, id) {
+		return nil
+	}
+	for ei != 0 {
 		e := m.resolve(ei)
 		if e.id == id {
 			return e
 		}
-		ei = e.next
+		ei = e.next()
 	}
 	return nil
 }
@@ -123,10 +119,13 @@ func (m *indexMap) firstIndex(id restic.ID) int {
 	idx := -1
 	h := m.hash(id)
 	ei := m.buckets[h]
-	for bloomHasID(ei, id) {
+	if !bloomHasID(ei, id) {
+		return -1
+	}
+	for ei != 0 {
 		e := m.resolve(ei)
 		cur := bloomCleanID(ei)
-		ei = e.next
+		ei = e.next()
 		if e.id != id {
 			continue
 		}
@@ -163,11 +162,11 @@ func (m *indexMap) preallocate(numEntries int) {
 		e := m.resolve(i)
 
 		h := m.hash(e.id)
-		e.next = m.buckets[h]
-		m.buckets[h] = bloomInsertID(i, e.next, e.id)
+		e.setNext(m.buckets[h])
+		m.buckets[h] = bloomInsertID(i, m.buckets[h], e.id)
 	}
 
-	m.blockList.preallocate(uint(numEntries))
+	m.blockList.preallocate(uint(numEntries) + 1)
 }
 
 func (m *indexMap) hash(id restic.ID) uint {
@@ -241,13 +240,55 @@ func bloomInsertID(idx uint, nextIdx uint, id restic.ID) uint {
 	return idx | oldBloom | newBloom
 }
 
+// Keep the full ID inline. The other two words normally hold a 36-bit
+// chain link, a 20-bit pack number and three 24-bit byte counts. This
+// covers default 16 MiB packs and ordinary chunks without a side lookup.
+// The reserved pack number makes the second word an index into wide,
+// preserving all four uint32 fields even for unusual or very large packs.
+// These words are internal to the map and never written to the repository.
 type indexEntry struct {
-	id                 restic.ID
-	next               uint
-	packIndex          uint32 // Position in containing Index's packs field.
-	offset             uint32
-	length             uint32
-	uncompressedLength uint32
+	id    restic.ID
+	link  uint64 // low 36 bits next, then pack number, then high 8 bits of offset
+	sizes uint64 // length, uncompressed length, low 16 bits of offset
+}
+
+type entryLocation struct {
+	packIndex, offset, length, uncompressedLength uint32
+}
+
+const (
+	widePack = 1<<20 - 1
+	byteMask = 1<<24 - 1
+)
+
+func (e *indexEntry) setNext(head uint) {
+	e.link = e.link&^bloomMask | uint64(head)&bloomMask
+}
+
+func (e *indexEntry) next() uint { return uint(e.link & bloomMask) }
+
+func (e *indexEntry) setLocation(m *indexMap, loc entryLocation) {
+	if loc.packIndex >= widePack || loc.offset|loc.length|loc.uncompressedLength > byteMask {
+		e.link = widePack << bloomShift
+		e.sizes = uint64(len(m.wide))
+		m.wide = append(m.wide, loc)
+		return
+	}
+	e.link = uint64(loc.packIndex)<<bloomShift | uint64(loc.offset>>16)<<56
+	e.sizes = uint64(loc.length) | uint64(loc.uncompressedLength)<<24 | uint64(loc.offset)<<48
+}
+
+func (e *indexEntry) location(m *indexMap) entryLocation {
+	packIndex := uint32(e.link>>bloomShift) & widePack
+	if packIndex == widePack {
+		return m.wide[e.sizes]
+	}
+	return entryLocation{
+		packIndex:          packIndex,
+		offset:             uint32(e.link>>56)<<16 | uint32(e.sizes>>48),
+		length:             uint32(e.sizes) & byteMask,
+		uncompressedLength: uint32(e.sizes>>24) & byteMask,
+	}
 }
 
 type hashedArrayTree struct {
@@ -302,7 +343,15 @@ func (h *hashedArrayTree) Size() uint {
 
 func (h *hashedArrayTree) preallocate(numEntries uint) {
 	idx, _ := h.index(numEntries - 1)
+	// Once blocks reach 48 KiB grow only the pointer slice. Copying all
+	// preceding entries at each power of four spikes memory during loads.
 	for int(idx) >= len(h.blockList) {
+		if h.blockSize >= 1024 {
+			blocks := make([][]indexEntry, max(2*len(h.blockList), int(idx)+1))
+			copy(blocks, h.blockList)
+			h.blockList = blocks
+			break
+		}
 		// blockList is too short -> double list and block size
 		h.blockSize *= 2
 		h.mask = h.mask*2 + 1

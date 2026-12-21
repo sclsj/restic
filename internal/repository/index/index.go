@@ -27,29 +27,9 @@ import (
 // Hence the index data structure defined here is one of the main contributions
 // to the total memory requirements of restic.
 //
-// We store the index entries in indexMaps. In these maps, entries take 56
-// bytes each, plus 8/4 = 2 bytes of unused pointers on average, not counting
-// malloc and header struct overhead and ignoring duplicates (those are only
-// present in edge cases and are also removed by prune runs).
-// (The 56-byte entry is: id 32 + next 8 + packIndex 4 + offset 4 + length 4 +
-// uncompressedLength 4. The `next` word also carries a bloom filter in its
-// upper bits, see indexmap.go.)
-//
-// In the index entries, we need to reference the packID. As one pack may
-// contain many blobs the packIDs are saved in a separate array and only the index
-// within this array is saved in the indexEntry
-//
-// We assume on average a minimum of 8 blobs per pack; BP=8.
-// (Note that for large files there should be 3 blobs per pack as the average chunk
-// size is 1.5 MB and the minimum pack size is 4 MB)
-//
-// We have the following sizes:
-// indexEntry:  56 bytes  (on amd64)
-// each packID: 32 bytes
-//
-// To save N index entries, we therefore need:
-// N * (56 + 2) bytes + N * 32 bytes / BP = N * 62 bytes,
-// i.e., fewer than 64 bytes per blob in an index.
+// A common index entry takes 48 bytes plus the amortized cost of bucket
+// heads and pack IDs. Large locations use an additional 16-byte record.
+// See indexmap.go for the in-memory layout and overflow handling.
 
 // Index holds lookup tables for id -> pack.
 type Index struct {
@@ -171,16 +151,17 @@ func (idx *Index) StorePack(id restic.ID, blobs pack.Blobs) {
 }
 
 func (idx *Index) toPackedBlob(e *indexEntry, t restic.BlobType) *pack.PackedBlob {
+	loc := e.location(&idx.byType[t])
 	return &pack.PackedBlob{
-		Pack: idx.packs[e.packIndex],
+		Pack: idx.packs[loc.packIndex],
 		Blob: pack.Blob{
 			BlobHandle: restic.BlobHandle{
 				ID:   e.id,
 				Type: t,
 			},
-			Length:             uint(e.length),
-			Offset:             uint(e.offset),
-			UncompressedLength: uint(e.uncompressedLength),
+			Length:             uint(loc.length),
+			Offset:             uint(loc.offset),
+			UncompressedLength: uint(loc.uncompressedLength),
 		},
 	}
 }
@@ -216,10 +197,11 @@ func (idx *Index) LookupSize(bh restic.BlobHandle) (plaintextLength uint, found 
 	if e == nil {
 		return 0, false
 	}
-	if e.uncompressedLength != 0 {
-		return uint(e.uncompressedLength), true
+	loc := e.location(&idx.byType[bh.Type])
+	if loc.uncompressedLength != 0 {
+		return uint(loc.uncompressedLength), true
 	}
-	return uint(crypto.PlaintextLength(int(e.length))), true
+	return uint(crypto.PlaintextLength(int(loc.length))), true
 }
 
 // Values returns an iterator over all blobs known to the index. This blocks any
@@ -267,7 +249,8 @@ func (idx *Index) EachByPack(ctx context.Context, packBlacklist restic.IDSet) <-
 		for typ := range idx.byType {
 			m := &idx.byType[typ]
 			for e := range m.values() {
-				packID := idx.packs[e.packIndex]
+				loc := e.location(m)
+				packID := idx.packs[loc.packIndex]
 				if !idx.final || !packBlacklist.Has(packID) {
 					v := byPack[packID]
 					v[typ] = append(v[typ], e)
@@ -331,7 +314,8 @@ func (idx *Index) generatePackList() ([]packJSON, error) {
 	for typ := range idx.byType {
 		m := &idx.byType[typ]
 		for e := range m.values() {
-			packID := idx.packs[e.packIndex]
+			loc := e.location(m)
+			packID := idx.packs[loc.packIndex]
 			if packID.IsNull() {
 				panic("null pack id")
 			}
@@ -348,9 +332,9 @@ func (idx *Index) generatePackList() ([]packJSON, error) {
 			p.Blobs = append(p.Blobs, blobJSON{
 				ID:                 e.id,
 				Type:               restic.BlobType(typ),
-				Offset:             uint(e.offset),
-				Length:             uint(e.length),
-				UncompressedLength: uint(e.uncompressedLength),
+				Offset:             uint(loc.offset),
+				Length:             uint(loc.length),
+				UncompressedLength: uint(loc.uncompressedLength),
 			})
 		}
 	}
@@ -516,7 +500,8 @@ func (idx *Index) merge(idx2 *Index) error {
 		for e2 := range m2.values() {
 			if !hasIdenticalEntry(e2) {
 				// packIndex needs to be changed as idx2.pack was appended to idx.pack, see above
-				m.add(e2.id, e2.packIndex+uint32(packlen), e2.offset, e2.length, e2.uncompressedLength)
+				loc := e2.location(m2)
+				m.add(e2.id, loc.packIndex+uint32(packlen), loc.offset, loc.length, loc.uncompressedLength)
 			}
 		}
 	}

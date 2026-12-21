@@ -266,6 +266,11 @@ func PackBlobSeq(blobs iter.Seq[*pack.PackedBlob]) iter.Seq[restic.PackBlob] {
 func (mi *MasterIndex) MergeFinalIndexes() error {
 	mi.idxMutex.Lock()
 	defer mi.idxMutex.Unlock()
+	return mi.mergeFinalIndexes()
+}
+
+// Caller holds idxMutex exclusively.
+func (mi *MasterIndex) mergeFinalIndexes() error {
 
 	if len(mi.idx) == 0 {
 		return nil
@@ -327,11 +332,12 @@ func (mi *MasterIndex) Load(ctx context.Context, r restic.ListerLoaderUnpacked, 
 	}
 	p.SetMax(numIndexFiles)
 
-	err = ForAllIndexes(ctx, indexList, r, func(id restic.ID, idx *Index, err error) error {
-		if loadedIDs.Has(id) {
-			// skip already loaded indexes
-			return nil
-		}
+	// Build privately so a cancelled or failed load cannot expose a partial
+	// set to persisted lookups. The serialized callback releases each source
+	// index as soon as its entries are merged.
+	staged := NewIndex()
+	staged.Finalize()
+	err = forNewIndexes(ctx, indexList, r, loadedIDs, func(id restic.ID, idx *Index, err error) error {
 		p.Add(1)
 		if cb != nil {
 			err = cb(id, idx, err)
@@ -343,15 +349,26 @@ func (mi *MasterIndex) Load(ctx context.Context, r restic.ListerLoaderUnpacked, 
 		if idx == nil {
 			return nil
 		}
-		mi.Insert(idx)
-		return nil
+		return staged.merge(idx)
 	})
 
 	if err != nil {
 		return err
 	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 
-	return mi.MergeFinalIndexes()
+	mi.idxMutex.Lock()
+	defer mi.idxMutex.Unlock()
+	// Install a cold load without copying it again. For incremental loads,
+	// retain existing entry numbers used by AssociatedSet.
+	if ids, _ := mi.idx[0].IDs(); len(ids) == 0 {
+		mi.idx[0] = staged
+	} else if len(staged.ids) != 0 {
+		mi.idx = append(mi.idx, staged)
+	}
+	return mi.mergeFinalIndexes()
 }
 
 func (mi *MasterIndex) prepareIncrementalLoad(ctx context.Context, indexList restic.Lister) (restic.IDSet, error) {

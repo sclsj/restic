@@ -19,6 +19,18 @@ func decodeIndexJSON(buf []byte) (*Index, error) {
 	}
 
 	idx := NewIndex()
+	// The JSON decoder already materialized the blobs. Size each table once
+	// instead of rehashing every decoded file repeatedly.
+	var counts [restic.NumBlobTypes]int
+	for _, p := range idxJSON.Packs {
+		for i := range p.Blobs {
+			counts[p.Blobs[i].Type]++
+		}
+	}
+	for typ, count := range counts {
+		idx.byType[typ].preallocate(count)
+	}
+	idx.packs = make(restic.IDs, 0, len(idxJSON.Packs))
 	for _, p := range idxJSON.Packs {
 		packID := idx.addToPacks(p.ID)
 
