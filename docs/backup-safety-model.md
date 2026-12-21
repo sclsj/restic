@@ -31,6 +31,8 @@ source identity.
 | Start fresh watch epoch | durable anchor recorded for the watched source | A = L; wait for complete historical delivery |
 | Deliver query | valid epoch, completed history, source and watch coverage, cursor >= L | return conservative invalidations and advance H |
 | Authorize incremental reuse | exact current-version C for selected P, Q and V; complete event window; cursor <= B for immutable source | allow only paths outside dirty invalidations, subject to file/tree safety checks |
+| Group paths at a memory limit | every merged path is covered by a recursive scan of a common directory | widen the required traversal or reject the plan |
+| Refresh unchanged Data parent | successful complete scan, verified source, identical root, skip-if-unchanged enabled | update the existing parent boundary and count the accelerated run |
 | Reject event authorization | required evidence missing | full traversal and full content reads by default |
 | Explicit parent bootstrap | missing local baseline, verified fresh Data source, matching parent host and path, strict file metadata and valid content references | walk all paths, reuse matching single-link file content only |
 | Publish repository snapshot | successful pack/index flush and snapshot save | new P visible |

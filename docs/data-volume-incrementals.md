@@ -62,6 +62,12 @@ separate. Use `--no-apfs-metadata-cache` to turn off just this extra cache.
 A cache hit helps with parent-tree reads and does not authorize skipping
 a source directory.
 
+On an immutable APFS snapshot each cache marker filter remembers at most
+4,096 directory decisions at a time. When this small table fills, a later
+visit can read the same frozen marker again. Live filesystem filters retain
+their existing behavior. The event certificate's list of paths to revisit
+has a separate budget and survives marker table eviction.
+
 ## How it decides
 
 * Before creating the new snapshot, sample an event boundary on the Data
@@ -79,14 +85,16 @@ a source directory.
   unreadable and malformed tags. Verify both old and current mount paths
   through ordinary traversal. Live volume and snapshot device checks
   remain in force. A failed read still prevents certification.
-* Only a complete, successful publication writes the encrypted local
-  `restic-data-events-*.enc` file. The file also records directory paths
-  that must be revisited. Its size limit is 4 MiB with at most 32,768
-  distinct dependencies. If a limit is exceeded, the new parent cannot
-  use the shortcut next time. The replay collector also falls back
-  if its path count reaches 250,000 and more events arrive.
+* Only a complete backup with a published snapshot can write the encrypted
+  local `restic-data-events-*.enc` file. When `--skip-if-unchanged` returns
+  an identical root, restic can update the event boundary for the existing
+  published parent. This avoids replaying the same window every time.
+* During device replay, the collector keeps up to 65,536 event paths and
+  8 MiB of path text. The 4 MiB certificate can hold up to 32,768 paths
+  to recheck. Both use the conservative grouping rule below.
 * The implementation schedules a full read after 30 consecutive accelerated
-  publications. Apple describes [persistent FSEvents history](https://developer.apple.com/library/archive/documentation/Darwin/Conceptual/FSEvents_ProgGuide/UsingtheFSEventsFramework/UsingtheFSEventsFramework.html)
+  backups, including successful unchanged runs that refresh the boundary.
+  Apple describes [persistent FSEvents history](https://developer.apple.com/library/archive/documentation/Darwin/Conceptual/FSEvents_ProgGuide/UsingtheFSEventsFramework/UsingtheFSEventsFramework.html)
   as advisory and recommends periodic full sweeps. The interval is a
   project choice. Use `--force` to request an earlier sweep.
 
@@ -94,6 +102,22 @@ A different selection, missing certificate, custom `--exclude-if-present`,
 access-time capture, or a resumed source cannot use this device shortcut.
 A resumed backup still has its own [directory checkpoints](directory-checkpoints.md).
 Never infer publication from a progress counter or a local baseline file.
+
+## Large change sets
+
+When a path budget fills, restic sorts the retained names and groups
+nearby paths at shared directory boundaries. For example, thousands of
+files under one build directory can become a single requirement to
+rescan that entire directory. Every merged path remains covered, including
+descendants of moved directories and siblings affected by cache markers.
+A busy directory can cause extra reads within its branch. The budgets
+apply to the collected names, excluding the space used by lookup tables,
+ancestors, and other parts of the backup process.
+
+If grouping would require a volume-wide scan, restic rejects the event
+plan or withholds the next certificate. Grouping cannot repair missing
+history, dropped events, an unknown device, or a bad event path. The
+ordinary full-read fallback still applies to an unsafe event window.
 
 ## What CI measures
 
@@ -155,3 +179,25 @@ forced the strict full-read fallback with bootstrap requested. A separate
 2,048-file benchmark measured median subtree validation times of 19.43 ms
 cold and 0.36 ms with a warm encrypted summary, reducing tree loads from
 72 to zero. This speedup applies only to that validation step.
+
+### High-volume replay and marker memory
+
+[Run 50763441383](https://github.com/sclsj/restic/actions/runs/50763441383)
+tested revision `2fc6c5be`. In a synthetic tree with nine million file
+slots, one million changes were concentrated in 500 of 4,500 groups.
+Twenty grouping passes reduced the retained set to 25,621 paths. The
+test checked every changed file and all 4,500 group decisions. The other
+eight million slots remained eligible for reuse. Collection took 2.09 s
+and building the lookup index took 25 ms. These timings exclude OS event
+delivery, file reads, repository validation and network access.
+
+A separate test generated 1,125,000 directory names and eight marker
+lookups per directory. Retained Go heap for the decision table measured
+139.17 MiB with the original policy and 0.42 MiB with the APFS limit.
+The table peaked at 4,096 entries. This comparison isolates one component
+of the scan and does not measure peak process memory.
+
+On the hosted Mac, the Data fixture verified both restores. An unchanged
+backup refreshed the saved boundary while the list of published snapshots
+stayed identical. Damaging the certificate forced the full-read fallback
+even with the bootstrap flag enabled.
