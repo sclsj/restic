@@ -39,6 +39,8 @@ jobs:
           grep -q 'MARKER_CACHE files=9000000 ' marker-cache.txt
           /usr/bin/time -l "$RUNNER_TEMP/checkpoints.test" -test.run '^TestDirectoryCheckpointNineMillion$' -test.v -test.timeout=25m 2>&1 | tee checkpoint-scale.txt
           grep -q 'RESULT files=9000000 ' checkpoint-scale.txt
+          grep -q 'REFERENCE_CACHE files=9000000 .*warm_lookups=0 ' checkpoint-scale.txt
+          grep -q 'REFERENCE_METADATA files=9000000 .*lookups=0' checkpoint-scale.txt
       - name: Load and reload 203 encrypted indexes for nine million files
         env:
           RESTIC_TEST_CHECKPOINT_SCALE: "9000000"

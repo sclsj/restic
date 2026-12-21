@@ -40,39 +40,42 @@ func (j *ResumeJournal) boundStore(device uint64) *directoryStore {
 	return j.directories
 }
 
-func (d *directoryStore) summaryFor(path, source string, inode uint64) (subtreeSummary, bool) {
+func (d *directoryStore) summaryBytes(path, source string, inode uint64) []byte {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	var s subtreeSummary
 	r := d.lookup(path, source)
-	if r == nil || r.inode != inode || !s.decode(r.summary) {
-		return s, false
+	if r == nil || r.inode != inode {
+		return nil
 	}
-	return s, true
+	return r.summary
 }
 
-// A saved candidate is never an assertion of upload success. A tree callback
-// can precede both pack upload and index publication. Authenticate the whole
-// reference list, then consult only persisted indexes, never pending blobs.
+func (d *directoryStore) summaryFor(path, source string, inode uint64) (subtreeSummary, bool) {
+	var s subtreeSummary
+	ok := s.decode(d.summaryBytes(path, source, inode))
+	return s, ok
+}
+
 func (d *directoryStore) reusable(ctx context.Context, repo persistedIndex, path, source string, inode uint64) (subtreeSummary, bool) {
+	return d.reusableWithCache(ctx, repo, path, source, inode, nil)
+}
+
+// A tree callback can precede both pack upload and index publication.
+// Only persisted references may authorize reuse, even on a cache miss.
+func (d *directoryStore) reusableWithCache(ctx context.Context, repo persistedIndex, path, source string, inode uint64, cache *ReferenceCache) (subtreeSummary, bool) {
 	if !d.resumed || inode == 0 {
 		return subtreeSummary{}, false
 	}
-	s, ok := d.summaryFor(path, source, inode)
-	if !ok || s.Tree.IsNull() || len(s.Refs) == 0 || len(s.Refs) > maxDirectoryRefs {
+	raw := d.summaryBytes(path, source, inode)
+	var s subtreeSummary
+	if !s.decode(raw) || s.Tree.IsNull() || len(s.Refs) > maxDirectoryRefs {
 		return subtreeSummary{}, false
 	}
-	for _, ref := range s.Refs {
-		if ctx.Err() != nil || ref.Handle.ID.IsNull() || (ref.Handle.Type != restic.TreeBlob && ref.Handle.Type != restic.DataBlob) {
-			return subtreeSummary{}, false
-		}
-		size, ok := repo.LookupPersistedBlobSize(ref.Handle)
-		if !ok || size != ref.Size {
-			return subtreeSummary{}, false
-		}
-	}
 	root := s.Refs[len(s.Refs)-1].Handle
-	return s, root.Type == restic.TreeBlob && root.ID == s.Tree
+	if root.Type != restic.TreeBlob || root.ID != s.Tree || !cache.verify(ctx, repo, raw, &s) {
+		return subtreeSummary{}, false
+	}
+	return s, true
 }
 
 // add is called in tree order, after all workers producing this child have

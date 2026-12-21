@@ -170,6 +170,7 @@ type Options struct {
 
 	// ResumeJournal checkpoints completed file nodes for resumable backups.
 	ResumeJournal *ResumeJournal
+	ReferenceCache *ReferenceCache
 
 	// FSEventsDirtyIndex allows skipping clean directory subtrees during macOS incremental backups.
 	FSEventsDirtyIndex *fsevents.DirtyPathIndex
@@ -693,7 +694,7 @@ func (arch *Archiver) save(ctx context.Context, snPath, target string, previous 
 		// reach here. Structural ancestors never go through this shortcut.
 		if d := arch.Options.ResumeJournal.boundStore(fi.DeviceID); d != nil {
 			if index, ok := arch.Repo.(persistedIndex); ok {
-				if s, valid := d.reusable(ctx, index, snPath, abstarget, fi.Inode); valid {
+				if s, valid := d.reusableWithCache(ctx, index, snPath, abstarget, fi.Inode, arch.Options.ReferenceCache); valid {
 					node, err := arch.nodeFromFileInfo(snPath, target, meta, false)
 					if err != nil {
 						return futureNode{}, false, err

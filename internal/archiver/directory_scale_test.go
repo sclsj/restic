@@ -159,23 +159,66 @@ func TestDirectoryCheckpointNineMillion(t *testing.T) {
 		t.Fatal("unexpected legacy replay")
 	}
 	opened := heap()
-	var seen uint
-	start = time.Now()
-	for i := range groups {
-		p := groupPath(i)
-		s, ok := j.directories.reusable(t.Context(), idx, p, p, uint64(i+1))
-		if !ok || s.Tree != restic.Hash([]byte(p)) || s.Files != dirs*files || s.Dirs != dirs || s.Bytes != dirs*files*4096 {
-			t.Fatalf("group %d invalid", i)
+	loader := &scaleSummaryIndex{persisted: idx, epoch: new(index.ValidationEpoch)}
+	// Model an immutable manifest while using the same actual index for
+	// every reference lookup. No repository files are created for this index.
+	for g := range groups {
+		loader.ids = append(loader.ids, restic.Hash([]byte(groupPath(g))))
+	}
+	const refs = count + groups*(dirs+1)
+	verifyAll := func(checks *ReferenceCache, wantCalls int) time.Duration {
+		t.Helper()
+		loader.calls = 0
+		var seen uint
+		start := time.Now()
+		for i := range groups {
+			p := groupPath(i)
+			s, ok := j.directories.reusableWithCache(t.Context(), loader, p, p, uint64(i+1), checks)
+			if !ok || s.Tree != restic.Hash([]byte(p)) || s.Files != dirs*files || s.Dirs != dirs || s.Bytes != dirs*files*4096 {
+				t.Fatalf("group %d invalid", i)
+			}
+			seen += s.Files
 		}
-		seen += s.Files
+		if seen != count || loader.calls != wantCalls {
+			t.Fatalf("files=%d lookups=%d expected=%d", seen, loader.calls, wantCalls)
+		}
+		return time.Since(start)
 	}
-	verify := time.Since(start)
-	if seen != count {
-		t.Fatal(seen)
-	}
+	verify := verifyAll(nil, refs)
 	verified := heap()
+	t.Logf("RESULT files=%d groups=%d refs=%d disk_MiB=%.2f write=%s reopen=%s verify=%s index_baseline_heap_MiB=%.2f open_heap_delta_MiB=%.2f verified_heap_delta_MiB=%.2f", count, groups, refs, float64(size)/mib, write, reopen, verify, baseline, opened-baseline, verified-baseline)
+	base := t.TempDir()
+	cfg := restic.Config{ID: restic.NewRandomID(), Version: 2}
+	openChecks := func() *ReferenceCache {
+		c, err := OpenReferenceCache(base, cfg, key, loader)
+		if err != nil || c == nil {
+			t.Fatalf("reference cache: %v", err)
+		}
+		return c
+	}
+	start = time.Now()
+	checks := openChecks()
+	verifyAll(checks, refs)
+	if err := checks.Close(); err != nil {
+		t.Fatal(err)
+	}
+	cold := time.Since(start)
+	st, err := os.Stat(filepath.Join(base, cfg.ID.String(), referenceCacheName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	loader.epoch = new(index.ValidationEpoch)
+	start = time.Now()
+	checks = openChecks()
+	defer checks.Close()
+	verifyAll(checks, 0)
+	warm := time.Since(start)
+	if hits, misses := checks.Stats(); hits != groups || misses != 0 {
+		t.Fatalf("hits=%d misses=%d", hits, misses)
+	}
+	retained := heap()
+	t.Logf("REFERENCE_CACHE files=%d groups=%d refs=%d plain=%s cold=%s warm=%s warm_lookups=%d bytes=%d heap_delta_MiB=%.2f", count, groups, refs, verify, cold, warm, loader.calls, st.Size(), retained-verified)
 	runtime.KeepAlive(idx)
-	t.Logf("RESULT files=%d groups=%d refs=%d disk_MiB=%.2f write=%s reopen=%s verify=%s index_baseline_heap_MiB=%.2f open_heap_delta_MiB=%.2f verified_heap_delta_MiB=%.2f", seen, groups, count+groups*(dirs+1), float64(size)/mib, write, reopen, verify, baseline, opened-baseline, verified-baseline)
 
 	// Exercise the production encrypted metadata cache separately, after
 	// timing recovery. Validate every hit against the same full-size index.
@@ -212,7 +255,7 @@ func TestDirectoryCheckpointNineMillion(t *testing.T) {
 	enable(r)
 	defer r.CloseBackupTreeCache()
 	cacheOpen := time.Since(start)
-	loader := scaleSummaryIndex{persisted: idx}
+	loader.calls = 0
 	start = time.Now()
 	hits := 0
 	for i := range groups {
@@ -231,11 +274,41 @@ func TestDirectoryCheckpointNineMillion(t *testing.T) {
 		t.Fatalf("low hit count %d/%d", hits, groups)
 	}
 	t.Logf("METADATA_CACHE files=%d groups=%d hits=%d cached_files=%d logical_MiB=%.2f fill=%s reopen=%s verify_hits=%s", count, groups, hits, hits*dirs*files, float64(fi.Size())/mib, fill, cacheOpen, time.Since(start))
+	loader.calls = 0
+	start = time.Now()
+	for i := range groups {
+		id := restic.Hash([]byte(groupPath(i)))
+		raw := r.LoadBackupSubtreeSummary(id)
+		if raw == nil {
+			continue
+		}
+		var s subtreeSummary
+		if !s.loadCached(t.Context(), loader, id, raw, checks) || s.Files != dirs*files || s.Dirs != dirs {
+			t.Fatalf("invalid warm group %d", i)
+		}
+	}
+	if total, misses := checks.Stats(); total != uint64(groups+hits) || misses != 0 || loader.calls != 0 {
+		t.Fatalf("warm metadata hits=%d misses=%d lookups=%d", total, misses, loader.calls)
+	}
+	t.Logf("REFERENCE_METADATA files=%d groups=%d hits=%d warm=%s lookups=%d", count, groups, hits, time.Since(start), loader.calls)
+
 }
 
 type scaleSummaryIndex struct {
 	restic.Loader
 	persisted scaleIndex
+	epoch     *index.ValidationEpoch
+	ids       restic.IDs
+	calls     int
+}
+
+func (s *scaleSummaryIndex) PersistedValidationState() (*index.ValidationEpoch, restic.IDs) {
+	return s.epoch, s.ids
+}
+
+func (s *scaleSummaryIndex) LookupPersistedBlobSize(h restic.BlobHandle) (uint, bool) {
+	s.calls++
+	return s.persisted.LookupPersistedBlobSize(h)
 }
 
 func (s scaleSummaryIndex) LookupBlobSize(h restic.BlobHandle) (uint, bool) {

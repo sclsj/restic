@@ -743,6 +743,11 @@ func (r *Repository) LookupBlobSize(bh restic.BlobHandle) (uint, bool) {
 	return r.idx.LookupSize(bh)
 }
 
+// PersistedValidationState exposes only the successfully merged index.
+func (r *Repository) PersistedValidationState() (*index.ValidationEpoch, restic.IDs) {
+	return r.idx.PersistedValidationState()
+}
+
 // LookupPersistedBlobSize is the stricter lookup used for crash recovery.
 func (r *Repository) LookupPersistedBlobSize(bh restic.BlobHandle) (uint, bool) {
 	return r.idx.LookupPersistedSize(bh)

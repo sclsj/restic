@@ -40,12 +40,14 @@ type Index struct {
 	final   bool       // set to true for all indexes read from the backend ("finalized")
 	ids     restic.IDs // set to the IDs of the contained finalized indexes
 	created time.Time
+	epoch   *ValidationEpoch
 }
 
 // NewIndex returns a new index.
 func NewIndex() *Index {
 	return &Index{
 		created: time.Now(),
+		epoch:   new(ValidationEpoch),
 	}
 }
 

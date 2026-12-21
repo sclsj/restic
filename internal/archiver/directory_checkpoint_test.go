@@ -67,7 +67,7 @@ func TestDirectoryCheckpointRemount(t *testing.T) {
 	if err := os.MkdirAll("src/nested", 0700); err != nil {
 		t.Fatal(err)
 	}
-	for i := range 50 {
+	for i := range 96 {
 		if err := os.WriteFile("src/nested/item"+strconv.Itoa(i), []byte{byte(i)}, 0600); err != nil {
 			t.Fatal(err)
 		}
@@ -76,7 +76,7 @@ func TestDirectoryCheckpointRemount(t *testing.T) {
 	repo := repository.TestRepository(t)
 	j := directoryJournal(t, p, repo.Key(), false, 100)
 	snap, _, summary, err := New(repo, remountedFixtureFS{fs.NewLocal(), 100, 42}, Options{ResumeJournal: j}).Snapshot(t.Context(), []string{"src"}, SnapshotOptions{Time: time.Now()})
-	if err != nil || summary.Files.New != 50 {
+	if err != nil || summary.Files.New != 96 {
 		t.Fatalf("initial backup: %v %+v", err, summary)
 	}
 	if err = j.FlushAndKeep(); err != nil {
@@ -95,15 +95,20 @@ func TestDirectoryCheckpointRemount(t *testing.T) {
 	if d == nil || j.boundStore(100) != nil {
 		t.Fatal("stale mount authorized")
 	}
-	s, ok := d.reusable(t.Context(), repo, "/src", source, info.Inode)
-	if !ok || s.Files != 50 || s.Dirs != 1 || s.Bytes != 50 || len(s.Refs) != 52 {
+	checks, err := OpenReferenceCache(t.TempDir(), repo.Config(), repo.Key(), repo)
+	if err != nil || checks == nil {
+		t.Fatalf("open reference cache: %v", err)
+	}
+	defer checks.Close()
+	s, ok := d.reusableWithCache(t.Context(), repo, "/src", source, info.Inode, checks)
+	if !ok || s.Files != 96 || s.Dirs != 1 || s.Bytes != 96 || len(s.Refs) != 98 {
 		t.Fatalf("invalid consolidated directory: %v %+v", ok, s)
 	}
 	for _, v := range []struct {
 		path, source string
 		inode        uint64
 	}{{"/wrong", source, info.Inode}, {"/src", source + "x", info.Inode}, {"/src", source, info.Inode + 1}} {
-		if _, ok := d.reusable(t.Context(), repo, v.path, v.source, v.inode); ok {
+		if _, ok := d.reusableWithCache(t.Context(), repo, v.path, v.source, v.inode, checks); ok {
 			t.Fatal("accepted mismatched directory")
 		}
 	}
@@ -111,7 +116,7 @@ func TestDirectoryCheckpointRemount(t *testing.T) {
 		t.Fatal("child not consolidated")
 	}
 	for _, ref := range s.Refs {
-		if _, ok = d.reusable(t.Context(), hiddenCheckpointBlob{repo, ref.Handle}, "/src", source, info.Inode); ok {
+		if _, ok = d.reusableWithCache(t.Context(), hiddenCheckpointBlob{repo, ref.Handle}, "/src", source, info.Inode, checks); ok {
 			t.Fatalf("missing reference accepted %v", ref.Handle)
 		}
 	}
@@ -119,8 +124,8 @@ func TestDirectoryCheckpointRemount(t *testing.T) {
 	run := func(r archiverRepo, skip bool) {
 		t.Helper()
 		spy.reset()
-		next, _, sum, err := New(r, spy, Options{ResumeJournal: j}).Snapshot(t.Context(), []string{"src"}, SnapshotOptions{Time: time.Now()})
-		if err != nil || *next.Tree != *snap.Tree || sum.ProcessedBytes != summary.ProcessedBytes || sum.Files.New+sum.Files.Unchanged != 50 || sum.Dirs.New+sum.Dirs.Unchanged != 2 {
+		next, _, sum, err := New(r, spy, Options{ResumeJournal: j, ReferenceCache: checks}).Snapshot(t.Context(), []string{"src"}, SnapshotOptions{Time: time.Now()})
+		if err != nil || *next.Tree != *snap.Tree || sum.ProcessedBytes != summary.ProcessedBytes || sum.Files.New+sum.Files.Unchanged != 96 || sum.Dirs.New+sum.Dirs.Unchanged != 2 {
 			t.Fatalf("resume changed tree or counters: %v %+v", err, sum)
 		}
 		if (spy.countPrefix("src/nested") == 0) != skip {
@@ -128,6 +133,9 @@ func TestDirectoryCheckpointRemount(t *testing.T) {
 		}
 	}
 	run(repo, true)
+	if hits, misses := checks.Stats(); hits != 1 || misses != 1 {
+		t.Fatalf("unexpected reference cache hits=%d misses=%d", hits, misses)
+	}
 	run(hiddenCheckpointBlob{repo, s.Refs[0].Handle}, false)
 	if err = j.CloseAndRemove(); err != nil {
 		t.Fatal(err)

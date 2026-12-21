@@ -51,7 +51,9 @@ func (arch *Archiver) inspectSkippedSubtree(ctx context.Context,id restic.ID)(su
 	if cache!=nil&&!cache.BackupSubtreeSummaryEnabled(){cache=nil}
 	if cache!=nil {
 		var s subtreeSummary
-		if raw:=cache.LoadBackupSubtreeSummary(id);s.decode(raw)&&s.valid(ctx,arch.Repo,id){return s,true}
+		if s.loadCached(ctx, arch.Repo, id, cache.LoadBackupSubtreeSummary(id), arch.Options.ReferenceCache) {
+			return s, true
+		}
 	}
 	s:=subtreeSummary{Version:subtreeSummaryVersion,Tree:id}
 	active:=make(map[restic.ID]bool)
@@ -73,7 +75,7 @@ func (arch *Archiver) inspectSkippedSubtree(ctx context.Context,id restic.ID)(su
 		// can still have authenticated summaries from an earlier backup.
 		if cache != nil && tree != id {
 			var child subtreeSummary
-			if child.decode(cache.LoadBackupSubtreeSummary(tree)) && child.valid(ctx, arch.Repo, tree) {
+			if child.loadCached(ctx, arch.Repo, tree, cache.LoadBackupSubtreeSummary(tree), arch.Options.ReferenceCache) {
 				if child.Files > ^uint(0)-s.Files || child.Dirs > ^uint(0)-s.Dirs || child.Bytes > ^uint64(0)-s.Bytes {
 					return false
 				}

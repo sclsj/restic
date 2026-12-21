@@ -174,7 +174,7 @@ func (opts *BackupOptions) AddFlags(f *pflag.FlagSet) {
 		f.BoolVar(&opts.KeepAPFSSnapshotOnErr, "keep-apfs-snapshot-on-error", true, "retain pinned APFS snapshot on interruption so --resume can continue without restarting")
 		f.BoolVar(&opts.UseFSEvents, "use-fsevents", false, "accelerate incremental backups via restic fseventsd or direct macOS /.fseventsd disk history")
 		f.BoolVar(&opts.FSEventsBootstrap, "fsevents-bootstrap", false, "on the first Data volume scan, trust matching parent file metadata while walking every directory")
-		f.BoolVar(&opts.DisableMetadataCache, "no-apfs-metadata-cache", false, "disable the bounded encrypted backup tree and summary cache")
+		f.BoolVar(&opts.DisableMetadataCache, "no-apfs-metadata-cache", false, "disable encrypted backup tree, summary and reference caches")
 		f.StringVar(&opts.FSEventsSocket, "fsevents-socket", fsevents.DefaultUserSocketPath(), "Unix domain socket path for restic fseventsd")
 		f.BoolVar(&opts.FSEventsAutoStart, "fsevents-autostart", true, "automatically start a detached restic fseventsd background daemon if not running when --use-fsevents is enabled")
 		f.BoolVar(&opts.APFSSparse, "apfs-sparse", true, "skip APFS sparse zero holes via SEEK_DATA/SEEK_HOLE without hashing or uploading zeros")
@@ -1099,12 +1099,29 @@ func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, te
 		apfsCloneCache.SnapshotDevice = apfsHandle.DeviceID()
 	}
 
+	var referenceCache *archiver.ReferenceCache
+	if apfsHandle != nil && !opts.DryRun && !opts.DisableMetadataCache && repo.Cache() != nil &&
+		(resumeJournal.HasDirectoryCheckpoints() || repo.BackupSubtreeSummaryEnabled()) {
+		var cacheErr error
+		referenceCache, cacheErr = archiver.OpenReferenceCache(repo.Cache().BaseDir(), repo.Config(), repo.Key(), repo)
+		if cacheErr != nil {
+			printer.E("warning: reference cache unavailable: %v", cacheErr)
+		} else if referenceCache != nil {
+			defer func() {
+				if err := referenceCache.Close(); err != nil {
+					printer.E("warning: unable to save reference cache: %v", err)
+				}
+			}()
+		}
+	}
+
 	arch := archiver.New(repo, targetFS, archiver.Options{
 		ReadConcurrency:    opts.ReadConcurrency,
 		// Extent maps can race allocation changes on a mutable source.
 		APFSSparse:         apfsHandle != nil && opts.APFSSparse,
 		APFSCloneCache:     apfsCloneCache,
 		ResumeJournal:      resumeJournal,
+		ReferenceCache:     referenceCache,
 		FSEventsDirtyIndex: fseventsDirtyIndex,
 		BootstrapParent:    bootstrapParent,
 		ForceReadFiles:     !bootstrapParent && runtime.GOOS == "darwin" && (opts.UseFSEvents || (apfsHandle != nil && opts.APFSSnapshotDiff)) && fseventsDirtyIndex == nil,
@@ -1255,6 +1272,10 @@ func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, te
 
 	if bootstrapParent && !gopts.JSON {
 		printer.P("fsevents bootstrap: %d files reused after individual metadata and index checks\n", arch.BootstrapFiles())
+	}
+	if referenceCache != nil && !gopts.JSON {
+		hits, checked := referenceCache.Stats()
+		printer.P("apfs reference cache: %d summary hits, %d misses\n", hits, checked)
 	}
 	if hits,misses,bytes,enabled:=repo.BackupTreeCacheStats();enabled&&!gopts.JSON {
 		printer.P("apfs tree cache: %d hits, %d misses, %d logical metadata bytes served locally\n",hits,misses,bytes)

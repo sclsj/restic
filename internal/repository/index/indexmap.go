@@ -5,6 +5,7 @@ import (
 	"iter"
 	"math"
 
+	"github.com/restic/restic/internal/repository/crypto"
 	"github.com/restic/restic/internal/restic"
 )
 
@@ -28,8 +29,9 @@ type indexMap struct {
 
 	seed maphash.Seed
 
-	blockList hashedArrayTree
-	wide      []entryLocation
+	blockList        hashedArrayTree
+	wide             []entryLocation
+	conflictingSizes bool
 }
 
 const (
@@ -54,6 +56,11 @@ func (m *indexMap) mergeEntry(id restic.ID, loc entryLocation, packs restic.IDs)
 			e := m.resolve(n)
 			if e.id == id {
 				old := e.location(m)
+				// Parallel decoding can change which duplicate is returned
+				// first. Never reuse a validation across ambiguous lengths.
+				if old.plaintextSize() != loc.plaintextSize() {
+					m.conflictingSizes = true
+				}
 				if old.offset == loc.offset && old.length == loc.length &&
 					old.uncompressedLength == loc.uncompressedLength && packs[old.packIndex] == packs[loc.packIndex] {
 					return
@@ -277,6 +284,13 @@ type indexEntry struct {
 
 type entryLocation struct {
 	packIndex, offset, length, uncompressedLength uint32
+}
+
+func (loc entryLocation) plaintextSize() uint {
+	if loc.uncompressedLength != 0 {
+		return uint(loc.uncompressedLength)
+	}
+	return uint(crypto.PlaintextLength(int(loc.length)))
 }
 
 const (

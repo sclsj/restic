@@ -109,3 +109,38 @@ func TestLoadCapacityHint(t *testing.T) {
 	rtest.Equals(t, 16, loadCapacityHint(1, ^uint64(0)))
 	rtest.Equals(t, 1<<24, loadCapacityHint(^uint(0), ^uint64(0)))
 }
+
+func TestPersistedValidationState(t *testing.T) {
+	mi := NewMasterIndex()
+	h := restic.NewRandomBlobHandle()
+	if !mi.AddPending(h, 100) {
+		t.Fatal("pending")
+	}
+	publish := func(length, plain uint, expected int) {
+		mi.storePack(restic.NewRandomID(), pack.Blobs{{BlobHandle: h, Length: length, UncompressedLength: plain}})
+		idx := mi.finalizeNotFinalIndexes()[0]
+		rtest.OK(t, idx.SetID(restic.NewRandomID()))
+		if _, ids := mi.PersistedValidationState(); len(ids) != expected {
+			t.Fatalf("unsaved index included: %v", ids)
+		}
+		rtest.OK(t, mi.MergeFinalIndexes())
+	}
+	publish(80, 100, 0)
+	first, ids := mi.PersistedValidationState()
+	if first == nil || len(ids) != 1 || cap(ids) != 1 {
+		t.Fatal("first publication")
+	}
+	publish(85, 100, 1)
+	if epoch, ids := mi.PersistedValidationState(); epoch != first || len(ids) != 2 {
+		t.Fatal("compatible duplicate changed epoch")
+	}
+	publish(85, 101, 2)
+	if epoch, _ := mi.PersistedValidationState(); epoch != nil {
+		t.Fatal("ambiguous length allowed")
+	}
+	mi.clear()
+	publish(80, 100, 0)
+	if epoch, _ := mi.PersistedValidationState(); epoch == nil || epoch == first {
+		t.Fatal("reused epoch after reset")
+	}
+}

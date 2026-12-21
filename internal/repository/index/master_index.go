@@ -83,6 +83,27 @@ func (mi *MasterIndex) LookupPersistedSize(bh restic.BlobHandle) (uint, bool) {
 	return mi.idx[0].LookupSize(bh)
 }
 
+// ValidationEpoch identifies an append-only set of persisted entries in
+// this process. Replacing or clearing the index starts a different epoch.
+type ValidationEpoch struct{ marker byte }
+
+// PersistedValidationState never includes in-flight or unsaved index IDs.
+// IDs are append-only. Callers must copy the slice before sorting it.
+func (mi *MasterIndex) PersistedValidationState() (*ValidationEpoch, restic.IDs) {
+	mi.idxMutex.RLock()
+	defer mi.idxMutex.RUnlock()
+	if len(mi.idx) == 0 {
+		return nil, nil
+	}
+	idx := mi.idx[0]
+	idx.m.RLock()
+	defer idx.m.RUnlock()
+	if !idx.final || len(idx.ids) == 0 || idx.byType[restic.DataBlob].conflictingSizes || idx.byType[restic.TreeBlob].conflictingSizes {
+		return nil, nil
+	}
+	return idx.epoch, idx.ids[:len(idx.ids):len(idx.ids)]
+}
+
 // AddPending adds a given blob to list of pending Blobs
 // Before doing so it checks if this blob is already known.
 // Returns true if adding was successful and false if the blob
