@@ -129,3 +129,29 @@ measured medians of 36.0 ms and 1,095 source opens for ordinary parent
 comparison, 13.7 ms and seven opens for a clean event plan, and 20.8 ms
 and 72 opens with one dirty directory. These local timings exclude
 cloud latency and cannot predict a full-volume backup duration.
+
+### Bounded metadata experiment
+
+The [first cache run](https://github.com/sclsj/restic/actions/runs/50752828220)
+kept 4,415 of 4,500 synthetic summaries. A single lookup slot per tree
+caused avoidable collisions. [Revision fc23a6e5](https://github.com/sclsj/restic/actions/runs/50756028468)
+tries up to four slots within the same fixed table. All 4,500 groups
+survived reopening in this workload. Filling from checkpoint summaries
+took 2.51 seconds. The file had a logical size of 492.52 MiB including
+the tree region. Opening took 18 ms and checking the cached references
+against the in-memory index took 9.36 seconds.
+
+The scale test explicitly feeds the cache one summary per group after
+measuring checkpoint recovery. This isolates cache capacity, collisions,
+reopening and validation. Real directory shapes, hardlinks, failed reads,
+repeated content and ongoing edits affect which summaries can be produced
+and retained. These results do not predict a production hit rate.
+
+The same run's macOS 26.7.3 CLI test began with FSEvents disabled. The
+bootstrap reused three files, captured an edit and populated the tree
+cache. The following device-history pass served all 11 tree reads locally.
+Both restores verified. A deliberately damaged event certificate then
+forced the strict full-read fallback with bootstrap requested. A separate
+2,048-file benchmark measured median subtree validation times of 19.43 ms
+cold and 0.36 ms with a warm encrypted summary, reducing tree loads from
+72 to zero. This speedup applies only to that validation step.
