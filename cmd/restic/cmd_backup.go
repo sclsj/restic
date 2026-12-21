@@ -1149,6 +1149,17 @@ func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, te
 		} else {
 			fseventsCoverageOK = fseventsCoverageOK && fsevents.ValidateSourceCoverage(fseventsTargets) == nil
 		}
+		publication := fsevents.Publication{
+			SnapshotID:       id.String(),
+			SnapshotTime:     timeStamp,
+			Selection:        fseventsSelection,
+			Plan:             fseventsPlan,
+			SourceComplete:   success.Load(),
+			WorkersComplete:  werr == nil,
+			Published:        !id.IsNull(),
+			DryRun:           opts.DryRun,
+			CoverageVerified: fseventsCoverageOK,
+		}
 		commitCtx,cancelCommit:=context.WithTimeout(context.WithoutCancel(ctx),5*time.Second)
 		defer cancelCommit()
 		var prune func(context.Context,uint64)error

@@ -82,11 +82,11 @@ static FSEventStreamRef createHistoryStream(
 		kFSEventStreamCreateFlagWatchRoot;
 
 	if (device != 0) {
-  return FSEventStreamCreateRelativeToDevice(kCFAllocatorDefault,
-   &cFSEventsHistoryCallback, &ctx, device, (CFArrayRef)pathsToWatch,
-   sinceWhen, 0.05, flags | kFSEventStreamCreateFlagFullHistory);
- }
- return FSEventStreamCreate(
+		return FSEventStreamCreateRelativeToDevice(kCFAllocatorDefault,
+			&cFSEventsHistoryCallback, &ctx, device, (CFArrayRef)pathsToWatch,
+			sinceWhen, 0.05, flags | kFSEventStreamCreateFlagFullHistory);
+	}
+	return FSEventStreamCreate(
 		kCFAllocatorDefault,
 		&cFSEventsHistoryCallback,
 		&ctx,
@@ -112,9 +112,9 @@ static int histAppendCFPath(CFMutableArrayRef arr, const char *path) {
 	if (str != NULL) {
 		CFArrayAppendValue(arr, str);
 		CFRelease(str);
-  return 1;
- }
- return 0;
+		return 1;
+	}
+	return 0;
 }
 
 static dispatch_queue_t histStartStream(FSEventStreamRef stream, const char *label) {
@@ -133,7 +133,7 @@ static void histStopStream(FSEventStreamRef stream, dispatch_queue_t queue) {
 	if (stream != NULL) {
 		FSEventStreamStop(stream);
 		FSEventStreamInvalidate(stream);
-  dispatch_sync_f(queue, NULL, histBarrier);
+		dispatch_sync_f(queue, NULL, histBarrier);
 		FSEventStreamRelease(stream);
 	}
 	if (queue != NULL) {
@@ -255,17 +255,23 @@ func goFSEventsHistoryCallback(
 			if id > 0 && id <= hc.boundary && !hc.historyDone {
 				hc.overlap = true
 			}
-			if strings.HasPrefix(p, "/") || p == "" || p == "." || filepath.Clean(p) != p || p == ".." || strings.HasPrefix(p, "../") {
+			if len(hc.dirty) >= 250000 {
+				hc.fullReq = true
+				continue
+			}
+			// Some mount events have a leading slash. Widen invalidation to
+			// both spellings instead of guessing which alias they describe.
+			if filepath.IsAbs(p) && validDataPath(p) {
+				hc.dirty[p] |= fl
+				p = strings.TrimPrefix(p, "/")
+			}
+			if p == "" || p == "." || filepath.Clean(p) != p || p == ".." || strings.HasPrefix(p, "../") {
 				hc.fullReq = true
 			} else {
 				p = filepath.Join(apfsDataVolumePrefix, p)
 				if !validDataPath(p) {
 					hc.fullReq = true
 				}
-			}
-			if len(hc.dirty) >= 250000 {
-				hc.fullReq = true
-				continue
 			}
 		}
 		if id == 0 || (!hc.device && fl&(FlagMount|FlagUnmount) != 0) {
@@ -332,7 +338,7 @@ func replayHistory(ctx context.Context, watchPaths []string, sinceEventID uint64
 
 	// Even equal event IDs are not a proof of delivery: establish a stream and flush it.
 	cfArr := C.histCreateCFPathArray(C.int(len(watchPaths)))
-	if cfArr == 0 {
+	if cfArr == nil {
 		return nil, fmt.Errorf("cannot allocate FSEvents watch array")
 	}
 	defer C.histReleaseCFPathArray(cfArr)
