@@ -85,3 +85,70 @@ million APFS files, time repository index downloads, or contact a cloud
 provider. A separate privileged test interrupts publication on an
 ephemeral Mac, changes the live source, remounts the original snapshot
 and verifies both the recovered bytes and that descendants were skipped.
+
+## Repository index startup
+
+Opening a checkpoint database does not establish which objects are
+available in the repository. Each new restic process still lists index
+files, loads them from the local restic cache or backend, authenticates
+them, and builds an in-memory table. A directory can be reused only after
+its references pass validation against persisted entries.
+
+The loader processes up to six index files at once. It merges each
+decoded file into a private table and releases the file's entries while
+the remaining files load. On a successful cold load the table becomes
+the master index. A failed decode stops an ordinary load. The existing
+check and repair callbacks can still report and skip a damaged file.
+
+A second load in the same process lists the files again. It skips known
+index IDs before fetching their contents and merges new entries without
+renumbering existing ones. If an index file has disappeared, the loader
+discards the previous table and rebuilds from the current listing.
+This optimization does not persist a second copy of the index on disk.
+
+A common entry takes 48 bytes on 64-bit systems, including the complete
+32-byte blob ID. The lookup table uses a randomized hash and checks the
+full ID on every hit. The pack position, offset and both lengths have a
+lossless fallback. A pack position of 524,287 or higher, an offset of
+128 MiB or higher, or either length of at least 8 MiB uses an additional
+16-byte record. Repositories with many such entries can use more memory
+than the previous layout. The repository format, checkpoint format and
+restore commands are unchanged.
+
+### Hosted index measurements
+
+[Run 50792873861](https://github.com/sclsj/restic/actions/runs/50792873861)
+compared revision `b271d73c` with the index package from `4192d88f`.
+Both binaries read the same 203 compressed, encrypted v2 index files
+from a disposable local backend on a hosted Mac. The records represent
+nine million data blobs and 1,129,500 tree blobs, with alternating 32 MiB
+and 64 MiB pack targets. The fixture includes compressed and uncompressed
+blob locations. It contains no pack payloads or personal data.
+
+Each column gives the median of three fresh processes. The workflow
+alternated their order and set the Go memory limit to 3 GiB. Each
+process loaded the index, verified all 10,129,500 sizes, sampled exact
+locations, then reloaded the unchanged index in that same process.
+
+| Measurement | Previous | Compact |
+| --- | ---: | ---: |
+| Process peak RSS across all three phases | 1,308.02 MiB | 1,012.50 MiB |
+| Retained Go heap increase after loading | 603.07 MiB | 525.73 MiB |
+| First index load | 6.58 s | 6.22 s |
+| Generate IDs and verify references | 6.17 s | 6.22 s |
+| Unchanged reload | 5.53 s | 5.89 ms |
+| Index content reads on reload | 203 | 0 |
+
+The first load read all 203 files in both versions. The compact loader
+uses the first 16 decoded files to estimate capacity, with a speculative
+bucket limit of 32 MiB per blob type. A skewed sample can cause additional
+growth. First-load times ranged from 5.57 to 6.37 seconds with the new
+code and from 6.20 to 7.52 seconds with the previous code. Filesystem
+cache state and runner load affect these timings.
+
+The separate directory test reopened its 439.02 MiB checkpoint store in
+1.49 ms. It spent 10.26 seconds validating the references against a
+prebuilt index. Its process peaked at 1.47 GiB RSS including mapped
+files. Neither test measures a full backup, cloud latency, or time to the
+first upload. The RSS figures come from separate processes and should
+not be added together.
