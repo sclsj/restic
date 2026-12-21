@@ -1,0 +1,212 @@
+"""Run only on a hosted macOS runner. Every state path belongs to this fixture."""
+import ctypes
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+
+if sys.platform != "darwin" or os.geteuid() or os.getenv("RESTIC_EPHEMERAL_MAC") != "1":
+    raise SystemExit("requires the isolated privileged macOS CI job")
+binary = str(Path(sys.argv[1]).resolve())
+out = Path(sys.argv[2]).resolve()
+count = int(sys.argv[3])
+assert count in (100000, 10000000)
+root = Path(tempfile.mkdtemp(dir="/private/tmp", prefix="apfs-perf-"))
+os.chdir(root)
+src = root / "src"
+src.mkdir()
+env = {k:v for k,v in os.environ.items() if not k.startswith("RESTIC_")}
+env.update(RESTIC_REPOSITORY=str(root / "repo"), RESTIC_CACHE_DIR=str(root / "cache"),
+           RESTIC_PASSWORD="disposable-runner-fixture", GOMEMLIMIT="3GiB")
+libc = ctypes.CDLL(None, use_errno=True)
+def clone(a,b):
+    if libc.clonefile(os.fsencode(a), os.fsencode(b), 0):
+        raise OSError(ctypes.get_errno(), "clonefile failed")
+
+attr = b"com.example.restic.fixture"
+def get_attr(p):
+    buf=ctypes.create_string_buffer(32)
+    if libc.getxattr(os.fsencode(p),attr,buf,32,0,0)!=32:
+        raise OSError(ctypes.get_errno(), "getxattr failed",str(p))
+    return buf.raw
+
+def run(*args):
+    return subprocess.check_output([binary, *args], env=env, text=True)
+
+def free():
+    return shutil.disk_usage(root).free / (1<<30)
+
+def check_space():
+    if free() < 5:
+        raise RuntimeError("runner has under 5 GiB left")
+
+def folder(d):
+    return f"src/g{d//100:04d}/d{d%100:02d}"
+
+def original(k):
+    return hashlib.sha256(f"old-{k}".encode()).digest()
+
+def new(k):
+    return hashlib.sha256(f"new-{k}".encode()).digest()
+
+def report(task, n, start):
+    print(f"FIXTURE task={task} files={n} seconds={time.monotonic()-start:.2f} free_GiB={free():.2f}",flush=True)
+    check_space()
+
+# Source data is deterministic. On small disks share initial APFS data
+# blocks across directories while preserving distinct inodes and paths.
+shared = free() < count*4608/(1<<30)+12
+print(f"CONFIG files={count} changed={count//10} clone_groups={shared} free_GiB={free():.2f}",flush=True)
+start = time.monotonic()
+for d in range(count//100):
+    path=folder(d)
+    os.makedirs(path)
+    for j in range(100):
+        p=f"{path}/f{j:02d}"
+        k=d*100+j
+        if shared and d%100:
+            clone(f"{folder(d-d%100)}/f{j:02d}", p)
+        else:
+            with open(p,"xb") as f:
+                f.write(original(k))
+    if (d+1)%1000==0:
+        report("generate",(d+1)*100,start)
+
+# 5% clustered and 5% distributed. Across every 100 folders, edit
+# 5 entire directories plus ten entries each in the next 50 directories.
+def edits(d):
+    return 100 if d%100<5 else (10 if d%100<55 else 0)
+
+def mutate():
+    start=time.monotonic()
+    changed=0
+    for d in range(count//100):
+        path=folder(d)
+        for j in range(edits(d)):
+            p=f"{path}/f{j:02d}"
+            k=d*100+j
+            op=j%10
+            if op==0:
+                st=os.stat(p)
+                with open(p,"r+b") as f:
+                    f.seek(15)
+                    x=f.read(1)[0]
+                    f.seek(15)
+                    f.write(bytes([x^255]))
+                os.utime(p,ns=(st.st_atime_ns,st.st_mtime_ns))
+            elif op==1:
+                with open(p,"ab") as f: f.write(new(k))
+            elif op==2: os.truncate(p,7)
+            elif op==3: os.rename(p,p+"-renamed")
+            elif op==4:
+                os.unlink(p)
+                with open(p+"-added","xb") as f: f.write(new(k))
+            elif op==5:
+                with open(p+".tmp","xb") as f: f.write(new(k))
+                os.replace(p+".tmp",p)
+            elif op==6: os.chmod(p,0o640)
+            elif op==7:
+                os.truncate(p,0)
+                os.truncate(p,32)
+            elif op==8:
+                os.unlink(p)
+                clone(f"{path}/f{j-7:02d}",p)
+            else:
+                if libc.setxattr(os.fsencode(p),attr,new(k),32,0,0):
+                    raise OSError(ctypes.get_errno(), "setxattr failed")
+            changed+=1
+        if (d+1)%1000==0: report("mutate",changed,start)
+    assert changed==count//10
+
+def snapshots():
+    return json.loads(run("snapshots","--json"))
+
+results={}
+def backup(mode, *options):
+    check_space()
+    cmd=[binary,"backup","--use-fs-snapshot","--no-scan","--resume=false",
+         "--fsevents-autostart=false","--fsevents-socket",str(root/"sock"),
+         "--exclude-tm-excluded=false","--index-cache-size","512",*options,"src"]
+    log=out/(mode+".log")
+    print(f"START mode={mode} free_GiB={free():.2f}",flush=True)
+    with log.open("w") as f:
+        proc=subprocess.run(["/usr/bin/time","-l",*cmd],env=env,stdout=f,stderr=subprocess.STDOUT)
+    text=log.read_text()
+    print(text[-3500:],flush=True)
+    proc.check_returncode()
+    wall,user,system=map(float,re.search(r"([.\d]+) real\s+([.\d]+) user\s+([.\d]+) sys",text).groups())
+    rss=int(re.search(r"(\d+)\s+maximum resident set size",text)[1])
+    snaps=snapshots()
+    assert len(snaps)==(1 if mode=="initial" else 2),len(snaps)
+    snap=max(snaps,key=lambda s:s["time"])
+    if mode!="initial": assert snap["parent"]==results["initial"]["id"]
+    summary=snap["summary"]
+    assert summary["total_files_processed"]==count,summary
+    plan=re.findall(r"(?:fsevents|apfs) \[([^]]+)\]",text)
+    row=dict(mode=mode,selected=plan[-1] if plan else "scan",wall=wall,cpu=round(user+system,2),
+             cpu_percent=round(100*(user+system)/wall,1),rss_mib=round(rss/2**20,1),
+             files=summary["total_files_processed"],added=summary["data_added_packed"],
+             id=snap["id"],tree=snap["tree"])
+    results[mode]=row
+    print("MEASURE",json.dumps(row),flush=True)
+    (out/"results.json").write_text(json.dumps(results,indent=2))
+    return row
+
+def verify_sample(mode):
+    # Include both hot and untouched directories. Restore outside measured time.
+    target=root/"restored"
+    run("restore","latest","--target",str(target),"--verify","--include","/src/g0000/d00","--include","/src/g0000/d99")
+    for d in (0,99):
+        p=Path(folder(d))
+        dst=target/p
+        assert set(os.listdir(p))==set(os.listdir(dst))
+        for name in os.listdir(p):
+            x,y=p/name,dst/name
+            assert x.read_bytes()==y.read_bytes() and (x.stat().st_mode&0o777)==(y.stat().st_mode&0o777),(mode,x)
+            if d==0 and name.endswith("9"):
+                assert get_attr(x)==get_attr(y)
+    shutil.rmtree(target)
+
+run("init")
+daemon_log=(out/"daemon.log").open("w")
+daemon=subprocess.Popen([binary,"fseventsd","--socket",str(root/"sock"),"--journal",str(root/"events.wal"),
+                         "--watch",str(src),"--latency","100ms"],env=env,stdout=daemon_log,stderr=subprocess.STDOUT)
+def stop():
+    if daemon.poll() is None:
+        daemon.terminate()
+        daemon.wait(timeout=20)
+    daemon_log.close()
+
+try:
+    for i in range(100):
+        if "history_done=true" in run("fseventsd","status","--socket",str(root/"sock")):break
+        time.sleep(.15)
+    else: raise RuntimeError("daemon did not initialize")
+    backup("initial","--use-fsevents","--apfs-snapshot-diff")
+    assert list(Path("cache").glob("restic-fsevents-cursor-*"))
+    assert list(Path("cache").glob("restic-apfs-diff-*"))
+    # Keep the cache exclusion path and repository ID identical across modes.
+    for name in ("repo","cache"): os.rename(name,name+"-base")
+    mutate()
+    for mode,flags in [("live-daemon",["--use-fsevents"]),("disk-history",["--use-fsevents"]),
+                       ("snapshot-diff",["--apfs-snapshot-diff"]),("scan",[])]:
+        for name in ("repo","cache"): subprocess.run(["/bin/cp","-cR",name+"-base",name],check=True)
+        time.sleep(3)
+        row=backup(mode,*flags)
+        if mode=="live-daemon":
+            stop()
+            print("DAEMON journal_bytes=",os.stat("events.wal").st_size,flush=True)
+        verify_sample(mode)
+        run("check","--read-data")
+        for name in ("repo","cache"): shutil.rmtree(name)
+finally:
+    stop()
+assert len({results[m]["tree"] for m in results if m!="initial"})==1,"incremental trees differ"
+assert all(results[m]["selected"]==m for m in results if m!="initial"),"unavailable plan, see results"
+print("MATCHED all four published trees, restored samples and checked encrypted packs",flush=True)

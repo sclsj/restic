@@ -1,0 +1,46 @@
+name: APFS four-mode incremental scale
+on:
+  push:
+    branches: [feature/directory-checkpoints]
+    paths:
+      - .github/workflows/apfs-real-scale.yml
+      - packaging/macos/test-incremental-scale.py
+  workflow_dispatch:
+    inputs:
+      files:
+        type: choice
+        options: ['100000', '10000000']
+        default: '100000'
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    runs-on: macos-latest
+    timeout-minutes: 335
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Build and prepare disposable runner
+        run: |
+          go build -o "$RUNNER_TEMP/restic-scale" ./cmd/restic
+          mkdir -p "$RUNNER_TEMP/timings"
+          sudo -n launchctl enable system/com.apple.backupd
+          if ! sudo -n launchctl print system/com.apple.backupd >/dev/null; then
+            sudo -n launchctl bootstrap system /System/Library/LaunchDaemons/com.apple.backupd.plist
+          fi
+          sudo -n launchctl kickstart system/com.apple.backupd
+      - name: Exercise live daemon, disk history, snapshot comparison and parent scan
+        env:
+          FILES: ${{ inputs.files || '100000' }}
+        run: |
+          sudo -n env RESTIC_EPHEMERAL_MAC=1 "$(command -v python3)" -u packaging/macos/test-incremental-scale.py \
+            "$RUNNER_TEMP/restic-scale" "$RUNNER_TEMP/timings" "$FILES"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: four-mode-timings
+          path: ${{ runner.temp }}/timings
