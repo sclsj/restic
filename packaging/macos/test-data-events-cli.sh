@@ -51,5 +51,15 @@ for file in clean/sub/file edit/file tagged/file tm/file; do
   cmp "$src/$file" "$root/after$src/$file"
 done
 test ! -e "$root/after$src/untagged/file"
+# Existing damaged event state must never silently opt into metadata trust.
+certificates=("$root/cache"/restic-data-events-*.enc)
+[[ ${#certificates[@]} == 1 && -f "${certificates[0]}" ]]
+printf 'damaged fixture' >"${certificates[0]}"
+backup damaged --use-fsevents --fsevents-bootstrap --no-apfs-metadata-cache
+grep -F 'fsevents [full-scan-fallback]' "$root/damaged.log"
+if grep -Eq 'fsevents bootstrap:|apfs tree cache:' "$root/damaged.log"; then
+  echo 'Unsafe fallback or disabled cache used' >&2
+  exit 1
+fi
 "$bin" check --read-data
 echo 'DATA VOLUME DEVICE HISTORY AND DYNAMIC EXCLUSIONS PASSED'

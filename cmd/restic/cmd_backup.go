@@ -889,11 +889,12 @@ func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, te
 		var missingBaseline bool
 		if dataEvents {
 			fseventsCursorPath = filepath.Join(cursorDir, "restic-data-events-"+repoIDStr+"-"+fseventsSelection+".enc")
-			if opts.FSEventsBootstrap {
+			raw := repo.LoadDataBaseline(fseventsCursorPath, fseventsSelection)
+			if opts.FSEventsBootstrap && raw == nil {
 				_, err := os.Lstat(fseventsCursorPath)
 				missingBaseline = os.IsNotExist(err)
 			}
-			if err := json.Unmarshal(repo.LoadDataBaseline(fseventsCursorPath, fseventsSelection), &dataBaseline); err != nil {
+			if err := json.Unmarshal(raw, &dataBaseline); err != nil {
 				dataBaseline = fsevents.DataBaseline{}
 			}
 		} else {
@@ -1090,7 +1091,7 @@ func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, te
 		ResumeJournal:      resumeJournal,
 		FSEventsDirtyIndex: fseventsDirtyIndex,
 		BootstrapParent:    bootstrapParent,
-		ForceReadFiles:    !bootstrapParent && runtime.GOOS == "darwin" && (opts.UseFSEvents || (apfsHandle!=nil && opts.APFSSnapshotDiff)) && fseventsDirtyIndex == nil,
+		ForceReadFiles:     !bootstrapParent && runtime.GOOS == "darwin" && (opts.UseFSEvents || (apfsHandle != nil && opts.APFSSnapshotDiff)) && fseventsDirtyIndex == nil,
 	})
 	arch.SelectByName = selectByNameFilter
 	arch.Select = selectFilter
@@ -1349,7 +1350,6 @@ func useDataEvents(opts BackupOptions, targets []string, resume string) bool {
 		len(opts.ExcludeIfPresent) == 0 && len(targets) == 1 && targets[0] == apfs.DefaultDataVolume &&
 		(opts.APFSSnapshotVolume == "" || opts.APFSSnapshotVolume == apfs.DefaultDataVolume)
 }
-
 
 // Require an exact parent scope even if the caller manually selected a
 // snapshot or relaxed the usual host/path grouping. Every path is visited.

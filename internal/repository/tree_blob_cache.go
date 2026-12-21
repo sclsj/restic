@@ -141,10 +141,26 @@ func (m *metadataCache) open(raw, ad, buf []byte) []byte {
 	return plain
 }
 
+// Probe a bounded number of independent slots before eviction. An odd
+// stride visits distinct slots in the power-of-two table. Slots are never
+// cleared individually, so the first empty slot ends a lookup.
 func (m *metadataCache) slot(kind int, id restic.ID) []byte {
-	i := int(cacheOrder.Uint32(id[:4]) % indexSlots)
-	start := 8 + (kind*indexSlots+i)*slotBytes
-	return m.index[start : start+slotBytes]
+	i := cacheOrder.Uint32(id[:4])
+	step := cacheOrder.Uint32(id[12:16]) | 1
+	tag := cacheOrder.Uint64(id[4:12])
+	var first []byte
+	for range 4 {
+		start := 8 + (kind*indexSlots+int(i%indexSlots))*slotBytes
+		slot := m.index[start : start+slotBytes]
+		if cacheOrder.Uint32(slot[12:]) == 0 || cacheOrder.Uint64(slot) == tag {
+			return slot
+		}
+		if first == nil {
+			first = slot
+		}
+		i += step
+	}
+	return first
 }
 
 // The tag only avoids pointless reads. The complete ID and record kind

@@ -33,23 +33,38 @@ never permission to trust timestamps. No snapshots are deleted by restic.
 
 ## Local repository tree cache
 
-With the opt-in enabled and restic's ordinary cache enabled, backup stores
-tree blobs by their plaintext content IDs in an encrypted local cache
-under the repository-specific cache directory (`tree-blobs-v1`). It seeds
-the cache when trees are saved or read. On the next backup, the current
-repository index must still contain the tree; ciphertext authentication,
-logical length and SHA-256 identity must all validate. Corruption, eviction
-or missing files fall back to ordinary pack loading. Repacking does not
-invalidate the content ID.
+APFS snapshot backups with FSEvents or snapshot comparison enabled use
+one private file named `backup-metadata-v2` in the repository cache.
+The previous experimental `tree-blobs-v1` directory is left untouched.
+It is outside the new budget. The extra cache can be disabled with
+`--no-apfs-metadata-cache` or `--no-cache`. Dry runs, restores, checks
+and maintenance never open it. If another backup owns it, backup proceeds
+using ordinary repository reads.
 
-This avoids repeated remote tree-pack reads when the local cache is warm,
-including when a pack is repacked. It does not remove remote index loading,
-parent snapshot discovery, reference checks, uploads or repository locking.
-Restores/checks/maintenance do not enable this additional cache. It is
-disposable; it is not a backup or proof of remote storage integrity.
-The cache has a per-tree 64 MiB cap, not an automatic total-size cap. It
-follows ordinary cache-directory lifetime and can be removed when no backup
-is using it. `--no-cache` disables this additional tree cache.
+The file can grow to 512 MiB. The first 96 MiB holds a 4 MiB lookup table,
+format overhead and a circular log of tree blobs. The other 416 MiB holds
+a separate circular log of subtree summaries. Each region admits at most
+one region's worth of payload writes per invocation. Individual records
+over 8 MiB bypass the extra cache. A sparse file's reported length may be
+larger than its allocated size. These limits do not cover restic's ordinary
+pack cache, repository indexes, WAL, checkpoint store or APFS snapshots.
+
+The lookup table and each record are independently encrypted and
+authenticated. A repository-specific key separates cache entries from
+repository objects. Each record is bound to its full tree ID and kind.
+Short lookup tags only avoid disk reads. Collisions, stale offsets after
+wraparound, damaged data and interrupted index writes can lose hits.
+A tree hit still requires the current index entry, size and matching
+plaintext SHA-256. A summary hit still checks all referenced objects
+against the current index, including summaries found below a large root.
+Repacking alone does not invalidate content IDs.
+
+Fresh directory checkpoints can seed summaries containing 1,024 to 4,096
+references during backup. Smaller leaves stay out of this initial fill to
+avoid duplicating every file reference up the tree. Other summaries are
+cached after successful inspection. Resume never promotes the old journal
+directly into this cache. The backup reports local tree and summary hits
+separately from upstream reads. A hit cannot establish remote durability.
 
 ## Evidence and limitations
 
@@ -71,7 +86,7 @@ The backup prints `apfs tree cache: H hits, M misses, B logical metadata bytes s
 
 ## Cached validation summaries
 
-After a certified clean subtree has been fully inspected, backup may save an encrypted summary of file/directory counts and deduplicated tree/data blob references with their expected logical sizes. A warm summary skips recursive tree parsing and tree loads, but **every referenced blob must still be present at the expected size in the current repository index**. Hardlinked files, invalid layouts, incomplete metadata and cycles cannot produce a positive summary. Summary identity and payload are authenticated and bound to the root tree ID. A missing/corrupt summary or missing reference falls back to traversal. Summaries exceeding 200,000 distinct references are not cached. The first use is cold; subsequent certified backups can avoid recursive repository metadata reads even after repacking. This optimization does not authorize source reuse independently of the dirty-path index, and cannot prove that remote storage has not independently lost a pack.
+After a certified clean subtree has been fully inspected, backup may save an encrypted summary of file/directory counts and deduplicated tree/data blob references with their expected logical sizes. A warm summary skips recursive tree parsing and tree loads, but **every referenced blob must still be present at the expected size in the current repository index**. Hardlinked files, invalid layouts, incomplete metadata and cycles cannot produce a positive summary. Summary identity and payload are authenticated and bound to the root tree ID. A missing/corrupt summary or missing reference falls back to traversal. Summaries exceeding 200,000 distinct references are not cached. On a cold miss the first inspection loads the necessary trees. Subsequent certified backups can avoid recursive repository metadata reads even after repacking. This optimization does not authorize source reuse independently of the dirty-path index, and cannot prove that remote storage has not independently lost a pack.
 
 Path-only exclusions are applied before opening non-explicit source entries during comparison. This avoids reading excluded build caches and large excluded files. Explicit roots are always examined. The optional summary cache is not built when the extra tree cache is disabled.
 

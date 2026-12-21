@@ -31,7 +31,8 @@ source identity.
 | Start fresh watch epoch | durable anchor recorded for the watched source | A = L; wait for complete historical delivery |
 | Deliver query | valid epoch, completed history, source and watch coverage, cursor >= L | return conservative invalidations and advance H |
 | Authorize incremental reuse | exact current-version C for selected P, Q and V; complete event window; cursor <= B for immutable source | allow only paths outside dirty invalidations, subject to file/tree safety checks |
-| Reject authorization | any required evidence missing | full traversal and full content reads |
+| Reject event authorization | required evidence missing | full traversal and full content reads by default |
+| Explicit parent bootstrap | missing local baseline, verified fresh Data source, matching parent host and path, strict file metadata and valid content references | walk all paths, reuse matching single-link file content only |
 | Publish repository snapshot | successful pack/index flush and snapshot save | new P visible |
 | Certify P | real published P; all source reads and workers succeeded; source coverage and boundary verified | persist new C atomically |
 | Prune daemon history | C persisted; valid epoch; A <= L <= cursor <= H | advance L, retaining events at and after cursor |

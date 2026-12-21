@@ -227,7 +227,7 @@ func TestDirectoryCheckpointNineMillion(t *testing.T) {
 		}
 		hits++
 	}
-	if hits < groups*95/100 {
+	if hits < groups*99/100 {
 		t.Fatalf("low hit count %d/%d", hits, groups)
 	}
 	t.Logf("METADATA_CACHE files=%d groups=%d hits=%d cached_files=%d logical_MiB=%.2f fill=%s reopen=%s verify_hits=%s", count, groups, hits, hits*dirs*files, float64(fi.Size())/mib, fill, cacheOpen, time.Since(start))

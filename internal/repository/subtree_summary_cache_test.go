@@ -161,3 +161,31 @@ func TestMetadataCacheLeavesUnknownFilesAlone(t *testing.T) {
 		t.Fatal("modified unrelated file")
 	}
 }
+
+func TestMetadataCacheBoundedProbes(t *testing.T) {
+	r := TestRepository(t)
+	name := filepath.Join(t.TempDir(), "collision")
+	openSmallCache(t, r, name)
+	var ids [5]restic.ID
+	for i := range ids {
+		ids[i][4] = byte(i + 1) // same initial slot and stride, distinct tags
+		r.StoreBackupSubtreeSummary(ids[i], ids[i][:])
+		if i == 3 {
+			for _, id := range ids[:4] {
+				if !bytes.Equal(r.LoadBackupSubtreeSummary(id), id[:]) {
+					t.Fatal("early eviction")
+				}
+			}
+		}
+	}
+	r.CloseBackupTreeCache()
+	openSmallCache(t, r, name)
+	if r.LoadBackupSubtreeSummary(ids[0]) != nil {
+		t.Fatal("expected bounded eviction")
+	}
+	for _, id := range ids[1:] {
+		if !bytes.Equal(r.LoadBackupSubtreeSummary(id), id[:]) {
+			t.Fatal("alternate slot lost across reopen")
+		}
+	}
+}

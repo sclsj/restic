@@ -16,13 +16,51 @@ The new mode does not start a daemon, use a host event cursor, or change
 the repository, WAL or checkpoint formats. Generic FSEvents watches and
 APFS snapshot comparison keep their separate eligibility checks.
 
-Expect a full traversal **and content reads** on the first run, including
-after switching from a backup made without this mode. Existing data still
-deduplicates in the repository. A later backup can report
+By default the first run walks every directory and reads file contents.
+Existing data still deduplicates in the repository. An older full backup
+can also seed the first scan as described below. A later backup can report
 `fsevents [disk-history]`. Even then, restic opens the repository, loads
 the index and checks parent trees and their references. A cold tree cache
 can require remote metadata reads. A successful plan alone gives no
 guarantee of a particular upload speed or number of skipped directories.
+
+## Starting from an older full backup
+
+For one migration run, add `--fsevents-bootstrap` alongside the three
+flags above and keep the original host, Data path and exclusions. Leave
+the flag off subsequent runs. A matching published parent must be
+available in the same repository. The old APFS snapshot and WAL are
+unnecessary. The flag is an explicit choice to trust file metadata,
+with the same underlying limitation as an ordinary restic incremental.
+A file whose contents changed while all checked metadata stayed identical
+can be missed. Choose the default full read if that risk is unacceptable.
+
+When the local baseline file is absent, `fsevents [parent-scan]` walks
+every directory of the new snapshot and applies current filters. For
+each regular file it checks the exact parent path, size, modification
+time, change time and nonzero inode. Both link counts must be one.
+The previous node must have no recorded error. All content references
+must pass the normal repository index and length checks, including
+legacy sparse layouts. Changed, newly included and ambiguous files need
+new reads. An unavailable reference follows the normal missing-blob
+error and reread path. Metadata comparisons cannot verify remote media.
+
+The flag cannot override a corrupt or mismatched existing certificate,
+dropped events, a scheduled full read, a different host or a different
+target. After a complete scan, an unchanged root under
+`--skip-if-unchanged` can bind the freshly measured boundary to the
+existing published parent. A timestamp alone never permits directory
+skipping. A pinned resume keeps its separate identity checks.
+
+## Local metadata budget
+
+Snapshot backups using FSEvents or APFS comparison share a repository-local
+[encrypted metadata cache](apfs-snapshot-diff.md#local-repository-tree-cache).
+The additional cache is limited to 512 MiB. The ordinary pack and index
+cache, event certificate, checkpoint files and APFS snapshot storage are
+separate. Use `--no-apfs-metadata-cache` to turn off just this extra cache.
+A cache hit helps with parent-tree reads and does not authorize skipping
+a source directory.
 
 ## How it decides
 
@@ -60,9 +98,10 @@ Never infer publication from a progress counter or a local baseline file.
 ## What CI measures
 
 The privileged macOS job uses a disposable repository and restricts the
-Data target to a single generated directory. It checks restored content
-across two actual snapshots, including cache marker creation and removal
-and removal of a Time Machine exclusion. It enables the cloud filter
+Data target to a single generated directory. It creates a parent with
+FSEvents off, bootstraps from it, then checks a device-history backup.
+Restores verify edits, cache marker creation and removal and removal of
+a Time Machine exclusion. It enables the cloud filter
 without connecting a real File Provider account.
 
 `TestDataHistoryNineMillion` uses the same 4,500 groups, 250 directories
