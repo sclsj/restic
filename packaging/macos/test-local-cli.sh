@@ -45,7 +45,7 @@ start_daemon() {
 }
 backup() {
   local label="$1"; shift
-  "$BIN" backup --use-fsevents --fsevents-autostart=false --fsevents-socket "$ROOT/d.sock" --exclude-tm-excluded=false "$@" src >"$ROOT/backup-$label.log" 2>&1
+  "$BIN" backup -vv --index-cache-size 8 --use-fsevents --fsevents-autostart=false --fsevents-socket "$ROOT/d.sock" --exclude-tm-excluded=false "$@" src >"$ROOT/backup-$label.log" 2>&1
   cat "$ROOT/backup-$label.log"
 }
 verify() {
@@ -77,6 +77,7 @@ printf 'offline mutation\n' > src/clean/nested/keep
 sleep 1
 start_daemon
 backup restarted --exclude '*.txt'
+grep -Eq 'compact index cache: [1-9][0-9]* hits' "$ROOT/backup-restarted.log"
 grep -Eq 'fsevents \[(interrupted-daemon|full-scan-fallback)\]' "$ROOT/backup-restarted.log"
 "$BIN" restore latest --target "$ROOT/restore-restarted" --verify
 cmp src/clean/nested/keep "$ROOT/restore-restarted/src/clean/nested/keep"

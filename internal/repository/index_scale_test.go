@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/binary"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -12,6 +13,7 @@ import (
 	"time"
 
 	"github.com/restic/restic/internal/backend"
+	"github.com/restic/restic/internal/backend/cache"
 	"github.com/restic/restic/internal/backend/local"
 	"github.com/restic/restic/internal/repository/crypto"
 	"github.com/restic/restic/internal/repository/index"
@@ -103,6 +105,16 @@ func TestLoadIndexNineMillion(t *testing.T) {
 	defer be.Close()
 	counter := &indexReadCounter{Backend: be}
 	repo := TestOpenBackend(t, counter)
+	mode := os.Getenv("RESTIC_TEST_INDEX_MODE")
+	cachePath := filepath.Join(filepath.Dir(path), "compact")
+	if mode == "baseline" || mode == "baseline-prime" {
+		cachePath = filepath.Join(filepath.Dir(path), "baseline")
+	}
+	if mode != "" {
+		localCache, err := cache.New(repo.Config().ID.String(), cachePath)
+		rtest.OK(t, err)
+		repo.UseCache(localCache, t.Logf)
+	}
 	heap := func() int64 {
 		runtime.GC()
 		var m runtime.MemStats
@@ -111,12 +123,53 @@ func TestLoadIndexNineMillion(t *testing.T) {
 	}
 	before := heap()
 	start := time.Now()
-	rtest.OK(t, repo.LoadIndex(t.Context(), restic.NoopTerminalCounterFactory))
+	var stats IndexCacheStats
+	if mode == "migrate" || mode == "restart" {
+		stats, err = repo.LoadBackupIndex(t.Context(), restic.NoopTerminalCounterFactory, 512<<20)
+		rtest.OK(t, err)
+		rtest.OK(t, stats.Warning)
+	} else {
+		rtest.OK(t, repo.LoadIndex(t.Context(), restic.NoopTerminalCounterFactory))
+	}
 	cold := time.Since(start)
 	retained := heap() - before
 	reads := counter.reads.Swap(0)
-	if reads != (scaleRecords+49999)/50000 {
-		t.Fatalf("unexpected file count %d", reads)
+	const files = (scaleRecords + 49999) / 50000
+	if len(repo.idx.IDs()) != files {
+		t.Fatal("incomplete repository index")
+	}
+	if mode == "" || mode == "prime" || mode == "baseline-prime" {
+		if reads != files {
+			t.Fatalf("unexpected initial reads %d", reads)
+		}
+	} else if reads != 0 {
+		t.Fatalf("unexpected backend reads %d", reads)
+	}
+	if mode == "migrate" && stats.Stored != files || mode == "restart" && stats.Hits != files {
+		t.Fatalf("incomplete compact cache %+v", stats)
+	}
+	if mode != "" {
+		var size int64
+		rtest.OK(t, filepath.WalkDir(filepath.Join(cachePath, repo.Config().ID.String(), "index"), func(path string, e fs.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			if !e.IsDir() {
+				fi, err := e.Info()
+				if err != nil {
+					return err
+				}
+				size += fi.Size()
+			}
+			return nil
+		}))
+		if stats.Bytes > 512<<20 || stats.Bytes != 0 && size != 0 {
+			t.Fatalf("cache size compact=%d raw=%d", stats.Bytes, size)
+		}
+		t.Logf("INDEX_CACHE mode=%s hits=%d stored=%d raw_MiB=%.2f compact_MiB=%.2f reads=%d startup=%s retained_MiB=%.2f", mode, stats.Hits, stats.Stored, float64(size)/(1<<20), float64(stats.Bytes)/(1<<20), reads, cold, float64(retained)/(1<<20))
+		if mode == "prime" || mode == "baseline-prime" {
+			return
+		}
 	}
 	start = time.Now()
 	var sawBox, sawOneDrive bool

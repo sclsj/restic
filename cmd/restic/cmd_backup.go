@@ -111,6 +111,7 @@ type BackupOptions struct {
 	UseFSEvents           bool
 	FSEventsBootstrap     bool
 	DisableMetadataCache bool
+	IndexCacheSizeMiB uint32
 	FSEventsSocket        string
 	FSEventsAutoStart     bool
 	Resume                bool
@@ -188,6 +189,7 @@ func (opts *BackupOptions) AddFlags(f *pflag.FlagSet) {
 	f.BoolVar(&opts.Resume, "resume", true, "resume interrupted full or incremental backups using the local WAL checkpoint journal")
 	f.BoolVar(&opts.RequireResume, "require-resume", false, "require a compatible APFS checkpoint and retain its journal and mounted snapshot even after success")
 	f.StringVar(&opts.ResumeJournalPath, "resume-journal", "", "override path to resumable backup checkpoint WAL")
+	f.Uint32Var(&opts.IndexCacheSizeMiB, "index-cache-size", 0, "replace cached JSON indexes with up to `MiB` of encrypted binary indexes (0 disables)")
 	f.StringVar(&opts.StorageProfile, "storage-profile", "auto", "optimize pack size, workers, and retry backoff for measured remote profile (auto|box|onedriveb|none)")
 	f.BoolVar(&opts.SkipIfUnchanged, "skip-if-unchanged", false, "skip snapshot creation if identical to parent snapshot")
 
@@ -682,8 +684,18 @@ func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, te
 		printer.V("load index files")
 	}
 
-	err = repo.LoadIndex(ctx, printer)
-	if err != nil {
+	if opts.IndexCacheSizeMiB > 0 && !opts.DryRun && repo.Cache() != nil {
+		stats, loadErr := repo.LoadBackupIndex(ctx, printer, int64(opts.IndexCacheSizeMiB)<<20)
+		if loadErr != nil {
+			return loadErr
+		}
+		if stats.Warning != nil {
+			printer.E("warning: compact index cache: %v\n", stats.Warning)
+		}
+		if !gopts.JSON {
+			printer.V("compact index cache: %d hits, %d misses, %d stored, %.2f MiB", stats.Hits, stats.Misses, stats.Stored, float64(stats.Bytes)/(1<<20))
+		}
+	} else if err = repo.LoadIndex(ctx, printer); err != nil {
 		return err
 	}
 

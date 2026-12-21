@@ -32,6 +32,9 @@ const (
 	blobSeenUncompressedLength
 )
 
+// CacheDecoder separates cache records with different JSON acceptance rules.
+const CacheDecoder = "jsontext"
+
 // decodeIndexJSON directly streams the index JSON into an Index without intermediate objects.
 // Hand-rolled decoder for packJSON to significantly improve performance.
 func decodeIndexJSON(buf []byte) (*Index, error) {

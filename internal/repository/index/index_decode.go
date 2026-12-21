@@ -9,6 +9,9 @@ import (
 	"github.com/restic/restic/internal/restic"
 )
 
+// CacheDecoder separates cache records with different JSON acceptance rules.
+const CacheDecoder = "json1"
+
 // decodeIndexJSON unserializes an index using encoding/json.
 func decodeIndexJSON(buf []byte) (*Index, error) {
 	idxJSON := &jsonIndex{}

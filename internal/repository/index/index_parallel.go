@@ -17,6 +17,12 @@ func ForAllIndexes(ctx context.Context, lister restic.Lister, repo restic.Loader
 	return forNewIndexes(ctx, lister, repo, nil, fn)
 }
 
+// Only the backup loader implements this optional path. Check and repair
+// continue to decode the original repository objects.
+type cachedFileLoader interface {
+	LoadIndexFile(context.Context, restic.ID) (*Index, error)
+}
+
 func forNewIndexes(ctx context.Context, lister restic.Lister, repo restic.LoaderUnpacked, loaded restic.IDSet,
 	fn func(id restic.ID, index *Index, err error) error) error {
 	// A worker may hold both decompressed JSON and the decoded entries.
@@ -32,9 +38,14 @@ func forNewIndexes(ctx context.Context, lister restic.Lister, repo restic.Loader
 		var err error
 		var idx *Index
 
-		buf, err := repo.LoadUnpacked(ctx, restic.IndexFile, id)
-		if err == nil {
-			idx, err = DecodeIndex(buf, id)
+		if loader, ok := repo.(cachedFileLoader); ok {
+			idx, err = loader.LoadIndexFile(ctx, id)
+		} else {
+			var buf []byte
+			buf, err = repo.LoadUnpacked(ctx, restic.IndexFile, id)
+			if err == nil {
+				idx, err = DecodeIndex(buf, id)
+			}
 		}
 
 		m.Lock()

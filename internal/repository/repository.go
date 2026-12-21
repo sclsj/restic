@@ -770,11 +770,15 @@ func (r *Repository) LoadIndex(ctx context.Context, p restic.TerminalCounterFact
 
 // loadIndexWithCallback loads all index files from the backend in parallel and stores them
 func (r *Repository) loadIndexWithCallback(ctx context.Context, p restic.TerminalCounterFactory, cb func(id restic.ID, idx *index.Index, err error) error) error {
+	return r.loadIndexesFrom(ctx, p, r, cb)
+}
+
+func (r *Repository) loadIndexesFrom(ctx context.Context, p restic.TerminalCounterFactory, source restic.ListerLoaderUnpacked, cb func(id restic.ID, idx *index.Index, err error) error) error {
 	debug.Log("Loading index")
 
 	bar := p.NewCounterTerminalOnly("index files loaded")
 
-	err := r.idx.Load(ctx, r, bar, cb)
+	err := r.idx.Load(ctx, source, bar, cb)
 	if err != nil {
 		return err
 	}
