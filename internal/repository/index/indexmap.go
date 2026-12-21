@@ -39,13 +39,36 @@ const (
 // add inserts an indexEntry for the given arguments into the map,
 // using id as the key.
 func (m *indexMap) add(id restic.ID, packIdx uint32, offset, length uint32, uncompressedLength uint32) {
-	// Make sure there is enough space for the new entry.
 	m.preallocate(int(m.numentries) + 1)
+	m.insert(m.hash(id), id, entryLocation{packIdx, offset, length, uncompressedLength})
+}
 
+// mergeEntry hashes each ID once. Different pack numbers can refer to the
+// same pack, so compare actual pack IDs before dropping an exact duplicate.
+func (m *indexMap) mergeEntry(id restic.ID, loc entryLocation, packs restic.IDs) {
+	m.preallocate(int(m.numentries) + 1)
 	h := m.hash(id)
+	head := m.buckets[h]
+	if bloomHasID(head, id) {
+		for n := head; n != 0; {
+			e := m.resolve(n)
+			if e.id == id {
+				old := e.location(m)
+				if old.offset == loc.offset && old.length == loc.length &&
+					old.uncompressedLength == loc.uncompressedLength && packs[old.packIndex] == packs[loc.packIndex] {
+					return
+				}
+			}
+			n = e.next()
+		}
+	}
+	m.insert(h, id, loc)
+}
+
+func (m *indexMap) insert(h uint, id restic.ID, loc entryLocation) {
 	e, idx := m.newEntry()
 	e.id = id
-	e.setLocation(m, entryLocation{packIdx, offset, length, uncompressedLength})
+	e.setLocation(m, loc)
 	e.setNext(m.buckets[h])
 	m.buckets[h] = bloomInsertID(idx, m.buckets[h], id)
 	m.numentries++
@@ -283,16 +306,31 @@ func (e *indexEntry) setLocation(m *indexMap, loc entryLocation) {
 	e.sizes = uint64(loc.length) | uint64(loc.uncompressedLength)<<lengthBits | uint64(loc.offset)<<(2*lengthBits)
 }
 
+// Checkpoint validation needs only lengths, so leave the split offset
+// and pack location untouched on this hot path.
+func (e *indexEntry) lengths(m *indexMap) (uint32, uint32) {
+	if uint32(e.link>>bloomShift)&widePack == widePack {
+		loc := m.wide[e.sizes]
+		return loc.length, loc.uncompressedLength
+	}
+	return e.inlineLengths()
+}
+
+func (e *indexEntry) inlineLengths() (uint32, uint32) {
+	return uint32(e.sizes) & lengthMask, uint32(e.sizes>>lengthBits) & lengthMask
+}
+
 func (e *indexEntry) location(m *indexMap) entryLocation {
 	packIndex := uint32(e.link>>bloomShift) & widePack
 	if packIndex == widePack {
 		return m.wide[e.sizes]
 	}
+	length, uncompressed := e.inlineLengths()
 	return entryLocation{
 		packIndex:          packIndex,
 		offset:             uint32(e.link>>offsetHighShift)<<offsetLowBits | uint32(e.sizes>>(2*lengthBits)),
-		length:             uint32(e.sizes) & lengthMask,
-		uncompressedLength: uint32(e.sizes>>lengthBits) & lengthMask,
+		length:             length,
+		uncompressedLength: uncompressed,
 	}
 }
 

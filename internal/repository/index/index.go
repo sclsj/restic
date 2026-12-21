@@ -197,11 +197,11 @@ func (idx *Index) LookupSize(bh restic.BlobHandle) (plaintextLength uint, found 
 	if e == nil {
 		return 0, false
 	}
-	loc := e.location(&idx.byType[bh.Type])
-	if loc.uncompressedLength != 0 {
-		return uint(loc.uncompressedLength), true
+	length, uncompressed := e.lengths(&idx.byType[bh.Type])
+	if uncompressed != 0 {
+		return uint(uncompressed), true
 	}
-	return uint(crypto.PlaintextLength(int(loc.length))), true
+	return uint(crypto.PlaintextLength(int(length))), true
 }
 
 // Values returns an iterator over all blobs known to the index. This blocks any
@@ -484,25 +484,10 @@ func (idx *Index) merge(idx2 *Index) error {
 		m2 := &idx2.byType[typ]
 		m := &idx.byType[typ]
 
-		// helper func to test if identical entry is contained in idx
-		hasIdenticalEntry := func(e2 *indexEntry) (found bool) {
-			for e := range m.valuesWithID(e2.id) {
-				b := idx.toPackedBlob(e, restic.BlobType(typ))
-				b2 := idx2.toPackedBlob(e2, restic.BlobType(typ))
-				if *b == *b2 {
-					found = true
-					break
-				}
-			}
-			return found
-		}
-
-		for e2 := range m2.values() {
-			if !hasIdenticalEntry(e2) {
-				// packIndex needs to be changed as idx2.pack was appended to idx.pack, see above
-				loc := e2.location(m2)
-				m.add(e2.id, loc.packIndex+uint32(packlen), loc.offset, loc.length, loc.uncompressedLength)
-			}
+		for e := range m2.values() {
+			loc := e.location(m2)
+			loc.packIndex += uint32(packlen)
+			m.mergeEntry(e.id, loc, idx.packs)
 		}
 	}
 

@@ -207,6 +207,9 @@ func TestCompactLocationsAndChainLinks(t *testing.T) {
 			e.setNext(head)
 			rtest.Equals(t, bloomCleanID(head), e.next())
 			rtest.Equals(t, loc, e.location(&m))
+			length, uncompressed := e.lengths(&m)
+			rtest.Equals(t, loc.length, length)
+			rtest.Equals(t, loc.uncompressedLength, uncompressed)
 		}
 	}
 	rtest.Equals(t, len(locations)-3, len(m.wide))
@@ -250,4 +253,20 @@ func TestIndexBlockGrowthDoesNotCopyLargeBlocks(t *testing.T) {
 	if h.Ref(0) != e || h.blockSize != 1024 {
 		t.Fatal("large index growth copied existing blocks")
 	}
+}
+
+func TestMergeEntryDropsOnlyIdenticalLocations(t *testing.T) {
+	var m indexMap
+	id := restic.NewRandomID()
+	p := restic.NewRandomID()
+	packs := restic.IDs{p, p, restic.NewRandomID()}
+	for _, loc := range []entryLocation{
+		{0, 0, 512, 0}, {1, 0, 512, 0}, // duplicate pack ID and location
+		{2, 0, 512, 0}, {1, 1, 512, 0}, {1, 0, 513, 0}, {1, 0, 512, 1024},
+		{0, 1 << 27, 512, 0}, {1, 1 << 27, 512, 0}, // same wide location
+	} {
+		m.mergeEntry(id, loc, packs)
+	}
+	rtest.Equals(t, uint(6), m.len())
+	rtest.Equals(t, 1, len(m.wide))
 }

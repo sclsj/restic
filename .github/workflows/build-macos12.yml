@@ -49,8 +49,6 @@ jobs:
           export RESTIC_TEST_INDEX_SCALE_DIR="$(mktemp -d "$RUNNER_TEMP/index-scale.XXXXXX")"
           go test -c -o "$RUNNER_TEMP/index.test" ./internal/repository
           "$RUNNER_TEMP/index.test" -test.run '^TestCreateIndexNineMillion$' -test.v -test.timeout=10m
-          /usr/bin/time -l "$RUNNER_TEMP/index.test" -test.run '^TestLoadIndexNineMillion$' -test.v -test.timeout=10m 2>&1 | tee index-scale.txt
-          grep -q 'INDEX_LOAD files=9000000 .* reload_reads=0$' index-scale.txt
           # Compare the same fixture and harness with the original index package.
           baseline=4192d88f5acdc43cd329df40f819c25838babe50
           git fetch --no-tags --depth=1 origin "$baseline"
@@ -62,8 +60,15 @@ jobs:
           (root / "overlay.json").write_text(json.dumps({"Replace": files}))
           PY
           go test -overlay="$RESTIC_TEST_INDEX_SCALE_DIR/overlay.json" -c -o "$RUNNER_TEMP/index-old.test" ./internal/repository
-          /usr/bin/time -l "$RUNNER_TEMP/index-old.test" -test.run '^TestLoadIndexNineMillion$' -test.v -test.timeout=10m 2>&1 | tee index-baseline.txt
-          grep -q 'INDEX_LOAD files=9000000 ' index-baseline.txt
+          # Repeat in fresh processes, alternating order to reduce warmup bias.
+          for variant in scale baseline baseline scale scale baseline; do
+            binary="$RUNNER_TEMP/index.test"
+            if [[ "$variant" == baseline ]]; then binary="$RUNNER_TEMP/index-old.test"; fi
+            echo "Measuring $variant"
+            /usr/bin/time -l "$binary" -test.run '^TestLoadIndexNineMillion$' -test.v -test.timeout=10m 2>&1 | tee -a "index-$variant.txt"
+          done
+          test "$(grep -c 'INDEX_LOAD files=9000000 .* reload_reads=0$' index-scale.txt)" -eq 3
+          test "$(grep -c 'INDEX_LOAD files=9000000 ' index-baseline.txt)" -eq 3
       - uses: actions/upload-artifact@v4
         if: always()
         with:
