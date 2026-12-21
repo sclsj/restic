@@ -287,6 +287,9 @@ func (arch *Archiver) accountSkippedSubtree(ctx context.Context, treeID restic.I
 	arch.summary.ProcessedBytes += s.Bytes
 	arch.mu.Unlock()
 	arch.CompleteBlob(s.Bytes)
+	if arch.CompleteSubtree != nil {
+		arch.CompleteSubtree(s.Files, s.Dirs)
+	}
 	return true
 }
 

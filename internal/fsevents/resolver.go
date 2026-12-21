@@ -35,6 +35,7 @@ const (
 
 // ResolveRequest describes the backup context needed to select an FSEvents strategy.
 type ResolveRequest struct {
+	InvalidateCacheMarkers bool
 	Targets           []string
 	Selection         string
 	HasParentSnapshot bool
@@ -231,6 +232,9 @@ func ResolveIncrementalPlan(ctx context.Context, req ResolveRequest, deps Resolv
 		entries := append([]DirtyEntry(nil), resp.DirtyPaths...)
 		for i := range entries {
 			entries[i].MustScanSubDirs = true
+			if req.InvalidateCacheMarkers && dirtyPathKey(filepath.Base(entries[i].Path)) == "cachedir.tag" {
+				entries = append(entries, DirtyEntry{Path: filepath.Dir(entries[i].Path), MustScanSubDirs: true})
+			}
 		}
 		return ResolveResult{
 			Mode:       ModeDiskHistory,

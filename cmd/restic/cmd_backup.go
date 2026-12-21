@@ -411,10 +411,10 @@ func collectRejectByNameFuncs(opts BackupOptions, repo *repository.Repository, w
 
 // collectRejectFuncs returns a list of all functions which may reject data
 // from being saved in a snapshot based on path and file info
-func collectRejectFuncs(opts BackupOptions, targets []string, fs fs.FS, warnf func(msg string, args ...any)) (funcs []archiver.RejectFunc, err error) {
+func collectRejectFuncs(opts BackupOptions, targets []string, source fs.FS, warnf func(msg string, args ...any), coverage *fsevents.DataCoverage) (funcs []archiver.RejectFunc, err error) {
 	// allowed devices
 	if opts.ExcludeOtherFS && !opts.Stdin && !opts.StdinCommand {
-		f, err := archiver.RejectByDevice(targets, fs)
+		f, err := archiver.RejectByDevice(targets, source)
 		if err != nil {
 			return nil, err
 		}
@@ -439,7 +439,13 @@ func collectRejectFuncs(opts BackupOptions, targets []string, fs fs.FS, warnf fu
 		if err != nil {
 			return nil, err
 		}
-		funcs = append(funcs, f)
+		funcs = append(funcs, func(item string, fi *fs.ExtendedFileInfo, source fs.FS) bool {
+			rejected := f(item, fi, source)
+			if rejected {
+				coverage.RecheckParent(item)
+			}
+			return rejected
+		})
 	}
 
 	if opts.ExcludeCaches {
@@ -447,7 +453,7 @@ func collectRejectFuncs(opts BackupOptions, targets []string, fs fs.FS, warnf fu
 	}
 
 	for _, spec := range opts.ExcludeIfPresent {
-		f, err := archiver.RejectIfPresent(spec, warnf)
+		f, err := archiver.RejectIfPresentObserved(spec, warnf, coverage.RecheckCache)
 		if err != nil {
 			return nil, err
 		}
@@ -732,6 +738,9 @@ func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, te
 
 	targetFS := fs.NewLocal()
 	var apfsHandle *apfs.SnapshotHandle
+	var dataCoverage *fsevents.DataCoverage
+	var dataBaseline fsevents.DataBaseline
+	dataEvents := useDataEvents(opts, targets, resumeSnapName)
 	var apfsCursorBound uint64
 	var apfsCursorVolumeUUID string
 	if runtime.GOOS == "darwin" && opts.UseFsSnapshot && !opts.Stdin && !opts.StdinCommand {
@@ -740,7 +749,11 @@ func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, te
 		var preSnapCursor uint64
 		var preSnapVolUUID string
 		if resumeSnapName == "" {
-			preSnapCursor = fsevents.GetCurrentEventID()
+			if dataEvents {
+				preSnapCursor = fsevents.DataEventID()
+			} else {
+				preSnapCursor = fsevents.GetCurrentEventID()
+			}
 			volProbe := opts.APFSSnapshotVolume
 			if volProbe == "" && len(targets) > 0 {
 				volProbe = targets[0]
@@ -838,7 +851,16 @@ func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, te
 	if runtime.GOOS == "darwin" && opts.UseFSEvents && !opts.Stdin && !opts.StdinCommand {
 		canonicalTargets := canonicalizeFSEventsTargets(targets)
 		fseventsTargets = canonicalTargets
-		coverageErr := fsevents.ValidateSourceCoverage(canonicalTargets)
+		var coverageErr error
+		if dataEvents {
+			if apfsHandle == nil || apfsHandle.VolumePath != apfs.DefaultDataVolume || !slices.Equal(canonicalTargets, targets) {
+				coverageErr = fmt.Errorf("unverified Data snapshot root")
+			} else {
+				dataCoverage, coverageErr = fsevents.InspectDataVolume()
+			}
+		} else {
+			coverageErr = fsevents.ValidateSourceCoverage(canonicalTargets)
+		}
 		fseventsCoverageOK = coverageErr == nil
 		if coverageErr != nil && !gopts.JSON { printer.P("fsevents: source coverage unavailable: %v\n",coverageErr) }
 		fseventsSelection = computeBackupSelectionFingerprint(opts, canonicalTargets, targets...)
@@ -850,8 +872,16 @@ func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, te
 			cursorDir = filepath.Join(cache, "restic", "fsevents")
 		}
 		fseventsCursorPath = filepath.Join(cursorDir, "restic-fsevents-cursor-"+repoIDStr+"-"+fseventsSelection+".json")
-		fseventsClient = fsevents.NewClient(opts.FSEventsSocket)
-		savedCursor := fsevents.LoadCursorState(fseventsCursorPath)
+		var savedCursor fsevents.CursorState
+		if dataEvents {
+			fseventsCursorPath = filepath.Join(cursorDir, "restic-data-events-"+repoIDStr+"-"+fseventsSelection+".enc")
+			if err := json.Unmarshal(repo.LoadDataBaseline(fseventsCursorPath, fseventsSelection), &dataBaseline); err != nil {
+				dataBaseline = fsevents.DataBaseline{}
+			}
+		} else {
+			fseventsClient = fsevents.NewClient(opts.FSEventsSocket)
+			savedCursor = fsevents.LoadCursorState(fseventsCursorPath)
+		}
 
 		var parentID string
 		var parentTime time.Time
@@ -862,24 +892,34 @@ func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, te
 			parentTime = parentSnapshot.Time
 		}
 
-		fseventsPlan = fsevents.ResolveIncrementalPlan(ctx, fsevents.ResolveRequest{
+		unsupportedPolicy := !dataEvents && (opts.ExcludeCloudFiles || len(opts.ExcludeIfPresent) > 0 || opts.ExcludeCaches)
+		request := fsevents.ResolveRequest{
 			Targets:           canonicalTargets,
 			Selection:         fseventsSelection,
 			HasParentSnapshot: parentSnapshot != nil,
 			ParentSnapshotID:  parentID,
 			ParentSnapshotAt:  parentTime,
-			ForceFullScan:     opts.Force || resumeSnapName != "" || opts.WithAtime || !fseventsCoverageOK || opts.ExcludeCloudFiles || len(opts.ExcludeIfPresent)>0 || opts.ExcludeCaches,
+			ForceFullScan:     opts.Force || resumeSnapName != "" || opts.WithAtime || !fseventsCoverageOK || unsupportedPolicy,
 			SnapshotSource:    apfsHandle != nil,
 			SourceBoundary:    apfsCursorBound,
 			SourceVolumeUUID:  apfsCursorVolumeUUID,
 			SavedCursor:       savedCursor,
-		}, fsevents.DefaultResolverDeps(fseventsClient))
+		}
+		if dataEvents {
+			fseventsPlan = dataCoverage.ResolveDataVolume(ctx, request, dataBaseline, opts.ExcludeCaches)
+			if fseventsPlan.DirtyIndex != nil && !dataCoverage.Unchanged(fseventsPlan.VolumeUUID) {
+				fseventsCoverageOK = false
+				apfsCursorBound = 0
+			}
+		} else {
+			fseventsPlan = fsevents.ResolveIncrementalPlan(ctx, request, fsevents.DefaultResolverDeps(fseventsClient))
+		}
 		if apfsHandle != nil && (resumeSnapName != "" || apfsCursorVolumeUUID == "" || apfsCursorVolumeUUID != fseventsPlan.VolumeUUID) {
 			// Never certify resumed or unidentifiable immutable sources.
 			apfsCursorBound = 0
 		}
 		fsevents.ClampCursorForAPFSSnapshot(&fseventsPlan, apfsCursorBound, apfsHandle != nil)
-		if !fseventsCoverageOK || opts.ExcludeCloudFiles || len(opts.ExcludeIfPresent)>0 || opts.ExcludeCaches {
+		if !fseventsCoverageOK || unsupportedPolicy {
 			// Dynamic policies or cross-volume sources cannot establish a
 			// certified baseline without a stronger coverage proof.
 			fseventsPlan.NextCursor=0
@@ -893,7 +933,7 @@ func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, te
 
 		// If daemon wasn't running and --fsevents-autostart is enabled, start a detached
 		// background daemon so subsequent incremental backups receive fine-grained file events.
-		if !fseventsPlan.UsedDaemon && opts.FSEventsAutoStart && !opts.DryRun {
+		if !dataEvents && !fseventsPlan.UsedDaemon && opts.FSEventsAutoStart && !opts.DryRun {
 			if started, sErr := fsevents.EnsureDaemonRunning(ctx, opts.FSEventsSocket, fsevents.DefaultUserJournalPath(), canonicalTargets); sErr == nil && started && !gopts.JSON {
 				printer.P("fsevents: auto-started background daemon on %s (use `restic fseventsd install` for persistent launchd survival across reboots)\n", opts.FSEventsSocket)
 			}
@@ -958,7 +998,7 @@ func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, te
 	}
 
 	// rejectFuncs collect functions that can reject items from the backup based on path and file info
-	rejectFuncs, err := collectRejectFuncs(opts, targets, targetFS, printer.E)
+	rejectFuncs, err := collectRejectFuncs(opts, targets, targetFS, printer.E, dataCoverage)
 	if err != nil {
 		return err
 	}
@@ -973,13 +1013,21 @@ func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, te
 				p,err:=metadataPath(item)
 				// A mapping failure must not exclude a source silently. The
 				// normal archiver read will report the inaccessible path.
-				return err==nil && macos.IsTimeMachineExcludedAt(item,p)
+				rejected := err == nil && macos.IsTimeMachineExcludedAt(item, p)
+				if rejected {
+					dataCoverage.RecheckParent(item)
+				}
+				return rejected
 			})
 		}
 		if opts.ExcludeCloudFiles {
 			rejectByNameFuncs = append(rejectByNameFuncs, func(item string) bool {
 				p,err:=metadataPath(item)
-				return err==nil && macos.IsDatalessCloudPlaceholder(p)
+				rejected := err == nil && macos.IsDatalessCloudPlaceholder(p)
+				if rejected {
+					dataCoverage.RecheckParent(item)
+				}
+				return rejected
 			})
 		}
 	}
@@ -1096,25 +1144,30 @@ func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, te
 		}
 	}
 	if fseventsCursorPath != "" {
-		publication := fsevents.Publication{
-			SnapshotID:id.String(),
-			SnapshotTime:timeStamp,
-			Selection:fseventsSelection,
-			Plan:fseventsPlan,
-			SourceComplete:success.Load(),
-			WorkersComplete:werr==nil,
-			Published:!id.IsNull(),
-			DryRun:opts.DryRun,
-			CoverageVerified:fseventsCoverageOK && fsevents.ValidateSourceCoverage(fseventsTargets)==nil,
+		if dataEvents {
+			fseventsCoverageOK = fseventsCoverageOK && dataCoverage.Unchanged(fseventsPlan.VolumeUUID)
+		} else {
+			fseventsCoverageOK = fseventsCoverageOK && fsevents.ValidateSourceCoverage(fseventsTargets) == nil
 		}
 		commitCtx,cancelCommit:=context.WithTimeout(context.WithoutCancel(ctx),5*time.Second)
 		defer cancelCommit()
 		var prune func(context.Context,uint64)error
 		if fseventsClient!=nil {prune=fseventsClient.CommitCursor}
 		if err:=fsevents.PublishBaseline(commitCtx,publication,func(cert fsevents.CursorState)error {
-			return fsevents.SaveCursorState(fseventsCursorPath,cert)
-		},prune);err!=nil {
-			printer.E("warning: unable to finalize FSEvents baseline: %v",err)
+			if dataEvents {
+				next, err := dataCoverage.Baseline(cert, dataBaseline)
+				if err != nil {
+					return err
+				}
+				raw, err := json.Marshal(next)
+				if err != nil {
+					return err
+				}
+				return repo.StoreDataBaseline(fseventsCursorPath, fseventsSelection, raw)
+			}
+			return fsevents.SaveCursorState(fseventsCursorPath, cert)
+		}, prune); err != nil {
+			printer.E("warning: unable to finalize FSEvents baseline: %v", err)
 		}
 	}
 
@@ -1241,4 +1294,13 @@ func snapshotDiffPublicationID(published,parent restic.ID,skipIfUnchanged,comple
 	if !published.IsNull(){return published}
 	if skipIfUnchanged&&!parent.IsNull(){return parent}
 	return restic.ID{}
+}
+
+// Device history is separate from host cursors and resume identity. Only
+// an exact, fresh, one-file-system Data snapshot can use this policy.
+func useDataEvents(opts BackupOptions, targets []string, resume string) bool {
+	return opts.UseFSEvents && opts.UseFsSnapshot && opts.ExcludeOtherFS &&
+		!opts.WithAtime && !opts.Stdin && !opts.StdinCommand && resume == "" &&
+		len(opts.ExcludeIfPresent) == 0 && len(targets) == 1 && targets[0] == apfs.DefaultDataVolume &&
+		(opts.APFSSnapshotVolume == "" || opts.APFSSnapshotVolume == apfs.DefaultDataVolume)
 }

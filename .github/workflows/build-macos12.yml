@@ -175,3 +175,5 @@ jobs:
         run: go build -o "$RUNNER_TEMP/restic-apfs-diff" ./cmd/restic
       - name: Compare two real snapshots through the CLI
         run: sudo -n bash packaging/macos/test-apfs-diff-cli.sh "$RUNNER_TEMP/restic-apfs-diff"
+      - name: Verify Data volume device history and dynamic exclusions on an isolated fixture
+        run: sudo -n env RESTIC_CI_DATA_EVENTS=1 bash packaging/macos/test-data-events-cli.sh "$RUNNER_TEMP/restic-apfs-diff"

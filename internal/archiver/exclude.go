@@ -47,6 +47,7 @@ func CombineRejects(funcs []RejectFunc) SelectFunc {
 }
 
 type rejectionCache struct {
+	observe func(string)
 	m   map[string]bool
 	mtx sync.Mutex
 }
@@ -89,6 +90,12 @@ func (rc *rejectionCache) Store(dir string, rejected bool) {
 // non-nil, it is going to be used in the RejectByNameFunc to expedite the evaluation
 // of a directory based on previous visits.
 func RejectIfPresent(excludeFileSpec string, warnf func(msg string, args ...any)) (RejectFunc, error) {
+	return RejectIfPresentObserved(excludeFileSpec, warnf, nil)
+}
+
+// RejectIfPresentObserved reports directories containing a marker, including
+// unreadable or malformed markers whose signatures may change via an alias.
+func RejectIfPresentObserved(excludeFileSpec string, warnf func(msg string, args ...any), observe func(string)) (RejectFunc, error) {
 	if excludeFileSpec == "" {
 		return nil, errors.New("name for exclusion tagfile is empty")
 	}
@@ -105,6 +112,7 @@ func RejectIfPresent(excludeFileSpec string, warnf func(msg string, args ...any)
 	}
 	debug.Log("using %q as exclusion tagfile", tf)
 	rc := newRejectionCache()
+	rc.observe = observe
 	return func(filename string, _ *fs.ExtendedFileInfo, fs fs.FS) bool {
 		return isExcludedByFile(filename, tf, tc, rc, fs, warnf)
 	}, nil
@@ -131,16 +139,19 @@ func isExcludedByFile(filename, tagFilename, header string, rc *rejectionCache, 
 	if visited {
 		return rejected
 	}
-	rejected = isDirExcludedByFile(dir, tagFilename, header, fs, warnf)
+	rejected = isDirExcludedByFile(dir, tagFilename, header, fs, warnf, rc.observe)
 	rc.Store(dir, rejected)
 	return rejected
 }
 
-func isDirExcludedByFile(dir, tagFilename, header string, fsInst fs.FS, warnf func(msg string, args ...any)) bool {
+func isDirExcludedByFile(dir, tagFilename, header string, fsInst fs.FS, warnf func(msg string, args ...any), observe func(string)) bool {
 	tf := fsInst.Join(dir, tagFilename)
 	_, err := fsInst.Lstat(tf)
 	if errors.Is(err, os.ErrNotExist) {
 		return false
+	}
+	if observe != nil {
+		observe(dir)
 	}
 	if err != nil {
 		warnf("could not access exclusion tagfile: %v", err)

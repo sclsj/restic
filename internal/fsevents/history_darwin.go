@@ -70,7 +70,7 @@ static char *fsEventsCopyDeviceUUIDString(dev_t dev) {
 static FSEventStreamRef createHistoryStream(
 	CFMutableArrayRef pathsToWatch,
 	uintptr_t handle,
-	FSEventStreamEventId sinceWhen
+	FSEventStreamEventId sinceWhen, dev_t device
 ) {
 	FSEventStreamContext ctx = {0, (void *)handle, NULL, NULL, NULL};
 	// Note: historical replay from macOS's on-disk /.fseventsd database is naturally
@@ -81,7 +81,12 @@ static FSEventStreamRef createHistoryStream(
 		kFSEventStreamCreateFlagNoDefer |
 		kFSEventStreamCreateFlagWatchRoot;
 
-	return FSEventStreamCreate(
+	if (device != 0) {
+  return FSEventStreamCreateRelativeToDevice(kCFAllocatorDefault,
+   &cFSEventsHistoryCallback, &ctx, device, (CFArrayRef)pathsToWatch,
+   sinceWhen, 0.05, flags | kFSEventStreamCreateFlagFullHistory);
+ }
+ return FSEventStreamCreate(
 		kCFAllocatorDefault,
 		&cFSEventsHistoryCallback,
 		&ctx,
@@ -102,12 +107,14 @@ static void histReleaseCFPathArray(CFMutableArrayRef arr) {
 	}
 }
 
-static void histAppendCFPath(CFMutableArrayRef arr, const char *path) {
+static int histAppendCFPath(CFMutableArrayRef arr, const char *path) {
 	CFStringRef str = CFStringCreateWithCString(kCFAllocatorDefault, path, kCFStringEncodingUTF8);
 	if (str != NULL) {
 		CFArrayAppendValue(arr, str);
 		CFRelease(str);
-	}
+  return 1;
+ }
+ return 0;
 }
 
 static dispatch_queue_t histStartStream(FSEventStreamRef stream, const char *label) {
@@ -120,10 +127,13 @@ static dispatch_queue_t histStartStream(FSEventStreamRef stream, const char *lab
 	return queue;
 }
 
+static void histBarrier(void *unused) { (void)unused; }
+
 static void histStopStream(FSEventStreamRef stream, dispatch_queue_t queue) {
 	if (stream != NULL) {
 		FSEventStreamStop(stream);
 		FSEventStreamInvalidate(stream);
+  dispatch_sync_f(queue, NULL, histBarrier);
 		FSEventStreamRelease(stream);
 	}
 	if (queue != NULL) {
@@ -136,7 +146,9 @@ import "C"
 import (
 	"context"
 	"fmt"
+	"path/filepath"
 	"runtime/cgo"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -180,7 +192,20 @@ func LookupEventIDBeforeTime(path string, t time.Time) (uint64, error) {
 	return id, nil
 }
 
+// DataEventID uses the device API's POSIX seconds (unlike most CoreFoundation
+// APIs). Capture this before creating the snapshot, never from its timestamp.
+func DataEventID() uint64 {
+	var st syscall.Stat_t
+	if syscall.Stat(apfsDataVolumePrefix, &st) != nil || st.Dev == 0 {
+		return 0
+	}
+	return uint64(C.fsEventsLastIdBeforeTime(C.dev_t(st.Dev), C.CFAbsoluteTime(time.Now().Unix())))
+}
+
 type historyCollector struct {
+	device      bool
+	boundary    uint64
+	overlap     bool
 	mu          sync.Mutex
 	dirty       map[string]uint32
 	lastID      uint64
@@ -211,6 +236,9 @@ func goFSEventsHistoryCallback(
 		fl := uint32(flags[i])
 		id := uint64(ids[i])
 
+		if fl&(FlagEventIdsWrapped|FlagKernelDropped|FlagUserDropped|FlagRootChanged) != 0 {
+			hc.fullReq = true
+		}
 		if fl&FlagHistoryDone != 0 {
 			hc.historyDone = true
 			hc.doneOnce.Do(func() { close(hc.doneCh) })
@@ -221,7 +249,26 @@ func goFSEventsHistoryCallback(
 		if id > hc.lastID {
 			hc.lastID = id
 		}
-		if id == 0 || fl&(FlagEventIdsWrapped|FlagKernelDropped|FlagUserDropped|FlagRootChanged|FlagMount|FlagUnmount) != 0 {
+		if hc.device {
+			// Relative streams report mount paths too. The previous and current
+			// mount table are separately invalidated by DataCoverage.
+			if id > 0 && id <= hc.boundary && !hc.historyDone {
+				hc.overlap = true
+			}
+			if strings.HasPrefix(p, "/") || p == "" || p == "." || filepath.Clean(p) != p || p == ".." || strings.HasPrefix(p, "../") {
+				hc.fullReq = true
+			} else {
+				p = filepath.Join(apfsDataVolumePrefix, p)
+				if !validDataPath(p) {
+					hc.fullReq = true
+				}
+			}
+			if len(hc.dirty) >= 250000 {
+				hc.fullReq = true
+				continue
+			}
+		}
+		if id == 0 || (!hc.device && fl&(FlagMount|FlagUnmount) != 0) {
 			hc.fullReq = true
 		}
 		if p != "" {
@@ -238,11 +285,30 @@ func goFSEventsHistoryCallback(
 // typically directories (forcing restic to stat those dirty folders while still skipping
 // all clean sibling subtrees).
 func ReplayFromDisk(ctx context.Context, watchPaths []string, sinceEventID uint64, expectedVolumeUUID string) (*IPCResponse, error) {
+	return replayHistory(ctx, watchPaths, sinceEventID, expectedVolumeUUID, 0)
+}
+
+func ReplayDataVolume(ctx context.Context, paths []string, since uint64, uuid string) (*IPCResponse, error) {
+	if len(paths) != 1 || paths[0] != apfsDataVolumePrefix || uuid == "" || since <= 1 {
+		return nil, fmt.Errorf("invalid Data volume history request")
+	}
+	var st syscall.Stat_t
+	if err := syscall.Stat(apfsDataVolumePrefix, &st); err != nil || st.Dev == 0 {
+		return nil, fmt.Errorf("unknown Data volume device")
+	}
+	return replayHistory(ctx, paths, since, uuid, C.dev_t(st.Dev))
+}
+
+func replayHistory(ctx context.Context, watchPaths []string, sinceEventID uint64, expectedVolumeUUID string, device C.dev_t) (*IPCResponse, error) {
 	if len(watchPaths) == 0 {
 		return nil, fmt.Errorf("fsevents: ReplayFromDisk requires at least one watch path")
 	}
 
-	curID := GetCurrentEventID()
+	currentID := GetCurrentEventID
+	if device != 0 {
+		currentID = DataEventID
+	}
+	curID := currentID()
 	volUUID, _ := GetVolumeUUID(watchPaths[0])
 	if expectedVolumeUUID != "" && volUUID != "" && volUUID != expectedVolumeUUID {
 		return &IPCResponse{
@@ -266,14 +332,28 @@ func ReplayFromDisk(ctx context.Context, watchPaths []string, sinceEventID uint6
 
 	// Even equal event IDs are not a proof of delivery: establish a stream and flush it.
 	cfArr := C.histCreateCFPathArray(C.int(len(watchPaths)))
+	if cfArr == 0 {
+		return nil, fmt.Errorf("cannot allocate FSEvents watch array")
+	}
 	defer C.histReleaseCFPathArray(cfArr)
+	start := sinceEventID
+	if device != 0 {
+		// Apple's device-root watch is one empty relative path. Require an
+		// overlapping historical event so a purged log cannot look clean.
+		watchPaths = []string{""}
+		start--
+	}
 	for _, p := range watchPaths {
 		cs := C.CString(p)
-		C.histAppendCFPath(cfArr, cs)
+		ok := C.histAppendCFPath(cfArr, cs)
 		C.free(unsafe.Pointer(cs))
+		if ok == 0 {
+			return nil, fmt.Errorf("invalid FSEvents watch path")
+		}
 	}
 
 	hc := &historyCollector{
+		device: device != 0, boundary: sinceEventID,
 		dirty:  make(map[string]uint32, 1024),
 		lastID: sinceEventID,
 		doneCh: make(chan struct{}),
@@ -281,7 +361,7 @@ func ReplayFromDisk(ctx context.Context, watchPaths []string, sinceEventID uint6
 	h := cgo.NewHandle(hc)
 	defer h.Delete()
 
-	stream := C.createHistoryStream(cfArr, C.uintptr_t(h), C.FSEventStreamEventId(sinceEventID))
+	stream := C.createHistoryStream(cfArr, C.uintptr_t(h), C.FSEventStreamEventId(start), device)
 	if stream == nil {
 		return nil, fmt.Errorf("fsevents: FSEventStreamCreate for disk history replay returned nil")
 	}
@@ -311,11 +391,19 @@ func ReplayFromDisk(ctx context.Context, watchPaths []string, sinceEventID uint6
 	}
 
 	// Only certify a boundary sampled before synchronous delivery.
-	finalID := GetCurrentEventID()
+	finalID := currentID()
 	C.FSEventStreamFlushSync(stream)
 	hc.mu.Lock()
 	defer hc.mu.Unlock()
-	if finalID < curID { hc.fullReq = true }
+	if finalID < curID {
+		hc.fullReq = true
+	}
+	if device != 0 {
+		uuid, err := GetVolumeUUID(apfsDataVolumePrefix)
+		if !hc.overlap || err != nil || uuid != expectedVolumeUUID || hc.fullReq {
+			return nil, fmt.Errorf("Data history incomplete (overlap=%t, same volume=%t, unsafe events=%t, paths=%d)", hc.overlap, err == nil && uuid == expectedVolumeUUID, hc.fullReq, len(hc.dirty))
+		}
+	}
 
 	resp := &IPCResponse{
 		CurrentEventID:   finalID,

@@ -45,10 +45,18 @@ func NewDirtyPathIndex(entries []DirtyEntry) *DirtyPathIndex {
 	idx := &DirtyPathIndex{
 		dirtyExact: make(map[string]struct{}, len(entries)*2),
 		ancestors:  make(map[string]struct{}, len(entries)*6),
-		entryCount: len(entries),
-		deepScanDirs: make(map[string]struct{},len(entries)),
+
+		deepScanDirs: make(map[string]struct{}, len(entries)),
 	}
 
+	for _, e := range entries {
+		idx.addEntry(e)
+	}
+	return idx
+}
+
+func (idx *DirtyPathIndex) addEntry(e DirtyEntry) {
+	idx.entryCount++
 	addPath := func(norm string, mustScanSubDirs bool) {
 		norm = dirtyPathKey(norm)
 		if norm == "" {
@@ -73,32 +81,28 @@ func NewDirtyPathIndex(entries []DirtyEntry) *DirtyPathIndex {
 		}
 	}
 
-	for _, e := range entries {
-		if !filepath.IsAbs(e.Path) {
-			// Invalid or unlocatable events cannot certify any subtree.
-			addPath("/", true)
-			continue
-		}
-		norm := dirtyPathKey(normalizeSnapPath(e.Path))
-		// Treat both explicit MustScanSubDirs and ItemRenamed as recursive subtree scans
-		// so moved/renamed directories never leave stale or missing descendants.
-		mustScan := e.MustScanSubDirs || (e.Flags&(flagMustScanBit|flagItemRenamedBit|flagItemIsDirBit) != 0)
-		addPath(norm, mustScan)
-
-		// macOS 12 APFS firmlink normalization: CoreServices may report events under
-		// "/System/Volumes/Data/Users/..." while restic archives "/Users/..." (or vice versa).
-		// Indexing both forms guarantees clean-subtree checks never miss firmlinked mutations.
-		if norm == dirtyPathKey(apfsDataVolumePrefix) || norm == "/" {
-			addPath("/", true)
-		} else if strings.HasPrefix(norm, dirtyPathKey(apfsDataVolumePrefix)+"/") {
-			stripped := strings.TrimPrefix(norm, dirtyPathKey(apfsDataVolumePrefix))
-			addPath(stripped, mustScan)
-		} else if norm != "/" && !strings.HasPrefix(norm, dirtyPathKey("/System/Volumes/")) {
-			addPath(apfsDataVolumePrefix+norm, mustScan)
-		}
+	if !filepath.IsAbs(e.Path) {
+		// Invalid or unlocatable events cannot certify any subtree.
+		addPath("/", true)
+		return
 	}
+	norm := dirtyPathKey(normalizeSnapPath(e.Path))
+	// Treat both explicit MustScanSubDirs and ItemRenamed as recursive subtree scans
+	// so moved/renamed directories never leave stale or missing descendants.
+	mustScan := e.MustScanSubDirs || (e.Flags&(flagMustScanBit|flagItemRenamedBit|flagItemIsDirBit) != 0)
+	addPath(norm, mustScan)
 
-	return idx
+	// macOS 12 APFS firmlink normalization: CoreServices may report events under
+	// "/System/Volumes/Data/Users/..." while restic archives "/Users/..." (or vice versa).
+	// Indexing both forms guarantees clean-subtree checks never miss firmlinked mutations.
+	if norm == dirtyPathKey(apfsDataVolumePrefix) || norm == "/" {
+		addPath("/", true)
+	} else if strings.HasPrefix(norm, dirtyPathKey(apfsDataVolumePrefix)+"/") {
+		stripped := strings.TrimPrefix(norm, dirtyPathKey(apfsDataVolumePrefix))
+		addPath(stripped, mustScan)
+	} else if norm != "/" {
+		addPath(apfsDataVolumePrefix+norm, mustScan)
+	}
 }
 
 // EntryCount returns the number of dirty entries recorded in this index.
@@ -141,8 +145,12 @@ func (d *DirtyPathIndex) ShouldSkipDir(snPath string) bool {
 	// ancestors (including itself and the root) is in the recursive set.
 	// Cost is proportional to path depth, not the number of dirty events.
 	for cur := norm; ; cur = path.Dir(cur) {
-		if _, ok := d.deepScanDirs[cur]; ok { return false }
-		if cur == "/" || path.Dir(cur) == cur { break }
+		if _, ok := d.deepScanDirs[cur]; ok {
+			return false
+		}
+		if cur == "/" || path.Dir(cur) == cur {
+			break
+		}
 	}
 
 	return true
@@ -177,17 +185,17 @@ func normalizeSnapPath(p string) string {
 const BaselineVersion = 5
 
 type CursorState struct {
-	BaselineVersion int `json:"baseline_version,omitempty"`
-	Selection    string    `json:"selection,omitempty"`
-	EventID      uint64    `json:"event_id"`
-	VolumeUUID   string    `json:"volume_uuid,omitempty"`
-	SnapshotID   string    `json:"snapshot_id,omitempty"`
-	SnapshotTime time.Time `json:"snapshot_time,omitempty"`
-	Mode         string    `json:"mode,omitempty"`
-	Incomplete   bool      `json:"incomplete,omitempty"`
-	APFSSnapshotName string `json:"apfs_snapshot_name,omitempty"`
-	APFSSnapshotUUID string `json:"apfs_snapshot_uuid,omitempty"`
-	UpdatedAt    time.Time `json:"updated_at,omitempty"`
+	BaselineVersion  int       `json:"baseline_version,omitempty"`
+	Selection        string    `json:"selection,omitempty"`
+	EventID          uint64    `json:"event_id"`
+	VolumeUUID       string    `json:"volume_uuid,omitempty"`
+	SnapshotID       string    `json:"snapshot_id,omitempty"`
+	SnapshotTime     time.Time `json:"snapshot_time,omitempty"`
+	Mode             string    `json:"mode,omitempty"`
+	Incomplete       bool      `json:"incomplete,omitempty"`
+	APFSSnapshotName string    `json:"apfs_snapshot_name,omitempty"`
+	APFSSnapshotUUID string    `json:"apfs_snapshot_uuid,omitempty"`
+	UpdatedAt        time.Time `json:"updated_at,omitempty"`
 }
 
 // LoadCursorState reads the persisted CursorState for a repository.
