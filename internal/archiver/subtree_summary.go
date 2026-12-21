@@ -69,6 +69,29 @@ func (arch *Archiver) inspectSkippedSubtree(ctx context.Context,id restic.ID)(su
 	var inspect func(restic.ID)bool
 	inspect=func(tree restic.ID)bool{
 		if ctx.Err()!=nil||active[tree]||!record(restic.BlobHandle{ID:tree,Type:restic.TreeBlob}){return false}
+		// A large root may exceed the cache limit. Its smaller children
+		// can still have authenticated summaries from an earlier backup.
+		if cache != nil && tree != id {
+			var child subtreeSummary
+			if child.decode(cache.LoadBackupSubtreeSummary(tree)) && child.valid(ctx, arch.Repo, tree) {
+				if child.Files > ^uint(0)-s.Files || child.Dirs > ^uint(0)-s.Dirs || child.Bytes > ^uint64(0)-s.Bytes {
+					return false
+				}
+				s.Files += child.Files
+				s.Dirs += child.Dirs
+				s.Bytes += child.Bytes
+				if refs != nil {
+					for _, ref := range child.Refs {
+						refs[ref.Handle] = ref.Size
+						if len(refs) > maxSummaryRefs {
+							refs = nil
+							break
+						}
+					}
+				}
+				return true
+			}
+		}
 		active[tree]=true
 		defer delete(active,tree)
 		tr,err:=data.LoadTree(ctx,arch.Repo,tree)

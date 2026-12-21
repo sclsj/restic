@@ -90,7 +90,8 @@ func BenchmarkSkippedSubtreeSummary(b *testing.B){
 	localCache,err:=cache.New(repo.Config().ID.String(),b.TempDir())
 	if err!=nil{b.Fatal(err)}
 	repo.UseCache(localCache,b.Logf)
-	repo.EnableBackupTreeCache()
+	if err:=repo.EnableBackupTreeCache();err!=nil{b.Fatal(err)}
+	defer repo.CloseBackupTreeCache()
 	disk:=&summaryDiskRepo{Repository:repo}
 	da:=New(disk,fs.NewLocal(),Options{})
 	if _,ok:=da.inspectSkippedSubtree(b.Context(),*sn.Tree);!ok{b.Fatal("seed encrypted disk summary")}

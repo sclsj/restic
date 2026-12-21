@@ -12,6 +12,8 @@ import (
 type IncrementalMode string
 
 const (
+	// ModeParentScan visits all source paths without trusting event history.
+	ModeParentScan IncrementalMode = "parent-scan"
 	// ModeLiveDaemon uses fine-grained file-level events from a running restic fseventsd daemon.
 	ModeLiveDaemon IncrementalMode = "live-daemon"
 	// ModeInterruptedDaemon recovers cleanly after a daemon restart/reboot or interrupted backup

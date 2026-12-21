@@ -84,7 +84,7 @@ func (b *directoryBuilder) add(path string, n *data.Node) bool {
 	s := &b.summary
 	switch n.Type {
 	case data.NodeTypeFile:
-		if n.Links > 1 || len(n.Content) >= maxDirectoryRefs-len(s.Refs) || ^uint64(0)-s.Bytes < n.Size {
+		if n.Links != 1 || len(n.Content) >= maxDirectoryRefs-len(s.Refs) || ^uint64(0)-s.Bytes < n.Size {
 			return false
 		}
 		// Legacy sparse representations need their layout verifier on each reuse.
@@ -139,6 +139,14 @@ func (b *directoryBuilder) finish(tree restic.ID, length uint) error {
 		return nil
 	}
 	d := b.d
+	// Seed only substantial, fully observed groups. Reusing this compact
+	// list later still requires event coverage and a fresh index check.
+	// Never promote a resumed journal or cache one entry per tiny leaf.
+	if !d.resumed && len(s.Refs) >= 1024 {
+		if cache, ok := b.repo.(subtreeSummaryCache); ok && cache.BackupSubtreeSummaryEnabled() {
+			cache.StoreBackupSubtreeSummary(tree, raw)
+		}
+	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if d.failure != nil {

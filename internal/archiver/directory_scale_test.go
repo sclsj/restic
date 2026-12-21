@@ -10,7 +10,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/restic/restic/internal/backend/cache"
 	"github.com/restic/restic/internal/data"
+	"github.com/restic/restic/internal/repository"
 	"github.com/restic/restic/internal/repository/crypto"
 	"github.com/restic/restic/internal/repository/index"
 	"github.com/restic/restic/internal/repository/pack"
@@ -174,4 +176,68 @@ func TestDirectoryCheckpointNineMillion(t *testing.T) {
 	verified := heap()
 	runtime.KeepAlive(idx)
 	t.Logf("RESULT files=%d groups=%d refs=%d disk_MiB=%.2f write=%s reopen=%s verify=%s index_baseline_heap_MiB=%.2f open_heap_delta_MiB=%.2f verified_heap_delta_MiB=%.2f", seen, groups, count+groups*(dirs+1), float64(size)/mib, write, reopen, verify, baseline, opened-baseline, verified-baseline)
+
+	// Exercise the production encrypted metadata cache separately, after
+	// timing recovery. Validate every hit against the same full-size index.
+	r, backend := repository.TestRepositoryWithBackend(t, nil, 2, repository.Options{})
+	dir := t.TempDir()
+	enable := func(r *repository.Repository) {
+		local, err := cache.New(r.Config().ID.String(), dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r.UseCache(local, t.Logf)
+		if err := r.EnableBackupTreeCache(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	enable(r)
+	start = time.Now()
+	for i := range groups {
+		p := groupPath(i)
+		s, ok := j.directories.summaryFor(p, p, uint64(i+1))
+		if !ok {
+			t.Fatal("missing checkpoint group")
+		}
+		r.StoreBackupSubtreeSummary(s.Tree, s.encode())
+	}
+	r.CloseBackupTreeCache()
+	fill := time.Since(start)
+	fi, err := os.Stat(filepath.Join(dir, r.Config().ID.String(), "backup-metadata-v2"))
+	if err != nil || fi.Size() > 512*mib {
+		t.Fatalf("cache size: %v %v", fi, err)
+	}
+	r = repository.TestOpenBackend(t, backend)
+	start = time.Now()
+	enable(r)
+	defer r.CloseBackupTreeCache()
+	cacheOpen := time.Since(start)
+	loader := scaleSummaryIndex{persisted: idx}
+	start = time.Now()
+	hits := 0
+	for i := range groups {
+		id := restic.Hash([]byte(groupPath(i)))
+		raw := r.LoadBackupSubtreeSummary(id)
+		if raw == nil {
+			continue
+		}
+		var s subtreeSummary
+		if !s.decode(raw) || !s.valid(t.Context(), loader, id) || s.Files != dirs*files || s.Dirs != dirs {
+			t.Fatalf("invalid cached group %d", i)
+		}
+		hits++
+	}
+	if hits < groups*95/100 {
+		t.Fatalf("low hit count %d/%d", hits, groups)
+	}
+	t.Logf("METADATA_CACHE files=%d groups=%d hits=%d cached_files=%d logical_MiB=%.2f fill=%s reopen=%s verify_hits=%s", count, groups, hits, hits*dirs*files, float64(fi.Size())/mib, fill, cacheOpen, time.Since(start))
+}
+
+type scaleSummaryIndex struct {
+	restic.Loader
+	persisted scaleIndex
+}
+
+func (s scaleSummaryIndex) LookupBlobSize(h restic.BlobHandle) (uint, bool) {
+	return s.persisted.LookupPersistedBlobSize(h)
 }

@@ -109,6 +109,8 @@ type BackupOptions struct {
 	APFSSnapshotVolume    string
 	KeepAPFSSnapshotOnErr bool
 	UseFSEvents           bool
+	FSEventsBootstrap     bool
+	DisableMetadataCache bool
 	FSEventsSocket        string
 	FSEventsAutoStart     bool
 	Resume                bool
@@ -170,6 +172,8 @@ func (opts *BackupOptions) AddFlags(f *pflag.FlagSet) {
 		f.StringVar(&opts.APFSSnapshotVolume, "apfs-snapshot-volume", apfs.DefaultDataVolume, "APFS volume for tmutil localsnapshot (default: /System/Volumes/Data)")
 		f.BoolVar(&opts.KeepAPFSSnapshotOnErr, "keep-apfs-snapshot-on-error", true, "retain pinned APFS snapshot on interruption so --resume can continue without restarting")
 		f.BoolVar(&opts.UseFSEvents, "use-fsevents", false, "accelerate incremental backups via restic fseventsd or direct macOS /.fseventsd disk history")
+		f.BoolVar(&opts.FSEventsBootstrap, "fsevents-bootstrap", false, "on the first Data volume scan, trust matching parent file metadata while walking every directory")
+		f.BoolVar(&opts.DisableMetadataCache, "no-apfs-metadata-cache", false, "disable the bounded encrypted backup tree and summary cache")
 		f.StringVar(&opts.FSEventsSocket, "fsevents-socket", fsevents.DefaultUserSocketPath(), "Unix domain socket path for restic fseventsd")
 		f.BoolVar(&opts.FSEventsAutoStart, "fsevents-autostart", true, "automatically start a detached restic fseventsd background daemon if not running when --use-fsevents is enabled")
 		f.BoolVar(&opts.APFSSparse, "apfs-sparse", true, "skip APFS sparse zero holes via SEEK_DATA/SEEK_HOLE without hashing or uploading zeros")
@@ -349,6 +353,9 @@ func (opts BackupOptions) canResume() bool {
 
 // Check returns an error when an invalid combination of options was set.
 func (opts BackupOptions) Check(gopts global.Options, args []string) error {
+	if opts.FSEventsBootstrap && (!opts.UseFSEvents || !opts.UseFsSnapshot || !opts.ExcludeOtherFS || opts.IgnoreInode || opts.IgnoreCtime || opts.Force || opts.WithAtime || opts.RequireResume) {
+		return errors.Fatal("--fsevents-bootstrap requires --use-fsevents --use-fs-snapshot --one-file-system and strict file identity checks without --force, --with-atime or --require-resume")
+	}
 	if opts.RequireResume && !opts.canResume() {
 		return errors.Fatal("--require-resume needs an APFS snapshot backup with --resume enabled and without --dry-run")
 	}
@@ -629,7 +636,12 @@ func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, te
 	}
 	defer unlock()
 	if repo.Cache()!=nil {opts.cacheExclusionBase=repo.Cache().BaseDir()}
-	if runtime.GOOS=="darwin" && opts.UseFsSnapshot && opts.APFSSnapshotDiff {repo.EnableBackupTreeCache()}
+	if runtime.GOOS == "darwin" && opts.UseFsSnapshot && (opts.APFSSnapshotDiff || opts.UseFSEvents) && !opts.DryRun && !opts.DisableMetadataCache {
+		if err := repo.EnableBackupTreeCache(); err != nil {
+			printer.E("warning: local metadata cache unavailable: %v", err)
+		}
+		defer repo.CloseBackupTreeCache()
+	}
 
 	progressReporter := backup.NewProgress(printer, gopts.Quiet, gopts.JSON, term.CanUpdateStatus())
 	defer progressReporter.Done()
@@ -740,6 +752,7 @@ func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, te
 	var apfsHandle *apfs.SnapshotHandle
 	var dataCoverage *fsevents.DataCoverage
 	var dataBaseline fsevents.DataBaseline
+	var bootstrapParent bool
 	dataEvents := useDataEvents(opts, targets, resumeSnapName)
 	var apfsCursorBound uint64
 	var apfsCursorVolumeUUID string
@@ -873,8 +886,13 @@ func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, te
 		}
 		fseventsCursorPath = filepath.Join(cursorDir, "restic-fsevents-cursor-"+repoIDStr+"-"+fseventsSelection+".json")
 		var savedCursor fsevents.CursorState
+		var missingBaseline bool
 		if dataEvents {
 			fseventsCursorPath = filepath.Join(cursorDir, "restic-data-events-"+repoIDStr+"-"+fseventsSelection+".enc")
+			if opts.FSEventsBootstrap {
+				_, err := os.Lstat(fseventsCursorPath)
+				missingBaseline = os.IsNotExist(err)
+			}
 			if err := json.Unmarshal(repo.LoadDataBaseline(fseventsCursorPath, fseventsSelection), &dataBaseline); err != nil {
 				dataBaseline = fsevents.DataBaseline{}
 			}
@@ -926,6 +944,12 @@ func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, te
 			fseventsPlan.ShouldCommitID=0
 		}
 		fseventsDirtyIndex = fseventsPlan.DirtyIndex
+		if dataEvents && missingBaseline && fseventsCoverageOK && fseventsPlan.NextCursor != 0 &&
+			fseventsDirtyIndex == nil && canBootstrapParent(opts, targets, parentSnapshot) {
+			bootstrapParent = true
+			fseventsPlan.Mode = fsevents.ModeParentScan
+			fseventsPlan.Reason = "walking all directories and comparing individual files with the selected parent"
+		}
 
 		if !gopts.JSON {
 			printer.P("fsevents [%s]: %s\n", fseventsPlan.Mode, fseventsPlan.Reason)
@@ -1065,7 +1089,8 @@ func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, te
 		APFSCloneCache:     apfsCloneCache,
 		ResumeJournal:      resumeJournal,
 		FSEventsDirtyIndex: fseventsDirtyIndex,
-		ForceReadFiles:    runtime.GOOS == "darwin" && (opts.UseFSEvents || (apfsHandle!=nil && opts.APFSSnapshotDiff)) && fseventsDirtyIndex == nil,
+		BootstrapParent:    bootstrapParent,
+		ForceReadFiles:    !bootstrapParent && runtime.GOOS == "darwin" && (opts.UseFSEvents || (apfsHandle!=nil && opts.APFSSnapshotDiff)) && fseventsDirtyIndex == nil,
 	})
 	arch.SelectByName = selectByNameFilter
 	arch.Select = selectFilter
@@ -1149,14 +1174,18 @@ func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, te
 		} else {
 			fseventsCoverageOK = fseventsCoverageOK && fsevents.ValidateSourceCoverage(fseventsTargets) == nil
 		}
+		publicationID := id
+		if bootstrapParent && parentSnapshot != nil && parentSnapshot.ID() != nil {
+			publicationID = snapshotDiffPublicationID(id, *parentSnapshot.ID(), opts.SkipIfUnchanged, complete, opts.DryRun)
+		}
 		publication := fsevents.Publication{
-			SnapshotID:       id.String(),
+			SnapshotID:       publicationID.String(),
 			SnapshotTime:     timeStamp,
 			Selection:        fseventsSelection,
 			Plan:             fseventsPlan,
 			SourceComplete:   success.Load(),
 			WorkersComplete:  werr == nil,
-			Published:        !id.IsNull(),
+			Published:        !publicationID.IsNull(),
 			DryRun:           opts.DryRun,
 			CoverageVerified: fseventsCoverageOK,
 		}
@@ -1198,10 +1227,15 @@ func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, te
 		}
 	}
 
+	if bootstrapParent && !gopts.JSON {
+		printer.P("fsevents bootstrap: %d files reused after individual metadata and index checks\n", arch.BootstrapFiles())
+	}
 	if hits,misses,bytes,enabled:=repo.BackupTreeCacheStats();enabled&&!gopts.JSON {
 		printer.P("apfs tree cache: %d hits, %d misses, %d logical metadata bytes served locally\n",hits,misses,bytes)
+		sh, sm := repo.BackupSummaryCacheStats()
+		printer.P("apfs summary cache: %d hits, %d misses (512 MiB combined metadata limit)\n", sh, sm)
 	}
-	if opts.APFSSnapshotDiff && repo.Cache()!=nil && !gopts.JSON {
+	if (opts.UseFSEvents || opts.APFSSnapshotDiff) && repo.Cache()!=nil && !gopts.JSON {
 		s:=repo.Cache().UpstreamReadStats()
 		printer.P("repository upstream reads: %d load calls, %d list calls; pack=%d index=%d snapshot=%d other=%d bytes\n",s.LoadCalls,s.ListCalls,s.PackBytes,s.IndexBytes,s.SnapshotBytes,s.OtherBytes)
 	}
@@ -1314,4 +1348,14 @@ func useDataEvents(opts BackupOptions, targets []string, resume string) bool {
 		!opts.WithAtime && !opts.Stdin && !opts.StdinCommand && resume == "" &&
 		len(opts.ExcludeIfPresent) == 0 && len(targets) == 1 && targets[0] == apfs.DefaultDataVolume &&
 		(opts.APFSSnapshotVolume == "" || opts.APFSSnapshotVolume == apfs.DefaultDataVolume)
+}
+
+
+// Require an exact parent scope even if the caller manually selected a
+// snapshot or relaxed the usual host/path grouping. Every path is visited.
+func canBootstrapParent(opts BackupOptions, targets []string, parent *data.Snapshot) bool {
+	return opts.FSEventsBootstrap && useDataEvents(opts, targets, "") &&
+		!opts.Force && !opts.IgnoreInode && !opts.IgnoreCtime && !opts.RequireResume &&
+		parent != nil && parent.Tree != nil && !parent.Tree.IsNull() && parent.ID() != nil &&
+		!parent.ID().IsNull() && opts.Host != "" && parent.Hostname == opts.Host && slices.Equal(parent.Paths, targets)
 }

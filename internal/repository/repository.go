@@ -38,7 +38,7 @@ type Repository struct {
 	keyID restic.ID
 	idx   *index.MasterIndex
 	cache *cache.Cache
-	treeBlobCacheDir string // optional, enabled only by backup
+	metadata *metadataCache // optional, enabled only by backup
 	treeCacheHits,treeCacheMisses,treeCacheBytes atomic.Uint64
 
 	opts Options
@@ -274,7 +274,7 @@ func (r *Repository) LoadBlob(ctx context.Context, bh restic.BlobHandle, buf []b
 
 	// A local content-addressed tree is independent of remote pack layout.
 	// A current index entry is still mandatory, even for a cache hit.
-	if bh.Type == restic.TreeBlob && r.treeBlobCacheDir != "" {
+	if bh.Type == restic.TreeBlob && r.metadata != nil {
 		if size,ok:=r.LookupBlobSize(bh);ok {
 			if local,ok:=r.loadCachedTree(bh.ID,size,buf);ok {
 				r.treeCacheHits.Add(1);r.treeCacheBytes.Add(uint64(len(local)))
@@ -301,7 +301,7 @@ func (r *Repository) LoadBlob(ctx context.Context, bh restic.BlobHandle, buf []b
 	if err!=nil && r.opts.PackParity && ctx.Err()==nil {
 		buf,err=r.recoverBlobFromParity(ctx,blobs,err)
 	}
-	if err==nil && bh.Type==restic.TreeBlob && r.treeBlobCacheDir!="" {r.storeCachedTree(bh.ID,buf,true)}
+	if err==nil && bh.Type==restic.TreeBlob && r.metadata!=nil {r.storeCachedTree(bh.ID,buf,true)}
 	return buf, err
 }
 
@@ -1069,6 +1069,7 @@ func (r *Repository) Delete(ctx context.Context) error {
 
 // Close closes the repository by closing the backend.
 func (r *Repository) Close() error {
+	r.CloseBackupTreeCache()
 	return r.be.Close()
 }
 
@@ -1100,7 +1101,7 @@ func (r *Repository) saveBlob(ctx context.Context, t restic.BlobType, buf *resti
 		newID = id
 	}
 
-	if t==restic.TreeBlob && r.treeBlobCacheDir!="" {r.storeCachedTree(newID,buf.Data,false)}
+	if t==restic.TreeBlob && r.metadata!=nil {r.storeCachedTree(newID,buf.Data,false)}
 
 	// first try to add to pending blobs; if not successful, this blob is already known
 	known = !r.idx.AddPending(restic.BlobHandle{ID: newID, Type: t}, uint(len(buf.Data)))

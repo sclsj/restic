@@ -107,6 +107,7 @@ type Archiver struct {
 	mu        sync.Mutex
 	summary   *Summary
 	checkpointErrors atomic.Uint64
+	bootstrapFiles atomic.Uint64
 
 	// Error is called for all errors that occur during backup.
 	Error ErrorFunc
@@ -176,6 +177,10 @@ type Options struct {
 	// ForceReadFiles rebuilds an uncertified baseline without trusting any
 	// parent file stat information, while preserving ancestry and statistics.
 	ForceReadFiles bool
+
+	// BootstrapParent trusts strict metadata for individual files only,
+	// never the completeness of an old directory or its event history.
+	BootstrapParent bool
 }
 
 // applyDefaults returns a copy of o with the default options set for all unset
@@ -602,8 +607,14 @@ func (arch *Archiver) save(ctx context.Context, snPath, target string, previous 
 		// in an event-accelerated traversal.
 		index := arch.Options.FSEventsDirtyIndex
 		eventClean := index == nil || (fi.Links == 1 && shouldSkipDirCanonical(index, abstarget))
+		if arch.Options.BootstrapParent {
+			eventClean = index == nil && canReuseParentFile(fi, previous, arch.ChangeIgnoreFlags)
+		}
 		if previous != nil && !arch.Options.ForceReadFiles && eventClean && !fileChanged(fi, previous, arch.ChangeIgnoreFlags) {
 			if arch.allBlobsPresent(previous) {
+				if arch.Options.BootstrapParent {
+					arch.bootstrapFiles.Add(1)
+				}
 				debug.Log("%v hasn't changed, using old list of blobs", target)
 				arch.trackItem(snPath, previous, previous, ItemStats{}, time.Since(start))
 				arch.CompleteBlob(previous.Size)
@@ -706,7 +717,7 @@ func (arch *Archiver) save(ctx context.Context, snPath, target string, previous 
 		// macOS FSEvents fast-path: if no FSEvents mutations occurred inside this directory
 		// subtree since the parent snapshot's cursor and the previous tree blob exists in the
 		// repo index, reuse previous.Subtree directly without reading or descending on disk.
-		if !arch.Options.ForceReadFiles && arch.Options.FSEventsDirtyIndex != nil &&
+		if !arch.Options.BootstrapParent && !arch.Options.ForceReadFiles && arch.Options.FSEventsDirtyIndex != nil &&
 			previous != nil && previous.Type == data.NodeTypeDir && previous.Subtree != nil &&
 			shouldSkipDirCanonical(arch.Options.FSEventsDirtyIndex, abstarget) {
 			if _, ok := arch.Repo.LookupBlobSize(restic.BlobHandle{Type: restic.TreeBlob, ID: *previous.Subtree}); ok && arch.accountSkippedSubtree(ctx, *previous.Subtree) {
@@ -779,6 +790,13 @@ func shouldSkipDirCanonical(idx *fsevents.DirtyPathIndex, abstarget string) bool
 		return false
 	}
 	return idx.ShouldSkipDir(realPath)
+}
+
+func (arch *Archiver) BootstrapFiles() uint64 { return arch.bootstrapFiles.Load() }
+
+func canReuseParentFile(fi *fs.ExtendedFileInfo, previous *data.Node, ignore uint) bool {
+	return ignore == 0 && previous != nil && previous.Error == "" && fi.Links == 1 && previous.Links == 1 &&
+		fi.Inode != 0 && !fi.ChangeTime.IsZero() && !fi.ModTime.IsZero() && !fileChanged(fi, previous, 0)
 }
 
 // fileChanged tries to detect whether a file's content has changed compared
