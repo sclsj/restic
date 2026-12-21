@@ -1,0 +1,36 @@
+name: Historical APFS migration and offline audit
+on:
+  push:
+    branches: [feature/historical-events-audit]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: macos-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Test historical replay, journal validation and parent reuse
+        run: |
+          go test -count=1 -v -run 'Test(Historic|LegacyAudit|Bootstrap|DataEvent|DataVolume|ParentScan|Publication|APFSAudit)' ./internal/archiver ./internal/fsevents ./internal/apfs ./cmd/restic
+      - name: Build macOS ARM64 and check command flags
+        env:
+          MACOSX_DEPLOYMENT_TARGET: "12.0"
+        run: |
+          test "$(uname -m)" = arm64
+          go build -o "$RUNNER_TEMP/restic-history" ./cmd/restic
+          "$RUNNER_TEMP/restic-history" backup --help | grep fsevents-bootstrap-wal
+          codesign --force --sign - "$RUNNER_TEMP/restic-history"
+          cd "$RUNNER_TEMP"
+          shasum -a 256 restic-history > restic-history.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: restic-history-arm64
+          path: |
+            ${{ runner.temp }}/restic-history
+            ${{ runner.temp }}/restic-history.sha256
+          retention-days: 7

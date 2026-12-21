@@ -182,6 +182,8 @@ type Options struct {
 	// BootstrapParent trusts strict metadata for individual files only,
 	// never the completeness of an old directory or its event history.
 	BootstrapParent bool
+	// Historical events can veto a file match, never authorize a directory skip.
+	BootstrapInvalidations *fsevents.DirtyPathIndex
 }
 
 // applyDefaults returns a copy of o with the default options set for all unset
@@ -610,6 +612,9 @@ func (arch *Archiver) save(ctx context.Context, snPath, target string, previous 
 		eventClean := index == nil || (fi.Links == 1 && shouldSkipDirCanonical(index, abstarget))
 		if arch.Options.BootstrapParent {
 			eventClean = index == nil && canReuseParentFile(fi, previous, arch.ChangeIgnoreFlags)
+			if veto := arch.Options.BootstrapInvalidations; veto != nil && eventClean {
+				eventClean = shouldSkipDirCanonical(veto, abstarget)
+			}
 		}
 		if previous != nil && !arch.Options.ForceReadFiles && eventClean && !fileChanged(fi, previous, arch.ChangeIgnoreFlags) {
 			if arch.allBlobsPresent(previous) {

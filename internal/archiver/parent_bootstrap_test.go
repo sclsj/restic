@@ -8,6 +8,7 @@ import (
 
 	"github.com/restic/restic/internal/data"
 	"github.com/restic/restic/internal/fs"
+	"github.com/restic/restic/internal/fsevents"
 	"github.com/restic/restic/internal/repository"
 	"github.com/restic/restic/internal/restic"
 )
@@ -77,8 +78,21 @@ func TestBootstrapVisitsEveryDirectoryAndMatchesFullRead(t *testing.T) {
 	if reused != 1 {
 		t.Fatalf("expected to reuse only keep, got %d", reused)
 	}
+	// A dirty event vetoes a metadata match. An empty replay must still
+	// notice added and removed files in an otherwise clean subtree.
+	path, err := filepath.Abs("src/nested/keep")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dirty, n := run(Options{BootstrapParent: true, BootstrapInvalidations: fsevents.NewDirtyPathIndex([]fsevents.DirtyEntry{{Path: path}})}, parent)
+	if n != 0 {
+		t.Fatal("reused event-dirty file")
+	}
+	clean, _ := run(Options{BootstrapParent: true, BootstrapInvalidations: fsevents.NewDirtyPathIndex(nil)}, parent)
 	full, _ := run(Options{ForceReadFiles: true}, parent)
 	assertSnapshotsEqual(t, "bootstrap", r, got, full)
+	assertSnapshotsEqual(t, "dirty history", r, dirty, full)
+	assertSnapshotsEqual(t, "empty history", r, clean, full)
 }
 
 func TestNestedSummaryRechecksDescendants(t *testing.T) {
