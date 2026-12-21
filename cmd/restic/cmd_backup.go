@@ -692,7 +692,7 @@ func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, te
 			return err
 		}
 		if !canBootstrapParent(opts, targets, parentSnapshot) || !strings.HasPrefix(parentSnapshot.ID().String(), opts.Parent) ||
-			historicalHeader.RepoID != repo.Config().ID.String() || historicalHeader.Selection != computeBackupSelectionFingerprint(opts, canonicalizeFSEventsTargets(targets), targets...) {
+			!historicalScopeMatches(historicalHeader, repo.Config().ID.String(), computeBackupSelectionFingerprint(opts, canonicalizeFSEventsTargets(targets), targets...), opts.Excludes, parentSnapshot) {
 			return errors.Fatal("legacy WAL does not match the requested repository, backup selection or parent scope")
 		}
 	}

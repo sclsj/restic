@@ -27,8 +27,8 @@ jobs:
           cache: false
       - name: Test historical replay, journal validation and parent reuse
         run: |
-          go test -count=1 -v -run 'Test(Historic|LegacyAudit|Bootstrap|DataEvent|DataVolume|ParentScan|Publication|APFSAudit)' ./internal/archiver ./internal/fsevents ./internal/apfs ./cmd/restic
-      - name: Verify borrowed read-only mounts on a disposable Mac
+          go test -count=1 -v -run 'Test(Historic|LegacyAudit|Bootstrap|DataEvent|DataVolume|ParentScan|Publication|DeviceHistoryCoverage|Flags|APFSAudit)' ./internal/archiver ./internal/fsevents ./internal/apfs ./cmd/restic
+      - name: Verify historical device replay and borrowed mounts on a disposable Mac
         run: |
           go test -c -o "$RUNNER_TEMP/apfs.test" ./internal/apfs
           sudo -n launchctl enable system/com.apple.backupd

@@ -29,7 +29,8 @@ never opens a repository, mounts a snapshot or takes ownership of a mount.
 
 The JSON summary counts selected regular files, missing WAL entries,
 metadata or basic layout differences, latest WAL paths outside the walk,
-and source errors. Examples are off by default. A nonzero exit means the
+and source errors. Only a successful scan with no discrepancies or filter warnings sets
+`Passed` to true. Examples are off by default. A nonzero exit means the
 audit found discrepancies or could not finish reliably. Investigate source
 errors before interpreting unvisited paths. Current mounts and exclusion
 behavior may differ from the original run. A missing record may also mean
@@ -60,7 +61,8 @@ restic backup --parent "$parent_id" --resume=false --use-fs-snapshot \
 This one-time mode requires an absent Data baseline and disables resume to
 keep the historical journal out of the writable resume path. It cannot
 resume its own interrupted traversal. It validates repository, selection,
-host, parent path and volume identity. It uses the original WAL start time
+host, parent path, recorded path exclusions and volume identity. It rejects
+a parent that finished before the journal began. It uses the original WAL start time
 minus a minute to look up a per-device event boundary. The host event ID
 and later publication time never authorize reuse. Missing or incomplete
 history stops this explicit mode. Ordinary bootstrap remains available

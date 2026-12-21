@@ -39,6 +39,7 @@ func addAuditCommand(root *cobra.Command, g *global.Options) {
 			defer closePin()
 			var out struct {
 				archiver.LegacyAudit
+				Passed         bool
 				FilterWarnings uint64
 				Examples       []struct{ Kind, Path string } `json:",omitempty"`
 			}
@@ -67,6 +68,7 @@ func addAuditCommand(root *cobra.Command, g *global.Options) {
 					out.Examples = append(out.Examples, struct{ Kind, Path string }{kind, path})
 				}
 			})
+			out.Passed = err == nil && out.FilterWarnings == 0
 			if encodeErr := json.NewEncoder(g.Term.OutputWriter()).Encode(out); encodeErr != nil {
 				return encodeErr
 			}
