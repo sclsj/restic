@@ -11,6 +11,8 @@ may treat a timestamp, a missing record or an error as positive evidence.
 
 For the APFS resume files and recovery procedure, see [Directory checkpoints](directory-checkpoints.md).
 
+For device history, exclusions and fallback behavior, see [Data volume incrementals](data-volume-incrementals.md).
+
 ## Abstract state
 
 A source has identity V (volume), S (persistent immutable snapshot UUID, if
