@@ -55,9 +55,11 @@ repository objects. Each record is bound to its full tree ID and kind.
 Short lookup tags only avoid disk reads. Collisions, stale offsets after
 wraparound, damaged data and interrupted index writes can lose hits.
 A tree hit still requires the current index entry, size and matching
-plaintext SHA-256. A summary hit still checks all referenced objects
-against the current index, including summaries found below a large root.
-Repacking alone does not invalidate content IDs.
+plaintext SHA-256. Every summary requires valid references, including
+summaries found below a large root. A separate encrypted file can
+[reuse successful reference checks](directory-checkpoints.md#reusing-reference-checks)
+for the same summary and persisted index files. Repacking preserves
+content IDs but a changed index listing requires fresh validation.
 
 Fresh directory checkpoints can seed summaries containing 1,024 to 4,096
 references during backup. Smaller leaves stay out of this initial fill to

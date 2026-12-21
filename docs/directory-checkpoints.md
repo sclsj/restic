@@ -54,11 +54,12 @@ plaintext, so protect the directory even though database values are
 encrypted.
 
 A completed tree callback may precede pack upload. The database therefore
-stores candidates. On resume the archiver checks every referenced tree
-and data blob and its expected length against persisted repository
-indexes. Pending blobs and unindexed uploads cannot authorize a directory
-skip. If any reference is missing, or a record fails authentication,
-the archiver walks that portion of the pinned source again. As with
+stores candidates. Each referenced tree and data blob must match its
+expected length in the persisted repository indexes. The archiver can
+reuse a previous successful check under the conditions below. Pending
+blobs and unindexed uploads cannot authorize a directory skip. If any
+reference is missing, or a record fails authentication, the archiver
+walks that portion of the pinned source again. As with
 normal reuse, this verifies index membership. It does not download and
 audit every indexed pack.
 
@@ -68,6 +69,42 @@ layouts and source errors prevent consolidation of the containing tree.
 These cases and very wide directories may increase storage and resume
 time. During directory resume the separate progress-estimation scan is
 suppressed. File, directory and byte counters are credited in bulk.
+
+## Reusing reference checks
+
+The first time restic encounters a directory checkpoint or cached subtree
+summary, it checks every reference. Writing a checkpoint does not count as
+validation. A first resume after an interrupted upload can still pay that
+full cost. A later attempt can skip repeated index lookups for a summary
+that already passed. Restic still authenticates and decodes the summary.
+It also repeats the source identity and selection checks for a resume, or
+the change history checks for an incremental backup.
+
+The local file `backup-reference-checks-v1` holds at most 65,536 SHA-256
+digests of complete validated summaries. Its maximum size is 2 MiB plus
+a small header, nonce and authentication tag. The encrypted record is
+bound to the repository key and ID, repository version, index decoder and
+sorted list of full persisted index file IDs. Each eligible summary must
+have at least 64 references. Smaller ones use direct lookups.
+
+- A different index listing at startup, including just one additional
+  index, causes a miss. Loading the same files in another order is safe.
+- During backup, newly published indexes can extend the same in-memory
+  index. Restic saves the results against the extended list. Replacing
+  the in-memory index or finding conflicting sizes for the same typed
+  blob disables reuse of those results.
+- Restic saves periodically and at close. An interruption can lose recent
+  results. A damaged or busy file falls back to checking references.
+  Missing blobs still require reprocessing the affected subtree.
+- Keep the same cache directory and account across runs. On APFS this
+  cache is automatic with directory checkpoints or the backup summary
+  cache. `--no-apfs-metadata-cache`, `--no-cache` and dry runs bypass it.
+  The separate `--index-cache-size` setting controls index decoding.
+  No repository, snapshot or journal format changes are required.
+
+The `apfs reference cache` line reports eligible summary hits and misses.
+It counts neither files nor backend transfers. A hit cannot establish
+that every remote pack is still readable.
 
 ## Hosted workload
 
@@ -228,3 +265,33 @@ Restic still builds in-memory lookup tables and validates checkpoint
 references. Timings exclude opening the repository, real cloud listing
 latency, source traversal and uploads. Disk usage depends on the original
 compression ratio and pack layout. Some indexes can grow on conversion.
+
+### Reference validation measurements
+
+[Run 50806129611](https://github.com/sclsj/restic/actions/runs/50806129611)
+used revision `fcec7d03` on a hosted Mac. The checkpoint test processed
+4,500 groups with 10,129,500 references to nine million synthetic files
+and their directory trees. All passes used the same prebuilt restic index
+and open checkpoint database. The test modeled the persisted index file
+IDs and reopened the encrypted validation file with a new in-memory index
+identity. The separate index startup test uses actual encrypted index files.
+
+| Validation path | Elapsed | Per-blob size lookups |
+| --- | ---: | ---: |
+| Directory checkpoints, cache disabled | 6.46 s | 10,129,500 |
+| Directory checkpoints, populate and save | 5.69 s | 10,129,500 |
+| Directory checkpoints, reopen and reuse | 0.73 s | 0 |
+| Encrypted metadata summaries, direct checks | 5.37 s | 10,129,500 |
+| Encrypted metadata summaries, reuse checks | 1.13 s | 0 |
+
+The reference file took 144,067 bytes. Retained Go heap increased by
+0.31 MiB after reopening it. The checkpoint process peaked at 1.46 GiB
+RSS, including the prebuilt index and mapped files. The checkpoint store
+itself occupied 439.91 MiB and reopened in 0.89 ms.
+
+These are individual passes in order. The first pass can warm filesystem
+pages for the second, so the faster fill time does not establish a speedup
+on a cache miss. The last pass used the same summaries already validated
+through the checkpoints. Real data can have fewer eligible summaries,
+different grouping or a changed index listing. These timings omit
+repository startup, source change detection, network latency and uploads.

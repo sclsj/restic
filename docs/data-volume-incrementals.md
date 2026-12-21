@@ -58,9 +58,10 @@ Snapshot backups using FSEvents or APFS comparison share a repository-local
 [encrypted metadata cache](apfs-snapshot-diff.md#local-repository-tree-cache).
 The additional cache is limited to 512 MiB. The ordinary pack and index
 cache, event certificate, checkpoint files and APFS snapshot storage are
-separate. Use `--no-apfs-metadata-cache` to turn off just this extra cache.
-A cache hit helps with parent-tree reads and does not authorize skipping
-a source directory.
+separate. Another encrypted file holds up to 2 MiB of
+[previously validated summary digests](directory-checkpoints.md#reusing-reference-checks)
+plus format overhead. Use `--no-apfs-metadata-cache` to turn off both
+extra caches. Source reuse still requires a valid history and parent.
 
 On an immutable APFS snapshot each cache marker filter remembers at most
 4,096 directory decisions at a time. When this small table fills, a later
