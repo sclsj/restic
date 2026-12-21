@@ -71,6 +71,18 @@ func (mi *MasterIndex) LookupSize(bh restic.BlobHandle) (uint, bool) {
 	return 0, false
 }
 
+// LookupPersistedSize deliberately excludes pending blobs, uploaded packs
+// awaiting index publication and in-flight index writes. Only loaded or
+// successfully saved indexes have been merged into the first index.
+func (mi *MasterIndex) LookupPersistedSize(bh restic.BlobHandle) (uint, bool) {
+	mi.idxMutex.RLock()
+	defer mi.idxMutex.RUnlock()
+	if len(mi.idx) == 0 {
+		return 0, false
+	}
+	return mi.idx[0].LookupSize(bh)
+}
+
 // AddPending adds a given blob to list of pending Blobs
 // Before doing so it checks if this blob is already known.
 // Returns true if adding was successful and false if the blob

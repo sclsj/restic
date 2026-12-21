@@ -391,6 +391,9 @@ func (idx *Index) SaveIndex(ctx context.Context, repo restic.SaverUnpacked[resti
 	}
 
 	id, err := repo.SaveUnpacked(ctx, restic.IndexFile, buf.Bytes())
+	if err != nil {
+		return restic.ID{}, err
+	}
 	ierr := idx.SetID(id)
 	if ierr != nil {
 		// logic bug

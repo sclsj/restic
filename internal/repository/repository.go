@@ -743,6 +743,11 @@ func (r *Repository) LookupBlobSize(bh restic.BlobHandle) (uint, bool) {
 	return r.idx.LookupSize(bh)
 }
 
+// LookupPersistedBlobSize is the stricter lookup used for crash recovery.
+func (r *Repository) LookupPersistedBlobSize(bh restic.BlobHandle) (uint, bool) {
+	return r.idx.LookupPersistedSize(bh)
+}
+
 // ListBlobs returns an iterator over all blobs known to the index.
 // While using the iterator, the index cannot be modified.
 func (r *Repository) ListBlobs() iter.Seq[restic.PackBlob] {

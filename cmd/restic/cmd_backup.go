@@ -713,7 +713,7 @@ func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, te
 			if resumed {
 				resumeSnapName = j.Header.APFSSnapshotName
 				resumeSnapUUID = j.Header.APFSSnapshotUUID
-				if !gopts.JSON {
+				if !gopts.JSON && j.Header.DirectoryStore == "" {
 					printer.P("resume: restored checkpoint journal (%d files, %d packs committed, snapshot=%s)\n",
 						j.FileCount(), len(j.Packs), resumeSnapName)
 				}
@@ -786,6 +786,16 @@ func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, te
 		}
 		if resumeJournal != nil {
 			if err := resumeJournal.BindSnapshot(apfsHandle.Name, apfsHandle.UUID, apfsHandle.DeviceID()); err != nil { return err }
+			if err := resumeJournal.EnableDirectoryCheckpoints(repo.Key(), resumeSnapName != ""); err != nil {
+				return fmt.Errorf("cannot open directory checkpoints: %w", err)
+			}
+			if resumeJournal.HasDirectoryCheckpoints() && !gopts.JSON {
+				if resumeSnapName != "" {
+					printer.P("resume: restored checkpoint journal (authenticated directory checkpoints, snapshot=%s)\n", resumeSnapName)
+				} else {
+					printer.P("resume: authenticated directory checkpoints enabled\n")
+				}
+			}
 		}
 		targetFS = apfs.NewSnapshotFS(targetFS, apfsHandle)
 	}
@@ -979,7 +989,7 @@ func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, te
 	cancelCtx, cancel := context.WithCancel(wgCtx)
 	defer cancel()
 
-	if !opts.NoScan && fseventsDirtyIndex == nil {
+	if !opts.NoScan && fseventsDirtyIndex == nil && !(resumeSnapName != "" && resumeJournal.HasDirectoryCheckpoints()) {
 		sc := archiver.NewScanner(targetFS)
 		sc.SelectByName = selectByNameFilter
 		sc.Select = selectFilter

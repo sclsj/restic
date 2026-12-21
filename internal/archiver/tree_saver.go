@@ -44,6 +44,10 @@ func (s *treeSaver) TriggerShutdown() {
 
 // Save stores the dir d and returns the data once it has been completed.
 func (s *treeSaver) Save(ctx context.Context, snPath string, target string, node *data.Node, nodes []futureNode, complete fileCompleteFunc) futureNode {
+	return s.saveWithCheckpoint(ctx, snPath, target, node, nodes, complete, nil)
+}
+
+func (s *treeSaver) saveWithCheckpoint(ctx context.Context, snPath, target string, node *data.Node, nodes []futureNode, complete fileCompleteFunc, cp *directoryBuilder) futureNode {
 	fn, ch := newFutureNode()
 	job := saveTreeJob{
 		snPath:   snPath,
@@ -52,6 +56,7 @@ func (s *treeSaver) Save(ctx context.Context, snPath string, target string, node
 		nodes:    nodes,
 		ch:       ch,
 		complete: complete,
+		checkpoint: cp,
 	}
 	select {
 	case s.ch <- job:
@@ -71,6 +76,7 @@ type saveTreeJob struct {
 	nodes    []futureNode
 	ch       chan<- futureNodeResult
 	complete fileCompleteFunc
+	checkpoint *directoryBuilder
 }
 
 // save stores the nodes as a tree in the repo.
@@ -91,6 +97,7 @@ func (s *treeSaver) save(ctx context.Context, job *saveTreeJob) (*data.Node, Ite
 
 		// return the error if it wasn't ignored
 		if fnr.err != nil {
+			job.checkpoint = nil
 			debug.Log("err for %v: %v", fnr.snPath, fnr.err)
 			if fnr.err == context.Canceled {
 				return nil, stats, fnr.err
@@ -107,10 +114,14 @@ func (s *treeSaver) save(ctx context.Context, job *saveTreeJob) (*data.Node, Ite
 
 		// when the error is ignored, the node could not be saved, so ignore it
 		if fnr.node == nil {
+			job.checkpoint = nil
 			debug.Log("%v excluded: %v", fnr.snPath, fnr.target)
 			continue
 		}
 
+		if job.checkpoint != nil && !job.checkpoint.add(fnr.snPath, fnr.node) {
+			job.checkpoint = nil
+		}
 		err := builder.AddNode(fnr.node)
 		if err != nil && errors.Is(err, data.ErrTreeNotOrdered) && lastNode != nil && fnr.node.Equals(*lastNode) {
 			debug.Log("insert %v failed: %v", fnr.node.Name, err)
@@ -158,6 +169,11 @@ func (s *treeSaver) save(ctx context.Context, job *saveTreeJob) (*data.Node, Ite
 			stats.TreeSizeInRepo += uint64(sizeInRepo)
 		}
 
+		if cp := job.checkpoint; cp != nil && !cp.blocked.Load() && node.Error == "" {
+			if err := cp.finish(id, uint(length)); err != nil {
+				return nil, stats, err
+			}
+		}
 		node.Subtree = &id
 		return node, stats, nil
 	case <-ctx.Done():

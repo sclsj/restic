@@ -26,6 +26,7 @@ var journalCRC32CTable = crc32.MakeTable(crc32.Castagnoli)
 // Pack and provider upload-session record types are reserved metadata; the rclone
 // transport does not implement cross-process multipart upload continuation.
 type ResumeJournal struct {
+	directories        *directoryStore
 	mu                 sync.RWMutex
 	path               string
 	file               *os.File
@@ -43,6 +44,7 @@ type ResumeJournal struct {
 }
 
 type ResumeHeader struct {
+	DirectoryStore     string    `json:"directory_store,omitempty"`
 	Version            int       `json:"version"`
 	RepoID             string    `json:"repo_id"`
 	Selection          string    `json:"selection,omitempty"`
@@ -408,6 +410,9 @@ func (j *ResumeJournal) LookupCompletedFile(snPath, absSourcePath string, fileDe
 	if j.snapshotDevice == 0 || fileDeviceID != j.snapshotDevice {
 		return nil, false
 	}
+	if j.directories != nil {
+		return j.directories.file(snPath, absSourcePath)
+	}
 	loc, ok := j.files[maphash.String(j.seed, snPath)]
 	if !ok || j.file == nil {
 		return nil, false
@@ -436,6 +441,9 @@ func (j *ResumeJournal) RecordCompletedFile(snPath, absSourcePath string, fileDe
 	}
 	if j.snapshotDevice == 0 || fileDeviceID != j.snapshotDevice {
 		return nil
+	}
+	if j.directories != nil {
+		return j.directories.recordFile(snPath, absSourcePath, node)
 	}
 	return j.appendLocked(journalEntry{Kind: "file", Path: snPath, SourcePath: absSourcePath, Node: node})
 }
@@ -485,8 +493,11 @@ func (j *ResumeJournal) close(remove bool) error {
 		return nil
 	}
 	var err error
+	if j.directories != nil {
+		err = j.directories.close()
+	}
 	if j.file != nil {
-		err = errors.Join(j.file.Sync(), j.file.Close())
+		err = errors.Join(err, j.file.Sync(), j.file.Close())
 		j.file = nil
 	}
 	if remove && err == nil {
@@ -494,6 +505,9 @@ func (j *ResumeJournal) close(remove bool) error {
 		if os.IsNotExist(err) {
 			err = nil
 		}
+	}
+	if remove && err == nil && j.directories != nil {
+		err = os.Remove(j.directories.path)
 	}
 	err = errors.Join(err, j.stateLock.Close())
 	j.stateLock = nil

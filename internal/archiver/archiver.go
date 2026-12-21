@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/restic/restic/internal/apfs"
@@ -105,6 +106,7 @@ type Archiver struct {
 	treeSaver *treeSaver
 	mu        sync.Mutex
 	summary   *Summary
+	checkpointBlocked atomic.Bool
 
 	// Error is called for all errors that occur during backup.
 	Error ErrorFunc
@@ -215,6 +217,9 @@ func New(repo archiverRepo, filesystem fs.FS, opts Options) *Archiver {
 
 // error calls arch.Error if it is set and the error is different from context.Canceled.
 func (arch *Archiver) error(item string, err error) error {
+	if err != nil {
+		arch.checkpointBlocked.Store(true)
+	}
 	if arch.Error == nil || err == nil {
 		return err
 	}
@@ -402,7 +407,17 @@ func (arch *Archiver) saveDir(ctx context.Context, snPath string, dir string, me
 		nodes = append(nodes, fn)
 	}
 
-	fn := arch.treeSaver.Save(ctx, snPath, dir, treeNode, nodes, complete)
+	var cp *directoryBuilder
+	if arch.Options.ResumeJournal.HasDirectoryCheckpoints() && !arch.checkpointBlocked.Load() {
+		fi, statErr := meta.Stat()
+		source, absErr := arch.FS.Abs(dir)
+		if statErr == nil && absErr == nil && fi.Inode == treeNode.Inode && len(nodes) <= maxDirectoryRefs {
+			if d := arch.Options.ResumeJournal.boundStore(fi.DeviceID); d != nil {
+				cp = &directoryBuilder{d: d, repo: arch.Repo, path: snPath, source: source, inode: fi.Inode, blocked: &arch.checkpointBlocked}
+			}
+		}
+	}
+	fn := arch.treeSaver.saveWithCheckpoint(ctx, snPath, dir, treeNode, nodes, complete, cp)
 
 	return fn, nil
 }
@@ -526,6 +541,7 @@ func (arch *Archiver) save(ctx context.Context, snPath, target string, previous 
 	}
 	filterNotExist := func(err error) error {
 		if errors.Is(err, os.ErrNotExist) {
+			arch.checkpointBlocked.Store(true)
 			return nil
 		}
 		return err
@@ -652,6 +668,28 @@ func (arch *Archiver) save(ctx context.Context, snPath, target string, previous 
 		debug.Log("  %v dir", target)
 
 		snItem := snPath + "/"
+
+		// Only real, selected directories on the currently verified mount
+		// reach here. Structural ancestors never go through this shortcut.
+		if d := arch.Options.ResumeJournal.boundStore(fi.DeviceID); d != nil {
+			if index, ok := arch.Repo.(persistedIndex); ok {
+				if s, valid := d.reusable(ctx, index, snPath, abstarget, fi.Inode); valid {
+					node, err := arch.nodeFromFileInfo(snPath, target, meta, false)
+					if err != nil {
+						return futureNode{}, false, err
+					}
+					node.Subtree = &s.Tree
+					arch.mu.Lock()
+					arch.summary.Files.Unchanged += s.Files
+					arch.summary.Dirs.Unchanged += s.Dirs
+					arch.summary.ProcessedBytes += s.Bytes
+					arch.mu.Unlock()
+					arch.CompleteBlob(s.Bytes)
+					arch.trackItem(snItem, previous, node, ItemStats{}, time.Since(start))
+					return newFutureNodeWithResult(futureNodeResult{snPath: snPath, target: target, node: node}), false, nil
+				}
+			}
+		}
 
 		// macOS FSEvents fast-path: if no FSEvents mutations occurred inside this directory
 		// subtree since the parent snapshot's cursor and the previous tree blob exists in the
@@ -982,7 +1020,7 @@ func (arch *Archiver) runWorkers(ctx context.Context, wg *errgroup.Group, upload
 	arch.fileSaver.Abs = arch.FS.Abs
 	arch.fileSaver.VerifyNodeContent = arch.allBlobsPresent
 
-	arch.treeSaver = newTreeSaver(ctx, wg, arch.Options.SaveTreeConcurrency, uploader, arch.Error)
+	arch.treeSaver = newTreeSaver(ctx, wg, arch.Options.SaveTreeConcurrency, uploader, arch.error)
 }
 
 func (arch *Archiver) stopWorkers() {
@@ -994,6 +1032,7 @@ func (arch *Archiver) stopWorkers() {
 
 // Snapshot saves several targets and returns a snapshot.
 func (arch *Archiver) Snapshot(ctx context.Context, targets []string, opts SnapshotOptions) (*data.Snapshot, restic.ID, *Summary, error) {
+	arch.checkpointBlocked.Store(false)
 	arch.summary = &Summary{
 		BackupStart: opts.BackupStart,
 	}
