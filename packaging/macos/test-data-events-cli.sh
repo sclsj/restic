@@ -51,6 +51,18 @@ for file in clean/sub/file edit/file tagged/file tm/file; do
   cmp "$src/$file" "$root/after$src/$file"
 done
 test ! -e "$root/after$src/untagged/file"
+# A no-op refreshes the cursor without uploading a duplicate snapshot.
+"$bin" snapshots --json >"$root/before-noop.json"
+backup noop --use-fsevents --skip-if-unchanged
+grep -F 'fsevents [disk-history]' "$root/noop.log"
+"$bin" snapshots --json >"$root/after-noop.json"
+if cmp -s "$root/before-noop.json" "$root/after-noop.json"; then
+  grep -F 'refreshed Data history for the unchanged parent' "$root/noop.log"
+else
+  # Metadata on the runner's actual Data mount root can change independently.
+  grep -Eq 'snapshot [[:xdigit:]]+ saved' "$root/noop.log"
+  echo 'Root metadata changed, new snapshot published'
+fi
 # Existing damaged event state must never silently opt into metadata trust.
 certificates=("$root/cache"/restic-data-events-*.enc)
 [[ ${#certificates[@]} == 1 && -f "${certificates[0]}" ]]

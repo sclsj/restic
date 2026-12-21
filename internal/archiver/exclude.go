@@ -46,10 +46,13 @@ func CombineRejects(funcs []RejectFunc) SelectFunc {
 	}
 }
 
+const maxSnapshotMarkerDirs = 4096
+
 type rejectionCache struct {
-	observe func(string)
-	m   map[string]bool
-	mtx sync.Mutex
+	observe   func(string)
+	immutable bool
+	m         map[string]bool
+	mtx       sync.Mutex
 }
 
 func newRejectionCache() *rejectionCache {
@@ -79,6 +82,11 @@ func (rc *rejectionCache) Get(dir string) (bool, bool) {
 // rc.Lock and rc.Unlock before using this method, otherwise data races may
 // occur.
 func (rc *rejectionCache) Store(dir string, rejected bool) {
+	// Siblings normally arrive together. On an immutable snapshot old
+	// decisions can be recomputed from the same marker after eviction.
+	if rc.immutable && len(rc.m) >= maxSnapshotMarkerDirs {
+		clear(rc.m)
+	}
 	rc.m[dir] = rejected
 }
 
@@ -95,7 +103,17 @@ func RejectIfPresent(excludeFileSpec string, warnf func(msg string, args ...any)
 
 // RejectIfPresentObserved reports directories containing a marker, including
 // unreadable or malformed markers whose signatures may change via an alias.
-func RejectIfPresentObserved(excludeFileSpec string, warnf func(msg string, args ...any), observe func(string)) (RejectFunc, error) {
+func RejectIfPresentObserved(spec string, warnf func(string, ...any), observe func(string)) (RejectFunc, error) {
+	return rejectIfPresent(spec, warnf, observe, false)
+}
+
+// RejectIfPresentOnSnapshot bounds retained marker decisions. Only use it
+// for a verified immutable source, since an evicted marker is read again.
+func RejectIfPresentOnSnapshot(spec string, warnf func(string, ...any), observe func(string)) (RejectFunc, error) {
+	return rejectIfPresent(spec, warnf, observe, true)
+}
+
+func rejectIfPresent(excludeFileSpec string, warnf func(msg string, args ...any), observe func(string), immutable bool) (RejectFunc, error) {
 	if excludeFileSpec == "" {
 		return nil, errors.New("name for exclusion tagfile is empty")
 	}
@@ -113,6 +131,7 @@ func RejectIfPresentObserved(excludeFileSpec string, warnf func(msg string, args
 	debug.Log("using %q as exclusion tagfile", tf)
 	rc := newRejectionCache()
 	rc.observe = observe
+	rc.immutable = immutable
 	return func(filename string, _ *fs.ExtendedFileInfo, fs fs.FS) bool {
 		return isExcludedByFile(filename, tf, tc, rc, fs, warnf)
 	}, nil

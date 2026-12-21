@@ -24,31 +24,21 @@ const (
 	flagItemIsDirBit   uint32 = 0x00020000
 )
 
-// DirtyPathIndex indexes coalesced FSEvents dirty paths so the restic archiver can
-// safely reuse unchanged parent directory subtrees without walking clean directories.
+var dataVolumeKey = dirtyPathKey(apfsDataVolumePrefix)
+
+// DirtyPathIndex holds the dirty paths and all their ancestors. Membership
+// means traversal is required. A true value also covers every descendant.
 type DirtyPathIndex struct {
-	// dirtyExact holds normalized paths directly flagged by FSEvents.
-	dirtyExact map[string]struct{}
-	// ancestors holds every ancestor directory leading to a dirty path.
-	ancestors map[string]struct{}
-	// deepScanDirs holds directories whose entire subtree must be scanned (e.g. MustScanSubDirs or directory renames).
-	deepScanDirs map[string]struct{}
-	// entryCount tracks total dirty entries loaded.
+	paths      map[string]bool
 	entryCount int
 }
 
-// NewDirtyPathIndex builds an index from FSEvents DirtyEntry records (either fine-grained
-// live daemon events or coarse folder-level events replayed from macOS /.fseventsd).
-// Empty entries means zero filesystem mutations occurred since the last cursor,
-// allowing clean parent subtrees to be reused immediately.
+func newDirtyPathIndex(count int) *DirtyPathIndex {
+	return &DirtyPathIndex{paths: make(map[string]bool, count*2)}
+}
+
 func NewDirtyPathIndex(entries []DirtyEntry) *DirtyPathIndex {
-	idx := &DirtyPathIndex{
-		dirtyExact: make(map[string]struct{}, len(entries)*2),
-		ancestors:  make(map[string]struct{}, len(entries)*6),
-
-		deepScanDirs: make(map[string]struct{}, len(entries)),
-	}
-
+	idx := newDirtyPathIndex(len(entries))
 	for _, e := range entries {
 		idx.addEntry(e)
 	}
@@ -57,27 +47,19 @@ func NewDirtyPathIndex(entries []DirtyEntry) *DirtyPathIndex {
 
 func (idx *DirtyPathIndex) addEntry(e DirtyEntry) {
 	idx.entryCount++
-	addPath := func(norm string, mustScanSubDirs bool) {
-		norm = dirtyPathKey(norm)
-		if norm == "" {
-			return
-		}
-		idx.dirtyExact[norm] = struct{}{}
-		if mustScanSubDirs {
-			idx.deepScanDirs[norm] = struct{}{}
-		}
-		// Mark every ancestor directory from norm up to "/" as needing traversal.
-		cur := norm
+	// Inputs are already folded. A previously seen ancestor guarantees
+	// that its ancestors were also visited, even for a later upgrade to deep.
+	addPath := func(p string, deep bool) {
 		for {
-			idx.ancestors[cur] = struct{}{}
-			if cur == "/" {
+			old, exists := idx.paths[p]
+			if !exists || (deep && !old) {
+				idx.paths[p] = deep
+			}
+			if exists || p == "/" {
 				break
 			}
-			parent := path.Dir(cur)
-			if parent == cur {
-				break
-			}
-			cur = parent
+			p = path.Dir(p)
+			deep = false
 		}
 	}
 
@@ -95,13 +77,13 @@ func (idx *DirtyPathIndex) addEntry(e DirtyEntry) {
 	// macOS 12 APFS firmlink normalization: CoreServices may report events under
 	// "/System/Volumes/Data/Users/..." while restic archives "/Users/..." (or vice versa).
 	// Indexing both forms guarantees clean-subtree checks never miss firmlinked mutations.
-	if norm == dirtyPathKey(apfsDataVolumePrefix) || norm == "/" {
+	if norm == dataVolumeKey || norm == "/" {
 		addPath("/", true)
-	} else if strings.HasPrefix(norm, dirtyPathKey(apfsDataVolumePrefix)+"/") {
-		stripped := strings.TrimPrefix(norm, dirtyPathKey(apfsDataVolumePrefix))
+	} else if strings.HasPrefix(norm, dataVolumeKey+"/") {
+		stripped := strings.TrimPrefix(norm, dataVolumeKey)
 		addPath(stripped, mustScan)
 	} else if norm != "/" {
-		addPath(apfsDataVolumePrefix+norm, mustScan)
+		addPath(dataVolumeKey+norm, mustScan)
 	}
 }
 
@@ -121,44 +103,31 @@ func (d *DirtyPathIndex) ShouldSkipDir(snPath string) bool {
 	if d == nil {
 		return false
 	}
-	norm := normalizeSnapPath(snPath)
-	if norm == "" || norm == "/" || dirtyPathKey(norm) == dirtyPathKey(apfsDataVolumePrefix) {
-		// Always traverse synthetic root and Data volume root so explicit targets are checked cleanly.
+	norm := dirtyPathKey(normalizeSnapPath(snPath))
+	if norm == "" || norm == "/" || norm == dataVolumeKey {
 		return false
 	}
-
-	// Fold only for invalidation, never to establish watch coverage.
-	// Collisions on a case-sensitive volume only cause extra traversal.
-	norm = dirtyPathKey(norm)
-
-	// If snPath itself or any descendant is dirty, we cannot skip it.
-	if _, ok := d.ancestors[norm]; ok {
+	if _, ok := d.paths[norm]; ok {
 		return false
 	}
-	if _, ok := d.dirtyExact[norm]; ok {
-		return false
-	}
-
-	// If any ancestor triggered MustScanSubDirs (e.g. directory rename or kernel drop),
-	// every directory under that prefix must be scanned.
-	// A recursive invalidation intersects this path exactly when one of its
-	// ancestors (including itself and the root) is in the recursive set.
-	// Cost is proportional to path depth, not the number of dirty events.
-	for cur := norm; ; cur = path.Dir(cur) {
-		if _, ok := d.deepScanDirs[cur]; ok {
+	for cur := path.Dir(norm); ; cur = path.Dir(cur) {
+		if d.paths[cur] {
 			return false
 		}
-		if cur == "/" || path.Dir(cur) == cur {
-			break
+		if cur == "/" {
+			return true
 		}
 	}
-
-	return true
 }
 
 // dirtyPathKey widens invalidation to possible equivalent Unicode and case spellings.
 func dirtyPathKey(p string) string {
-	return norm.NFD.String(cases.Fold().String(norm.NFD.String(p)))
+	for i := 0; i < len(p); i++ {
+		if p[i] >= 0x80 {
+			return norm.NFD.String(cases.Fold().String(norm.NFD.String(p)))
+		}
+	}
+	return strings.ToLower(p)
 }
 
 func normalizeSnapPath(p string) string {

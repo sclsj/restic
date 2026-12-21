@@ -31,9 +31,12 @@ jobs:
           MACOSX_DEPLOYMENT_TARGET: "12.0"
         run: |
           set -euo pipefail
-          go test -count=1 -v -run '^TestDataHistoryNineMillion$' ./internal/fsevents | tee device-plan.txt
+          go test -count=1 -v -run '^TestDataHistory(Burst)?NineMillion$' ./internal/fsevents | tee device-plan.txt
           grep -q 'DEVICE_PLAN files=9000000 ' device-plan.txt
+          grep -q 'BURST_PLAN files=9000000 ' device-plan.txt
           go test -c -o "$RUNNER_TEMP/checkpoints.test" ./internal/archiver
+          "$RUNNER_TEMP/checkpoints.test" -test.run '^TestSnapshotMarkerNineMillion$' -test.v -test.timeout=5m | tee marker-cache.txt
+          grep -q 'MARKER_CACHE files=9000000 ' marker-cache.txt
           /usr/bin/time -l "$RUNNER_TEMP/checkpoints.test" -test.run '^TestDirectoryCheckpointNineMillion$' -test.v -test.timeout=25m 2>&1 | tee checkpoint-scale.txt
           grep -q 'RESULT files=9000000 ' checkpoint-scale.txt
       - uses: actions/upload-artifact@v4
@@ -43,6 +46,7 @@ jobs:
           path: |
             checkpoint-scale.txt
             device-plan.txt
+            marker-cache.txt
 
   build-macos:
     runs-on: macos-latest

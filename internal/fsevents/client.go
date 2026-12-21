@@ -30,6 +30,7 @@ type IPCRequest struct {
 }
 
 type IPCResponse struct {
+	HistoryCompactions   int          `json:"-"` // local device replay only
 	CurrentEventID       uint64       `json:"current_event_id"`
 	MinEventID           uint64       `json:"min_event_id,omitempty"`
 	VolumeUUID           string       `json:"volume_uuid,omitempty"`

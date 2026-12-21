@@ -459,8 +459,12 @@ func collectRejectFuncs(opts BackupOptions, targets []string, source fs.FS, warn
 		opts.ExcludeIfPresent = append(opts.ExcludeIfPresent, "CACHEDIR.TAG:Signature: 8a477f597d28d172789f06886806bc55")
 	}
 
+	markerFilter := archiver.RejectIfPresentObserved
+	if _, ok := source.(*apfs.SnapshotFS); ok {
+		markerFilter = archiver.RejectIfPresentOnSnapshot
+	}
 	for _, spec := range opts.ExcludeIfPresent {
-		f, err := archiver.RejectIfPresentObserved(spec, warnf, coverage.RecheckCache)
+		f, err := markerFilter(spec, warnf, coverage.RecheckCache)
 		if err != nil {
 			return nil, err
 		}
@@ -1176,7 +1180,10 @@ func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, te
 			fseventsCoverageOK = fseventsCoverageOK && fsevents.ValidateSourceCoverage(fseventsTargets) == nil
 		}
 		publicationID := id
-		if bootstrapParent && parentSnapshot != nil && parentSnapshot.ID() != nil {
+		// A complete unchanged tree still covers a new event window.
+		// Refresh its boundary so repeated no-op runs do not replay all
+		// events since the last publication or bypass the periodic sweep.
+		if dataEvents && parentSnapshot != nil && parentSnapshot.ID() != nil {
 			publicationID = snapshotDiffPublicationID(id, *parentSnapshot.ID(), opts.SkipIfUnchanged, complete, opts.DryRun)
 		}
 		publication := fsevents.Publication{
@@ -1204,7 +1211,13 @@ func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, te
 				if err != nil {
 					return err
 				}
-				return repo.StoreDataBaseline(fseventsCursorPath, fseventsSelection, raw)
+				if err := repo.StoreDataBaseline(fseventsCursorPath, fseventsSelection, raw); err != nil {
+					return err
+				}
+				if id.IsNull() && !gopts.JSON {
+					printer.P("fsevents: refreshed Data history for the unchanged parent\n")
+				}
+				return nil
 			}
 			return fsevents.SaveCursorState(fseventsCursorPath, cert)
 		}, prune); err != nil {

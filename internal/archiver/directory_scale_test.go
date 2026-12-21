@@ -241,3 +241,50 @@ type scaleSummaryIndex struct {
 func (s scaleSummaryIndex) LookupBlobSize(h restic.BlobHandle) (uint, bool) {
 	return s.persisted.LookupPersistedBlobSize(h)
 }
+
+// Compare retained marker decisions for the same 1,125,000 parent paths.
+// No source files or markers are created by this test.
+func TestSnapshotMarkerNineMillion(t *testing.T) {
+	if os.Getenv("RESTIC_TEST_CHECKPOINT_SCALE") != "9000000" {
+		t.Skip("large synthetic workload")
+	}
+	const groups, dirs, files = 4500, 250, 8
+	heap := func() int64 {
+		runtime.GC()
+		var mem runtime.MemStats
+		runtime.ReadMemStats(&mem)
+		return int64(mem.HeapAlloc)
+	}
+	run := func(immutable bool) (float64, int) {
+		baseline := heap()
+		rc := newRejectionCache()
+		rc.immutable = immutable
+		peak := 0
+		for g := range groups {
+			for d := range dirs {
+				p := fmt.Sprintf("/System/Volumes/Data/Users/test/Library/Containers/group-%05d/subdir-%03d", g, d)
+				for f := range files {
+					v, ok := rc.Get(p)
+					if !ok {
+						if f != 0 {
+							t.Fatal("lost decision between sibling files")
+						}
+						rc.Store(p, d%100 == 0)
+					} else if v != (d%100 == 0) {
+						t.Fatal("incorrect cached decision")
+					}
+				}
+				peak = max(peak, len(rc.m))
+			}
+		}
+		delta := heap() - baseline
+		runtime.KeepAlive(rc)
+		return float64(delta) / (1 << 20), peak
+	}
+	before, oldPeak := run(false)
+	after, peak := run(true)
+	if oldPeak != groups*dirs || peak > maxSnapshotMarkerDirs {
+		t.Fatalf("peak live=%d snapshot=%d", oldPeak, peak)
+	}
+	t.Logf("MARKER_CACHE files=%d dirs=%d unbounded_heap_MiB=%.2f bounded_heap_MiB=%.2f peak_entries=%d", groups*dirs*files, groups*dirs, before, after, peak)
+}

@@ -231,18 +231,23 @@ func ResolveIncrementalPlan(ctx context.Context, req ResolveRequest, deps Resolv
 		}
 		// Disk history may contain coarse directory events; recursively
 		// invalidate every reported path rather than miss changed descendants.
-		entries := append([]DirtyEntry(nil), resp.DirtyPaths...)
-		for i := range entries {
-			entries[i].MustScanSubDirs = true
-			if req.InvalidateCacheMarkers && dirtyPathKey(filepath.Base(entries[i].Path)) == "cachedir.tag" {
-				entries = append(entries, DirtyEntry{Path: filepath.Dir(entries[i].Path), MustScanSubDirs: true})
+		idx := newDirtyPathIndex(len(resp.DirtyPaths))
+		for _, entry := range resp.DirtyPaths {
+			entry.MustScanSubDirs = true
+			idx.addEntry(entry)
+			if req.InvalidateCacheMarkers && dirtyPathKey(filepath.Base(entry.Path)) == "cachedir.tag" {
+				idx.addEntry(DirtyEntry{Path: filepath.Dir(entry.Path), MustScanSubDirs: true})
 			}
+		}
+		reason := fmt.Sprintf("certified disk history (%d dirty entries since cursor %d)", idx.EntryCount(), sinceID)
+		if resp.HistoryCompactions != 0 {
+			reason += fmt.Sprintf(", grouped paths %d times", resp.HistoryCompactions)
 		}
 		return ResolveResult{
 			Mode:       ModeDiskHistory,
-			Reason:     fmt.Sprintf("certified disk history (%d dirty entries since cursor %d)", len(entries), sinceID),
-			DirtyIndex: NewDirtyPathIndex(entries),
-			DirtyCount: len(entries),
+			Reason:     reason,
+			DirtyIndex: idx,
+			DirtyCount: idx.EntryCount(),
 			NextCursor: resp.CurrentEventID,
 			VolumeUUID: curUUID,
 		}

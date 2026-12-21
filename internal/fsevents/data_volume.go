@@ -28,12 +28,12 @@ const maxIncrements = 30
 type DataCoverage struct {
 	mounts  []string
 	mu      sync.Mutex
-	recheck map[string]bool
+	recheck pathCover
 	invalid bool
 }
 
 func newDataCoverage(mounts []mountCoverage) (*DataCoverage, error) {
-	c := &DataCoverage{recheck: make(map[string]bool)}
+	c := &DataCoverage{recheck: newPathCover(maxRechecks, maxRecheckBytes, true)}
 	found := false
 	for _, m := range mounts {
 		if m.path == apfsDataVolumePrefix && m.sameDevice {
@@ -73,12 +73,11 @@ func (c *DataCoverage) record(dir string, recursive bool) {
 		c.invalid = true
 		return
 	}
-	prev, ok := c.recheck[dir]
-	if !ok && len(c.recheck) >= maxRechecks {
-		c.invalid = true
-		return
+	var flags uint32
+	if recursive {
+		flags = flagMustScanBit
 	}
-	c.recheck[dir] = recursive || prev
+	c.invalid = !c.recheck.add(dir, flags)
 }
 
 // RecheckParent makes the next backup re-evaluate exclusions even if an
@@ -110,7 +109,10 @@ func (c *DataCoverage) Baseline(cert CursorState, prev DataBaseline) (DataBaseli
 	if c.invalid {
 		return DataBaseline{}, fmt.Errorf("cannot represent all exclusion dependencies")
 	}
-	b := DataBaseline{Cursor: cert, Recheck: c.recheck}
+	b := DataBaseline{Cursor: cert, Recheck: make(map[string]bool, len(c.recheck.paths))}
+	for p, flags := range c.recheck.paths {
+		b.Recheck[p] = flags&flagMustScanBit != 0
+	}
 	if cert.Mode == string(ModeDiskHistory) {
 		b.Increments = prev.Increments + 1
 	}
@@ -129,12 +131,20 @@ func (c *DataCoverage) ResolveDataVolume(ctx context.Context, req ResolveRequest
 func (c *DataCoverage) resolve(ctx context.Context, req ResolveRequest, prev DataBaseline, excludeCaches bool, deps ResolverDeps) ResolveResult {
 	deps.QueryDaemon = nil
 	req.SavedCursor = prev.Cursor
+	scheduled := prev.Increments >= maxIncrements
 	if c == nil || !req.SnapshotSource || len(req.Targets) != 1 || req.Targets[0] != apfsDataVolumePrefix ||
-		prev.Increments >= maxIncrements || prev.Recheck == nil || len(prev.Recheck) > maxRechecks {
+		scheduled || prev.Recheck == nil || len(prev.Recheck) > maxRechecks {
 		req.ForceFullScan = true
 	}
 	req.InvalidateCacheMarkers = excludeCaches
 	plan := ResolveIncrementalPlan(ctx, req, deps)
+	if scheduled {
+		plan.Reason = fmt.Sprintf("periodic full read after %d accelerated backups", maxIncrements)
+	} else if prev.Recheck == nil && !req.HasParentSnapshot {
+		plan.Reason = "no parent snapshot"
+	} else if prev.Recheck == nil {
+		plan.Reason = "missing or invalid Data volume baseline"
+	}
 	if plan.DirtyIndex != nil {
 		for p, deep := range prev.Recheck {
 			if !validDataPath(p) {

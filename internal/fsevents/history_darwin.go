@@ -146,9 +146,7 @@ import "C"
 import (
 	"context"
 	"fmt"
-	"path/filepath"
 	"runtime/cgo"
-	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -212,6 +210,7 @@ type historyCollector struct {
 	overlap     bool
 	mu          sync.Mutex
 	dirty       map[string]uint32
+	devicePaths pathCover
 	lastID      uint64
 	fullReq     bool
 	historyDone bool
@@ -259,26 +258,12 @@ func goFSEventsHistoryCallback(
 			if id > 0 && id <= hc.boundary && !hc.historyDone {
 				hc.overlap = true
 			}
-			if len(hc.dirty) >= 250000 {
+			if id == 0 || hc.fullReq || !hc.devicePaths.addDeviceEvent(p, fl) {
 				hc.fullReq = true
-				continue
 			}
-			// Some mount events have a leading slash. Widen invalidation to
-			// both spellings instead of guessing which alias they describe.
-			if filepath.IsAbs(p) && validDataPath(p) {
-				hc.dirty[p] |= fl
-				p = strings.TrimPrefix(p, "/")
-			}
-			if p == "" || p == "." || filepath.Clean(p) != p || p == ".." || strings.HasPrefix(p, "../") {
-				hc.fullReq = true
-			} else {
-				p = filepath.Join(apfsDataVolumePrefix, p)
-				if !validDataPath(p) {
-					hc.fullReq = true
-				}
-			}
+			continue
 		}
-		if id == 0 || (!hc.device && fl&(FlagMount|FlagUnmount) != 0) {
+		if id == 0 || fl&(FlagMount|FlagUnmount) != 0 {
 			hc.fullReq = true
 		}
 		if p != "" {
@@ -363,10 +348,15 @@ func replayHistory(ctx context.Context, watchPaths []string, sinceEventID uint64
 	}
 
 	hc := &historyCollector{
-		device: device != 0, boundary: sinceEventID,
-		dirty:  make(map[string]uint32, 1024),
-		lastID: sinceEventID,
-		doneCh: make(chan struct{}),
+		device:   device != 0,
+		boundary: sinceEventID,
+		lastID:   sinceEventID,
+		doneCh:   make(chan struct{}),
+	}
+	if hc.device {
+		hc.devicePaths = newPathCover(maxEventPaths, maxEventBytes, false)
+	} else {
+		hc.dirty = make(map[string]uint32, 1024)
 	}
 	h := cgo.NewHandle(hc)
 	defer h.Delete()
@@ -409,6 +399,7 @@ func replayHistory(ctx context.Context, watchPaths []string, sinceEventID uint64
 		hc.fullReq = true
 	}
 	if device != 0 {
+		hc.dirty = hc.devicePaths.paths
 		uuid, err := GetVolumeUUID(apfsDataVolumePrefix)
 		if !hc.overlap || err != nil || uuid != expectedVolumeUUID || hc.fullReq {
 			return nil, fmt.Errorf("Data history incomplete (overlap=%t, same volume=%t, unsafe events=%t, paths=%d)", hc.overlap, err == nil && uuid == expectedVolumeUUID, hc.fullReq, len(hc.dirty))
@@ -416,12 +407,13 @@ func replayHistory(ctx context.Context, watchPaths []string, sinceEventID uint64
 	}
 
 	resp := &IPCResponse{
-		CurrentEventID:   finalID,
-		VolumeUUID:       volUUID,
-		FullScanRequired: hc.fullReq,
-		HistoryDone:      hc.historyDone,
-		Mode:             string(ModeDiskHistory),
-		DirtyPaths:       make([]DirtyEntry, 0, len(hc.dirty)),
+		CurrentEventID:     finalID,
+		VolumeUUID:         volUUID,
+		FullScanRequired:   hc.fullReq,
+		HistoryDone:        hc.historyDone,
+		Mode:               string(ModeDiskHistory),
+		DirtyPaths:         make([]DirtyEntry, 0, len(hc.dirty)),
+		HistoryCompactions: hc.devicePaths.compactions,
 	}
 	for p, fl := range hc.dirty {
 		resp.DirtyPaths = append(resp.DirtyPaths, DirtyEntry{

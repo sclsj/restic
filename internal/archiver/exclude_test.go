@@ -3,6 +3,7 @@ package archiver
 import (
 	"os"
 	"path/filepath"
+	"strconv"
 	"testing"
 
 	"github.com/restic/restic/internal/fs"
@@ -252,5 +253,50 @@ func TestDeviceMap(t *testing.T) {
 				t.Fatalf("wrong result returned by IsAllowed(%v): want %v, got %v", test.item, test.allowed, res)
 			}
 		})
+	}
+}
+
+func TestSnapshotMarkerEviction(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "CACHEDIR.TAG"), []byte("signature"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	source := fs.NewLocal()
+	for _, immutable := range []bool{false, true} {
+		observed := 0
+		constructor := RejectIfPresentObserved
+		if immutable {
+			constructor = RejectIfPresentOnSnapshot
+		}
+		reject, err := constructor("CACHEDIR.TAG:signature", func(msg string, args ...any) { t.Errorf(msg, args...) }, func(p string) {
+			if p == dir {
+				observed++
+			}
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !reject(filepath.Join(dir, "a"), nil, source) || !reject(filepath.Join(dir, "b"), nil, source) {
+			t.Fatal("marker ignored")
+		}
+		if observed != 1 {
+			t.Fatal("siblings should share a decision")
+		}
+		for i := range maxSnapshotMarkerDirs {
+			p := filepath.Join(dir, strconv.Itoa(i), "item")
+			if reject(p, nil, source) {
+				t.Fatal("missing marker treated as present")
+			}
+		}
+		if !reject(filepath.Join(dir, "c"), nil, source) {
+			t.Fatal("eviction changed decision")
+		}
+		want := 1
+		if immutable {
+			want = 2
+		}
+		if observed != want {
+			t.Fatalf("immutable=%v observed %d, want %d", immutable, observed, want)
+		}
 	}
 }
