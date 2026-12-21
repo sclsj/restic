@@ -9,6 +9,8 @@ the real cloud provider's durability, and the macOS event stream is not a formal
 proof of filesystem state. Live sources are not atomic snapshots. No optimization
 may treat a timestamp, a missing record or an error as positive evidence.
 
+For the APFS resume files and recovery procedure, see [Directory checkpoints](directory-checkpoints.md).
+
 ## Abstract state
 
 A source has identity V (volume), S (persistent immutable snapshot UUID, if
@@ -33,6 +35,7 @@ source identity.
 | Prune daemon history | C persisted; valid epoch; A <= L <= cursor <= H | advance L, retaining events at and after cursor |
 | Invalidate epoch | dropped, wrapped or unknown events, journal failures, identity changes | reject reuse; cursor commits cannot repair epoch |
 | Resume file | exclusive WAL ownership; verified source UUID/device/path; matching file identity; referenced blobs present | reuse checkpoint; otherwise reread |
+| Resume directory | verified snapshot, selection, mount, path and inode, authenticated summary, all descendant IDs and sizes in persisted indexes | credit the subtree or traverse it again |
 | Incomplete backup | source, worker or publication error | no positive certificate; retain recoverable state |
 
 ## Safety invariants
