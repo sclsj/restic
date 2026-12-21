@@ -199,7 +199,11 @@ func DataEventID() uint64 {
 	if syscall.Stat(apfsDataVolumePrefix, &st) != nil || st.Dev == 0 {
 		return 0
 	}
-	return uint64(C.fsEventsLastIdBeforeTime(C.dev_t(st.Dev), C.CFAbsoluteTime(time.Now().Unix())))
+	id := uint64(C.fsEventsLastIdBeforeTime(C.dev_t(st.Dev), C.CFAbsoluteTime(time.Now().Unix())))
+	if id == ^uint64(0) {
+		return 0
+	} // kFSEventStreamEventIdSinceNow cannot identify a baseline.
+	return id
 }
 
 type historyCollector struct {

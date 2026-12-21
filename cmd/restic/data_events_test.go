@@ -1,8 +1,9 @@
 package main
 
 import (
-	"github.com/restic/restic/internal/apfs"
 	"testing"
+
+	"github.com/restic/restic/internal/apfs"
 )
 
 func TestDataEventSelection(t *testing.T) {

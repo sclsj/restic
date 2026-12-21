@@ -31,6 +31,8 @@ jobs:
           MACOSX_DEPLOYMENT_TARGET: "12.0"
         run: |
           set -euo pipefail
+          go test -count=1 -v -run '^TestDataHistoryNineMillion$' ./internal/fsevents | tee device-plan.txt
+          grep -q 'DEVICE_PLAN files=9000000 ' device-plan.txt
           go test -c -o "$RUNNER_TEMP/checkpoints.test" ./internal/archiver
           /usr/bin/time -l "$RUNNER_TEMP/checkpoints.test" -test.run '^TestDirectoryCheckpointNineMillion$' -test.v -test.timeout=25m 2>&1 | tee checkpoint-scale.txt
           grep -q 'RESULT files=9000000 ' checkpoint-scale.txt
@@ -38,7 +40,9 @@ jobs:
         if: always()
         with:
           name: checkpoint-scale
-          path: checkpoint-scale.txt
+          path: |
+            checkpoint-scale.txt
+            device-plan.txt
 
   build-macos:
     runs-on: macos-latest

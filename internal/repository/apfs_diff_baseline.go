@@ -51,7 +51,7 @@ func (r *Repository) loadLocalBaseline(path, selection string, limit int64) []by
 		return nil
 	}
 	raw, err := io.ReadAll(io.LimitReader(f, limit+1))
-	if err != nil || len(raw) < crypto.Extension || len(raw) > limit {
+	if err != nil || len(raw) < crypto.Extension || int64(len(raw)) > limit {
 		return nil
 	}
 	n := r.key.NonceSize()
