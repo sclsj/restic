@@ -18,6 +18,7 @@ out = Path(sys.argv[2]).resolve()
 count = int(sys.argv[3])
 assert count in (100000, 10000000)
 stage = sys.argv[4]
+paced = os.getenv("SCALE_PACED") == "1"
 state = out.parent / "fixture.json"
 if stage == "generate":
     root = Path(tempfile.mkdtemp(dir="/private/tmp", prefix="apfs-perf-"))
@@ -69,7 +70,7 @@ def report(task, n, start):
 
 # Source data is deterministic. On small disks share initial APFS data
 # blocks across directories while preserving distinct inodes and paths.
-shared = free() < count*4608/(1<<30)+12
+shared = (free() < count*4608/(1<<30)+12) if stage == "generate" else json.loads(state.read_text())["shared"]
 print(f"CONFIG files={count} changed={count//10} clone_groups={shared} free_GiB={free():.2f}",flush=True)
 if stage=="generate":
     state.write_text(json.dumps(dict(root=str(root),shared=shared)))
@@ -88,7 +89,6 @@ if stage=="generate":
         if (d+1)%1000==0:
             report("generate",(d+1)*100,start)
     sys.exit(0)
-shared=json.loads(state.read_text())["shared"]
 
 # 5% clustered and 5% distributed. Across every 100 folders, edit
 # 5 entire directories plus ten entries each in the next 50 directories.
@@ -133,6 +133,9 @@ def mutate():
                 if libc.setxattr(os.fsencode(p),attr,new(k),32,0,0):
                     raise OSError(ctypes.get_errno(), "setxattr failed")
             changed+=1
+            if paced and changed%250==0:
+                # Limit source-side bursts, outside the timed backup.
+                time.sleep(.15)
         if (d+1)%1000==0: report("mutate",changed,start)
     assert changed==count//10
 
@@ -199,6 +202,26 @@ def run_mode(mode,flags):
     time.sleep(3)
     backup(mode,*flags)
 
+def daemon_status(label):
+    state=json.loads(run("fseventsd","status","--json","--socket",str(root/"sock")))
+    d=state.get("daemon") or {}
+    info={k:d.get(k) for k in ("full_scan_required","history_done","dirty_count","min_event_id","current_event_id")}
+    print("COVERAGE",label,json.dumps(info),flush=True)
+
+def journal_stats():
+    counts={k:0 for k in ("user_drop","kernel_drop","wrapped","root_changed","mount","unmount","zero_id","events")}
+    with open("events.wal","rb") as f:
+        for line in f:
+            rec=json.loads(line)
+            if rec.get("kind")!="event":continue
+            counts["events"]+=1
+            counts["zero_id"]+=int(not rec.get("id"))
+            flags=rec.get("flags",0)
+            for bit,label in [(2,"user_drop"),(4,"kernel_drop"),(8,"wrapped"),(32,"root_changed"),(64,"mount"),(128,"unmount")]:
+                if flags&bit:counts[label]+=1
+    print("EVENT_FLAGS",json.dumps(counts),flush=True)
+    (out/"event-flags.json").write_text(json.dumps(counts))
+
 if stage=="live-daemon":
     run("init")
     daemon_log=(out/"daemon.log").open("w")
@@ -223,10 +246,15 @@ if stage=="live-daemon":
         assert list(Path("cache").glob("restic-apfs-diff-*"))
         # Keep the cache exclusion path and repository ID identical across modes.
         for name in ("repo","cache"): os.rename(name,name+"-base")
+        daemon_status("before-mutations")
         mutate()
+        time.sleep(2)
+        daemon_status("after-mutations")
         run_mode(stage,["--use-fsevents"])
+        daemon_status("after-backup")
     finally:
         stop()
+        journal_stats()
 elif stage=="disk-history":
     run_mode(stage,["--use-fsevents"])
 elif stage=="snapshot-diff":
@@ -236,7 +264,7 @@ elif stage=="scan":
 else:
     raise ValueError(stage)
 verify_sample(stage)
-if stage=="scan" or results[stage]["tree"]!=results["live-daemon"]["tree"]:
+if paced or stage=="scan" or results[stage]["tree"]!=results["live-daemon"]["tree"]:
     # All modes must yield one identical root. Verify every path,
     # every blob ID and every expected fixture xattr in that tree.
     runenv=dict(env, RESTIC_EPHEMERAL_MAC="1", SCALE_FILES=str(count), SCALE_SHARED=str(int(shared)),
@@ -245,7 +273,10 @@ if stage=="scan" or results[stage]["tree"]!=results["live-daemon"]["tree"]:
     run("check","--read-data")
 for name in ("repo","cache"):
     shutil.rmtree(name)
-if stage=="scan":
+if paced:
+    assert results[stage]["selected"]=="live-daemon","paced run had no daemon coverage"
+    print("MATCHED live daemon, restored samples, checked expected tree and packs",flush=True)
+elif stage=="scan":
     assert len(results)==5
     assert len({results[m]["tree"] for m in results if m!="initial"})==1,"incremental trees differ"
     assert all(results[m]["selected"]==m for m in results if m!="initial"),"unavailable plan, see results"
