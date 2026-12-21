@@ -104,7 +104,7 @@ A second load in the same process lists the files again. It skips known
 index IDs before fetching their contents and merges new entries without
 renumbering existing ones. If an index file has disappeared, the loader
 discards the previous table and rebuilds from the current listing.
-This optimization does not persist a second copy of the index on disk.
+This in-process optimization works with either local cache format.
 
 A common entry takes 48 bytes on 64-bit systems, including the complete
 32-byte blob ID. The lookup table uses a randomized hash and checks the
@@ -114,6 +114,52 @@ lossless fallback. A pack position of 524,287 or higher, an offset of
 16-byte record. Repositories with many such entries can use more memory
 than the previous layout. The repository format, checkpoint format and
 restore commands are unchanged.
+
+### Reusing decoded indexes across restarts
+
+To opt in, add `--index-cache-size 512` to the existing `backup`
+command. The number is a per-repository limit in MiB. Keep the same
+`--cache-dir` and user account across runs. With `-v`, restic reports
+cache hits, misses, newly stored files and total compact size. The
+option changes only local index loading. Keep the original source,
+selection, snapshot and `--require-resume` settings when resuming.
+
+The default is zero. Omitting the flag, setting it to zero, using
+`--no-cache` or doing a dry run bypasses the compact cache and leaves
+existing compact files in place. The APFS tree and summary cache has
+its own settings and budget.
+
+On the first enabled load, restic uses ordinary cached index objects
+when present. It converts each successfully decoded index independently
+and removes its redundant local raw copy after publishing the replacement.
+New indexes written during the backup follow the ordinary cache path
+until the next enabled load. The repository itself is unchanged.
+
+The limit counts compact file contents including encryption overhead
+and the temporary write. It excludes filesystem allocation overhead,
+ordinary cache objects, checkpoints and the repository itself. A smaller
+positive limit trims entries after a successful repository listing.
+Files that would exceed the remaining budget or the per-file encoding
+limit stay on the ordinary path. A busy or unusable compact cache also
+falls back to ordinary loading. Other commands, older binaries and
+backups without the option may need to fetch raw index files again.
+Consider that cost on a metered connection.
+
+Each repository cache has a private `backup-index-v1` directory. The
+loader uses a nonblocking lock and publishes each entry by rename.
+XChaCha20-Poly1305 authenticates each record with its full index ID.
+The key is derived using HKDF with the repository key, repository ID,
+format version and decoder version. Full blob IDs, pack IDs, duplicate
+locations, offsets and lengths survive conversion. Hash table links
+are rebuilt in memory.
+
+The repository listing determines which index IDs are eligible. New
+IDs use normal authenticated loading. Removed IDs disappear from the
+next load. A failed listing stops the operation without treating missing
+results as deletions. A damaged local record is a cache miss. If normal
+loading also fails, the backup stops. As with the standard cache,
+a hit does not audit remote bytes or prove that a pack still exists.
+Check and repair use the original index format.
 
 ### Hosted index measurements
 
@@ -152,3 +198,33 @@ prebuilt index. Its process peaked at 1.47 GiB RSS including mapped
 files. Neither test measures a full backup, cloud latency, or time to the
 first upload. The RSS figures come from separate processes and should
 not be added together.
+
+### Persistent cache measurements
+
+[Run 50802613321](https://github.com/sclsj/restic/actions/runs/50802613321)
+used revision `c177967b` with two separately populated caches on a hosted
+Mac. Both held the same 203 encrypted indexes for nine million synthetic
+files and 1,129,500 tree references. The trial converted one cache with
+a 512 MiB limit. Conversion took 5.41 seconds, stored all 203 entries,
+left no duplicate raw index files and read zero index contents from
+the backend.
+
+Each measurement below is the median of three fresh processes in
+alternating order. Both variants listed the repository and read zero
+index contents from the backend. The compact cache had 203 hits on
+each start. Each process checked all 10,129,500 sizes, sampled exact
+blob locations, then repeated the listing and in-process load.
+
+| Measurement | Ordinary cache | Compact cache |
+| --- | ---: | ---: |
+| Fresh-process index load | 5.63 s | 1.99 s |
+| Generate IDs and verify references | 5.24 s | 5.12 s |
+| Peak RSS of the index test process | 996.28 MiB | 712.75 MiB |
+| Retained Go heap increase after load | 525.72 MiB | 500.06 MiB |
+| Logical size of cached index files | 365.65 MiB | 342.97 MiB |
+
+The speedup comes from avoiding repeated JSON decoding and decompression.
+Restic still builds in-memory lookup tables and validates checkpoint
+references. Timings exclude opening the repository, real cloud listing
+latency, source traversal and uploads. Disk usage depends on the original
+compression ratio and pack layout. Some indexes can grow on conversion.
