@@ -96,12 +96,37 @@ diff -r src/vm "$ROOT/overwrite/src/vm"
 "$BIN" restore latest --target "$ROOT/restore-second" --verify
 diff -r src/vm "$ROOT/restore-second/src/vm"
 python3 - <<'SPARSE'
-import os
+import errno, os
+
+def hole_bytes(path):
+    size = os.stat(path).st_size
+    pos = holes = 0
+    with open(path, "rb") as f:
+        while pos < size:
+            try:
+                data = os.lseek(f.fileno(), pos, 4)  # Darwin SEEK_DATA
+            except OSError as err:
+                if err.errno != errno.ENXIO:
+                    raise
+                return holes + size - pos
+            assert pos <= data <= size
+            holes += data - pos
+            if data == size:
+                break
+            pos = os.lseek(f.fileno(), data, 3)  # Darwin SEEK_HOLE
+            assert pos > data
+    return holes
+
 for name in ("disk","clone","append"):
-    fresh=os.stat("restore-second/src/vm/"+name)
-    updated=os.stat("overwrite/src/vm/"+name)
-    assert fresh.st_blocks*512 < fresh.st_size//2
-    print("RESTORE_ALLOCATION",name,"logical",fresh.st_size,"fresh",fresh.st_blocks*512,"overwritten",updated.st_blocks*512)
+    paths = [prefix+"src/vm/"+name for prefix in ("","restore-second/","overwrite/")]
+    size = os.stat(paths[0]).st_size
+    source, fresh, updated = map(hole_bytes, paths)
+    print("RESTORE_HOLES", name, "logical", size, "source", source,
+          "fresh", fresh, "overwritten", updated, "allocated",
+          [os.stat(p).st_blocks*512 for p in paths])
+    assert source > size//2 and fresh > size//2
+    if updated < fresh//2:
+        print("::warning::Overwrite retained less than half the holes of a fresh restore for "+name)
 SPARSE
 cmp src/clean/nested/keep "$ROOT/restore-second/src/clean/nested/keep"
 cmp src/dirty/edit "$ROOT/restore-second/src/dirty/edit"
