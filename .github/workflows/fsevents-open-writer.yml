@@ -38,7 +38,8 @@ jobs:
           static dispatch_queue_t queue;
           typedef struct {
               _Atomic unsigned exact[N],parent[N],unsafe,history,marker;
-              _Atomic unsigned long long anchor;
+              _Atomic unsigned long long anchor,latest[N];
+              unsigned long long since;
           } Events;
           static void callback(ConstFSEventStreamRef s,void *opaque,size_t n,void *vp,const FSEventStreamEventFlags flags[],const FSEventStreamEventId ids[]){
               Events *r=opaque; char **paths=vp;
@@ -51,8 +52,11 @@ jobs:
                   if(!strcmp(p,"sentinel"))r->marker|=f;
                   for(int k=0;k<N;k++){
                       size_t l=strlen(names[k]); if(strncmp(p,names[k],l))continue;
-                      if(!strcmp(p+l,"/data"))r->exact[k]|=f;
-                      if(!p[l] || !strcmp(p+l,"/"))r->parent[k]|=f;
+                      if(!strcmp(p+l,"/data")){
+                                if(ids[i]>r->latest[k])r->latest[k]=ids[i];
+                                if(ids[i]>r->since)r->exact[k]|=f;
+                            }
+                      if(ids[i]>r->since && (!p[l] || !strcmp(p+l,"/")))r->parent[k]|=f;
                   }
               }
           }
@@ -69,10 +73,10 @@ jobs:
           static void show(const char *label,Events *r){
               printf("%s history=%u unsafe=%x sentinel=%x",label,r->history,r->unsafe,r->marker);
               for(int k=0;k<N;k++)printf(" %s=%x/%x",names[k],r->exact[k],r->parent[k]);
-              puts("");
+              printf(" cutoff=%llu latest=%llu,%llu,%llu,%llu\n",r->since,r->latest[0],r->latest[1],r->latest[2],r->latest[3]);
           }
           static void replay(const char *label,unsigned long long since){
-              Events e={0};FSEventStreamRef s=start(&e,since);
+              Events e={0};e.since=since;FSEventStreamRef s=start(&e,since);
               for(int i=0;i<100 && !e.history;i++)usleep(50000);
               flush(s);stop(s);show(label,&e);
           }
@@ -93,6 +97,7 @@ jobs:
               sleep(2);mark("barrier");sleep(2);flush(s);assert(live.anchor);
               unsigned long long anchor=live.anchor;
               show("baseline",&live);
+              replay("replay-before-write",anchor);
               for(int k=0;k<N;k++){live.exact[k]=0;live.parent[k]=0;}
               for(int k=0;k<N;k++){
                   off_t off=k==0?16384:0;
@@ -101,14 +106,15 @@ jobs:
                   assert(fsync(files[k])==0);
                   char ch=0;assert(pread(files[k],&ch,1,off)==1&&ch=='x');
               }
-              assert(close(files[3])==0);mark("sentinel");sleep(6);flush(s);
+              assert(close(files[3])==0);mark("sentinel");sleep(10);flush(s);
               show("live-open",&live);replay("replay-open",anchor);
-              sleep(2);flush(s);show("live-still-open",&live);
+              sleep(10);flush(s);show("live-still-open",&live);
+              replay("replay-still-open",anchor);
               assert(munmap(mm,16384)==0);
               for(int k=0;k<3;k++)assert(close(files[k])==0);
               sleep(3);flush(s);stop(s);show("live-after-close-cumulative",&live);
               replay("replay-after-close",anchor);
-              printf("Hex flags are file/parent. Modified=1000, created=100, HistoryDone tracked separately. All four data mutations verified before close.\n");
+              printf("Hex replay flags after anchor only, file/parent. Latest IDs include setup events. Modified=1000, created=100, HistoryDone tracked separately. All four data mutations verified before close.\n");
               return (live.unsafe||!live.marker||!(live.exact[3]&0x1000))?2:0;
           }
           SOURCE
