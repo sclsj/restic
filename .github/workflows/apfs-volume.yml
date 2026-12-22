@@ -1,0 +1,34 @@
+name: Measured APFS volume CLI
+on:
+  push:
+    branches: [feature/directory-checkpoints]
+    paths:
+      - .github/workflows/apfs-volume.yml
+      - packaging/macos/profiles/**
+      - internal/archiver/apfs_measured_verify_darwin_test.go
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  volume:
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [short, long]
+    runs-on: macos-latest
+    timeout-minutes: 355
+    env:
+      PROFILE: ${{ matrix.profile }}
+      MACOSX_DEPLOYMENT_TARGET: "12.0"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validate measured distributions without writing data
+        env:
+          MEASURED_SCALE: plan
+        run: |
+          df -h /private/tmp
+          python3 -u packaging/macos/profiles/run.py "$PROFILE"

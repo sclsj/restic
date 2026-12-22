@@ -23,7 +23,18 @@ histogram = Path(__file__).resolve().with_name("short.tsv" if short else "long.t
 runner = Path(os.environ["RUNNER_TEMP"]).resolve()
 out = runner / "profiles" / variant
 out.mkdir(parents=True)
-os.chdir(tempfile.mkdtemp(dir=runner, prefix="measured-"))
+scale = os.getenv("MEASURED_SCALE", "control")
+assert scale in ("control", "plan", "volume")
+large = scale != "control"
+if large:
+    assert linked
+    from background import background
+    from payload import GiB, Payload
+    if scale == "volume":
+        assert os.geteuid() == 0 and os.getenv("RESTIC_EPHEMERAL_MAC") == "1"
+    else:
+        assert os.geteuid() != 0
+os.chdir(tempfile.mkdtemp(dir="/private/tmp" if large else runner, prefix="measured-"))
 if shutil.disk_usage(".").free < 10 << 30:
     raise SystemExit("insufficient runner space")
 
@@ -77,6 +88,8 @@ assert tuple(ops.values()) == ((52,2,56,60,3,82,1) if short else
                                (232340,27517,52281,821,127,4933,50958)), ops
 candidates = sum(changed(s) for _,s in tree)
 total = shape["reached"] + shape["quiet"]
+if large:
+    total = 9065282 if short else 9268755
 prior_count = total - ops["added"] + ops["removed"]
 print("PROFILE", variant, shape, ops, "current", total, "prior", prior_count, flush=True)
 
@@ -92,7 +105,13 @@ def names(path, s):
         for i in range(getattr(s, op)):
             yield op, i, f"{path}/{op}-{i:06d}"
 
-def aliases(paths):
+def create(path, op, links=1):
+    if large:
+        payload.create(path, op, links)
+    else:
+        write(path, data(path, "added" if op=="added" else "old"))
+
+def aliases(paths, op="unchanged"):
     # Match link names without inferring any original inode relationships.
     # Use pairs plus a final triple for odd counts. The single-link control
     # has exactly the same file bytes at every path.
@@ -101,7 +120,7 @@ def aliases(paths):
         n = 3 if len(paths)-i == 3 else 2
         assert i+n <= len(paths)
         ref = paths[i]
-        write(ref, data(ref))
+        create(ref, op, n) if large else write(ref, data(ref))
         for other in paths[i+1:i+n]:
             if linked:
                 os.link(ref, other)
@@ -113,35 +132,50 @@ def other_entries(path, s):
     for i in range(s.other):
         os.symlink("synthetic-target", f"{path}/sym{i}")
 
-def seed():
+def seed(check=None):
+    roots, inherited = [], {}
+    exposed = 0
     unchanged_links, wide_links, edited_links = [], [], []
     for path, s in tree:
         if s.slot in (1,2):
             continue
+        broad = inherited.get(os.path.dirname(path), False) or bool(changed(s) or s.removed)
+        inherited[path] = broad
+        exposed += s.files if broad else changed(s)+s.linked
         os.mkdir(path)
         other_entries(path, s)
         for i in range(s.quiet):
             directory = f"{path}/q{i}"
             os.mkdir(directory)
-            write(directory+"/cold", data(directory))
+            if large:
+                roots.append((directory, broad))
+            else:
+                write(directory+"/cold", data(directory))
         for i in range(s.files-changed(s)):
             p = f"{path}/keep-{i:06d}"
             if i < s.linked:
                 (wide_links if path==wide[0] else unchanged_links).append(p)
             else:
-                write(p, data(p))
+                create(p, "unchanged")
         for op,i,p in names(path,s):
             if short and path==wide[0] and op=="same":
                 edited_links.append(p)
             elif op!="added":
-                write(p, data(p))
-    for group in (unchanged_links, wide_links, edited_links):
-        aliases(group)
+                create(p, op)
+    aliases(unchanged_links)
+    aliases(wide_links)
+    aliases(edited_links, "same")
+    if large:
+        exposed += sum(s.files for _,s in tree if s.slot in (1,2))
+        return background(short, roots, lambda p, links=1: create(p,"unchanged",links),
+                          check, sum(s.files>0 for _,s in tree),
+                          (4079835 if short else 6516356)-exposed)
 
-def mutate(only_wide):
+def mutate(only_wide=False, check=None):
+    edits = 0
     gone, added_links = [], []
     for path,s in tree:
-        if short and (path==wide[0]) != only_wide:
+        if short and not large and (path==wide[0]) != only_wide:
             continue
         if s.slot in (1,2):
             os.mkdir(path)
@@ -149,13 +183,22 @@ def mutate(only_wide):
         if s.slot==0:
             gone.append(path)
         for op,i,p in names(path,s):
+            if large:
+                edits += 1
+                if edits % 250 == 0 and scale == "volume":
+                    time.sleep(.15)
+                if edits % 25000 == 0:
+                    check()
             if op=="removed":
                 os.unlink(p)
             elif op=="added":
                 if path==wide[0] and i<2986:
                     added_links.append(p)
                 else:
-                    write(p, data(p,"added"))
+                    create(p, "added")
+            elif large:
+                if not (short and path==wide[0] and op=="same" and i%2):
+                    payload.edit(p,op)
             elif op=="replaced":
                 write(p+".tmp", data(p,"replace"))
                 os.replace(p+".tmp", p)
@@ -181,7 +224,45 @@ def mutate(only_wide):
                     os.utime(p,ns=(before.st_atime_ns,before.st_mtime_ns))
     for path in reversed(gone):
         os.rmdir(path)
-    aliases(added_links)
+    aliases(added_links, "added")
+
+def validate():
+    stats = payload.stats()
+    assert stats["pending_edits"] == 0, stats
+    assert sum(stats["logical_after"][k] for k in ops if k!="removed") == (
+        2065558496 if short else 68860177025), stats
+    assert sum(payload.aliases.values())+sum(payload.singles.values())==total+ops["removed"]
+    assert payload.aliases == ({"unchanged":372213, "same":4} if short else
+                               {"unchanged":368880, "added":2986})
+    for key, count in ops.items():
+        assert payload.singles[key]+payload.aliases[key] == count
+    return stats
+
+if scale == "plan":
+    # Dry traversal on Actions catches invalid histogram arithmetic and
+    # path counts before using the privileged runner or writing payloads.
+    from unittest.mock import patch
+    from contextlib import ExitStack
+    payload = Payload(short, 48*GiB)
+    def no_io(*args):
+        pass
+    payload._new = no_io
+    payload.edit = lambda path, op: payload.pending.pop(path, None)
+    with ExitStack() as stack:
+        for op in ("mkdir","symlink","link","unlink","rmdir"):
+            stack.enter_context(patch.object(os, op, no_io))
+        forest = seed(no_io)
+        mutate(check=no_io)
+    print("PLAN", variant, forest, validate())
+    sys.exit(0)
+
+if scale == "volume":
+    from volume import Campaign
+    job = Campaign(runner, out, variant, prior_count, total, ops, shape)
+    payload = Payload(short, job.budget)
+    forest = seed(job.guard)
+    job.compare(forest, payload.stats(), lambda: mutate(check=job.guard), validate)
+    sys.exit(0)
 
 def event_files(omit_wide):
     # Shallow directory marks cover metadata, nonregular entries and

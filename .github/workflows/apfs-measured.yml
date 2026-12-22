@@ -15,6 +15,7 @@ permissions:
 
 jobs:
   profiles:
+    if: "!contains(github.event.head_commit.message, '[volume]')"
     runs-on: macos-latest
     timeout-minutes: 100
     strategy:
