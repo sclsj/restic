@@ -22,7 +22,7 @@ linked = variant != "short-single"
 histogram = Path(__file__).resolve().with_name("short.tsv" if short else "long.tsv")
 runner = Path(os.environ["RUNNER_TEMP"]).resolve()
 out = runner / "profiles" / variant
-out.mkdir(parents=True)
+out.mkdir(parents=True, exist_ok=True)
 scale = os.getenv("MEASURED_SCALE", "control")
 assert scale in ("control", "plan", "volume")
 large = scale != "control"
@@ -120,7 +120,10 @@ def aliases(paths, op="unchanged"):
         n = 3 if len(paths)-i == 3 else 2
         assert i+n <= len(paths)
         ref = paths[i]
-        create(ref, op, n) if large else write(ref, data(ref))
+        if large:
+            create(ref, op, n)
+        else:
+            write(ref, data(ref))
         for other in paths[i+1:i+n]:
             if linked:
                 os.link(ref, other)

@@ -3,7 +3,7 @@ on:
   push:
     branches: [feature/directory-checkpoints]
     paths:
-      - .github/workflows/apfs-volume.yml
+      - .github/workflows/apfs-volume*.yml
       - packaging/macos/profiles/**
       - internal/archiver/apfs_measured_verify_darwin_test.go
   workflow_dispatch:
@@ -12,23 +12,33 @@ permissions:
   contents: read
 
 jobs:
-  volume:
+  short:
+    uses: ./.github/workflows/apfs-volume-runner.yml
+    with:
+      profile: short
+  long:
+    uses: ./.github/workflows/apfs-volume-runner.yml
+    with:
+      profile: long
+  short-overflow:
+    needs: short
+    if: needs.short.outputs.pending != '[]'
     strategy:
       fail-fast: false
       matrix:
-        profile: [short, long]
-    runs-on: macos-latest
-    timeout-minutes: 355
-    env:
-      PROFILE: ${{ matrix.profile }}
-      MACOSX_DEPLOYMENT_TARGET: "12.0"
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - name: Validate measured distributions without writing data
-        env:
-          MEASURED_SCALE: plan
-        run: |
-          df -h /private/tmp
-          python3 -u packaging/macos/profiles/run.py "$PROFILE"
+        remaining: ${{ fromJSON(needs.short.outputs.pending) }}
+    uses: ./.github/workflows/apfs-volume-runner.yml
+    with:
+      profile: short
+      trials: ${{ matrix.remaining }}
+  long-overflow:
+    needs: long
+    if: needs.long.outputs.pending != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        remaining: ${{ fromJSON(needs.long.outputs.pending) }}
+    uses: ./.github/workflows/apfs-volume-runner.yml
+    with:
+      profile: long
+      trials: ${{ matrix.remaining }}

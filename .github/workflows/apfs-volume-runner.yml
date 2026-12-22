@@ -1,0 +1,83 @@
+name: One disposable APFS volume
+on:
+  workflow_call:
+    inputs:
+      profile:
+        required: true
+        type: string
+      trials:
+        default: main
+        type: string
+    outputs:
+      pending:
+        value: ${{ jobs.compare.outputs.pending }}
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    runs-on: macos-latest
+    timeout-minutes: 355
+    outputs:
+      pending: ${{ steps.report.outputs.pending }}
+    env:
+      PROFILE: ${{ inputs.profile }}
+      TRIALS: ${{ inputs.trials }}
+      MACOSX_DEPLOYMENT_TARGET: "12.0"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Validate measured distributions without writing data
+        env:
+          MEASURED_SCALE: plan
+        run: |
+          df -h /private/tmp
+          python3 -u packaging/macos/profiles/run.py "$PROFILE"
+      - name: Build instrumented CLI and independent source verifier on this Mac
+        run: |
+          python3 packaging/macos/profiles/instrument.py
+          go build -overlay="$RUNNER_TEMP/overlay.json" -o "$RUNNER_TEMP/measured-cli" ./cmd/restic
+          go test -c -o "$RUNNER_TEMP/measured.test" ./internal/archiver
+          "$RUNNER_TEMP/measured.test" -test.v -test.run '^TestAPFSMeasuredVerifier$'
+          sudo -n launchctl enable system/com.apple.backupd
+          if ! sudo -n launchctl print system/com.apple.backupd >/dev/null; then
+            sudo -n launchctl bootstrap system /System/Library/LaunchDaemons/com.apple.backupd.plist
+          fi
+          sudo -n launchctl kickstart system/com.apple.backupd
+      - name: Verify CLI counters, real snapshots, all plans, hard links and sparse reads
+        run: |
+          sudo -n env RESTIC_EPHEMERAL_MAC=1 GITHUB_ACTIONS=true RUNNER_TEMP="$RUNNER_TEMP" \
+            MEASURED_MINUTES=10 "$(command -v python3)" -u packaging/macos/profiles/pilot.py
+      - name: Generate one volume, preserve a quiet parent and compare sequential forks
+        run: |
+          sudo -n env RESTIC_EPHEMERAL_MAC=1 GITHUB_ACTIONS=true RUNNER_TEMP="$RUNNER_TEMP" \
+            MEASURED_SCALE=volume MEASURED_MINUTES=330 MEASURED_TRIALS="$TRIALS" \
+            "$(command -v python3)" -u packaging/macos/profiles/run.py "$PROFILE"
+      - name: Report measured trials and split only work beyond this runner's budget
+        id: report
+        run: |
+          cat "$RUNNER_TEMP/profiles/$PROFILE/summary.md" >> "$GITHUB_STEP_SUMMARY"
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          p = Path(os.environ["RUNNER_TEMP"])/"profiles"/os.environ["PROFILE"]/"results.json"
+          pending = json.loads(p.read_text())["pending"]
+          # A single snapshot-diff pair previously needed nearly three hours.
+          # Other remaining pairs can share a fresh baseline on one runner.
+          diff = [x for x in pending if x.endswith("-snapshot-diff")]
+          other = [x for x in pending if x not in diff]
+          groups = [",".join(other[i:i+3]) for i in range(0,len(other),3)] + diff
+          with open(os.environ["GITHUB_OUTPUT"],"a") as f:
+              print("pending="+json.dumps(groups), file=f)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: volume-${{ inputs.profile }}-${{ inputs.trials }}
+          path: ${{ runner.temp }}/profiles
+          retention-days: 14
