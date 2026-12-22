@@ -247,7 +247,7 @@ if scale == "plan":
     from unittest.mock import patch
     from contextlib import ExitStack
     payload = Payload(short, 48*GiB)
-    def no_io(*args):
+    def no_io(*args, **kwargs):
         pass
     payload._new = no_io
     payload.edit = lambda path, op: payload.pending.pop(path, None)

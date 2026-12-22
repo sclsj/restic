@@ -229,41 +229,39 @@ class Payload:
                 raise OSError("short fixture write")
             length -= n
 
-    def _new(self, path, op, size):
+    def _new(self, path, op, size, linked=False):
         self.serial += 1
         cost = (size + 4095) & ~4095
-        dense = size <= 65536
-        if op == "unchanged":
-            dense = size <= MiB
-            # The APFS container's observed free space controls the next
-            # batch. Shared blocks and deferred allocation make byte charges
-            # alone insufficient. Prefer real content in each small file.
-            if self.pressure >= 2 and size > 4096:
+        # Small stripe writes materialized whole multi-MiB files on
+        # hosted APFS. Use real dense content and full-file clones there.
+        # Keep large growing files distinct and preserve every extension.
+        dense = size <= 16*MiB or (op=="grew" and self.short)
+        if op == "unchanged" and size and dense:
+            # Preserve content in every small file, even when disk is
+            # tight. Each template is immutable throughout both endpoints.
+            key = size, self.serial % (4 if size<=65536 else 1)
+            source = self.templates.get(key)
+            # Limit the unmeasured background's upper tail. Keep every
+            # hard-link group populated, even if it spans distant branches.
+            share = self.pressure
+            if size > MiB and not (linked or self.serial%8==0):
                 dense = False
-            if self.pressure >= 3:
-                dense = False
-            if 4096 < size <= MiB and dense:
-                # A mixture of independent copies and actual APFS clones.
-                # Never use an editable file as a template.
-                key = size, self.serial % 4
-                source = self.templates.get(key)
-                divisor = 4 if size <= 65536 else 64
-                if self.pressure == 1:
-                    divisor *= 8
-                elif self.pressure == -1:
-                    divisor //= 2
-                if source is None:
-                    self.templates[key] = path
-                elif self.rng.randrange(divisor) or self.spent + cost > self.budget - 6*GiB:
+            elif source is None:
+                self.templates[key] = path
+            else:
+                divisor = (1 if size<=4096 else 4 if size<=65536 else
+                           64 if size<=MiB else 4096)
+                if share < 0:
+                    divisor = max(1,divisor//2)
+                elif share == 1:
+                    divisor *= 4
+                if (share>=2 or self.rng.randrange(divisor) or
+                        self.spent+cost > self.budget-15*GiB):
                     if self.clone(os.fsencode(source), os.fsencode(path), 0):
                         raise OSError(ctypes.get_errno(), "fixture clone failed")
                     self.counts["cloned"] += 1
                     self.counts["cloned_logical"] += size
                     return
-            if self.spent + cost > self.budget - 5*GiB:
-                dense = False
-        elif op == "grew":
-            dense = self.short or size <= MiB
         if not size:
             self.counts["empty"] += 1
             with open(path, "xb"):
@@ -281,22 +279,15 @@ class Payload:
                 # Establish EOF before writing stripes. Do not extend a
                 # short write across a large gap and assume it stayed sparse.
                 f.truncate(size)
-                if op == "unchanged" and self.pressure >= 2:
-                    if self.pressure == 2 and self.spent + 4096 < self.budget-5*GiB:
-                        self._charge(4096)
-                        self._write(f, min(size,4096))
-                        self.counts["head_only"] += 1
-                    else:
-                        self.counts["hole_only"] += 1
-                elif size >= 4*stripe and self.spent + 3*stripe < self.budget - 5*GiB:
-                    self._charge(2*stripe + 4096)
+                if size > 16*MiB:
                     self._write(f, stripe, op == "grew")
                     f.seek(size-stripe)
                     self._write(f, stripe, op == "grew")
+                    allocated = os.fstat(f.fileno()).st_blocks*512
+                    self._charge(max(allocated, 2*stripe+4096))
+                    self.counts["stripe_allocated"] += allocated
                 else:
                     self.counts["hole_only"] += 1
-                if size > MiB:
-                    self.counts["sparse_allocated_over_mib"] += os.fstat(f.fileno()).st_blocks*512
                 self.counts["sparse"] += 1
                 self.counts["sparse_logical"] += size
 
@@ -312,7 +303,7 @@ class Payload:
             self.after[op] += new*links
         if op in ("replaced", "grew", "shrank"):
             self.pending[path] = new
-        self._new(path, op, new if op == "added" else old)
+        self._new(path, op, new if op == "added" else old, links>1)
 
     def edit(self, path, op):
         if op == "replaced":

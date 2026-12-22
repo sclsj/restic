@@ -3,6 +3,7 @@
 package archiver
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -13,6 +14,7 @@ import (
 	"github.com/restic/restic/internal/data"
 	"github.com/restic/restic/internal/repository"
 	"github.com/restic/restic/internal/restic"
+	"golang.org/x/sync/errgroup"
 	"golang.org/x/sys/unix"
 )
 
@@ -47,28 +49,38 @@ func verifyMeasuredSource(t *testing.T, r *repository.Repository, snap *data.Sna
 		t.Fatal("missing published tree, summary or expected source")
 	}
 
-	var files, dirs, symlinks, hardlinkPaths uint
-	var logical, blocks, skipped uint64
-	buf := make([]byte, 8<<20)
-	zeros := make([]byte, len(buf))
-	zeroIDs := map[uint]restic.ID{chunkReadBufSize: restic.Hash(zeros[:chunkReadBufSize])}
-	checkFile := func(path string, node *data.Node, st *syscall.Stat_t) {
+	// Bound simultaneous open files and hash buffers. A busy verifier
+	// recurses synchronously instead of queueing an entire directory tree.
+	type worker struct {
+		files, dirs, symlinks, hardlinkPaths uint
+		logical, blocks, skipped             uint64
+		buf                                  []byte
+		zeroIDs                              map[uint]restic.ID
+	}
+	zeros := make([]byte, 8<<20)
+	const workers = 5
+	pool := make(chan *worker, workers)
+	for range workers {
+		pool <- &worker{buf: make([]byte, len(zeros)), zeroIDs: map[uint]restic.ID{chunkReadBufSize: restic.Hash(zeros[:chunkReadBufSize])}}
+	}
+	checkFile := func(w *worker, path string, node *data.Node, st *syscall.Stat_t) (failure error) {
+		buf, zeroIDs := w.buf, w.zeroIDs
 		if node.Type != data.NodeTypeFile || st.Size < 0 || uint64(st.Size) != node.Size || st.Blocks < 0 || node.Subtree != nil {
-			t.Fatalf("invalid file metadata at %q", path)
+			return fmt.Errorf("invalid file metadata at %q", path)
 		}
-		files++
-		logical += node.Size
-		blocks += uint64(st.Blocks)
+		w.files++
+		w.logical += node.Size
+		w.blocks += uint64(st.Blocks)
 		if st.Nlink > 1 {
-			hardlinkPaths++
+			w.hardlinkPaths++
 		}
 		f, err := os.Open(path)
 		if err != nil {
-			t.Fatal(err)
+			return err
 		}
 		defer func() {
-			if err := f.Close(); err != nil {
-				t.Fatal(err)
+			if err := f.Close(); err != nil && failure == nil {
+				failure = err
 			}
 		}()
 
@@ -80,7 +92,7 @@ func verifyMeasuredSource(t *testing.T, r *repository.Repository, snap *data.Sna
 		for _, id := range node.Content {
 			length, ok := r.LookupPersistedBlobSize(restic.BlobHandle{Type: restic.DataBlob, ID: id})
 			if !ok || length == 0 || length > uint(len(buf)) || int64(length) > st.Size-offset {
-				t.Fatalf("invalid blob at %q offset %d, length %d", path, offset, length)
+				return fmt.Errorf("invalid blob at %q offset %d, length %d", path, offset, length)
 			}
 			end := offset + int64(length)
 			if seek && offset >= nextData {
@@ -89,12 +101,12 @@ func verifyMeasuredSource(t *testing.T, r *repository.Repository, snap *data.Sna
 					// The offset is strictly below EOF. No data remains.
 					nextData = st.Size
 				} else if err != nil || nextData < offset || nextData > st.Size {
-					t.Fatalf("SEEK_DATA at %q offset %d returned %d, %v", path, offset, nextData, err)
+					return fmt.Errorf("SEEK_DATA at %q offset %d returned %d, %v", path, offset, nextData, err)
 				}
 				if nextData > offset {
 					hole, err := unix.Seek(int(f.Fd()), offset, unix.SEEK_HOLE)
 					if err != nil || hole != offset {
-						t.Fatalf("unconfirmed hole at %q offset %d, got %d, %v", path, offset, hole, err)
+						return fmt.Errorf("unconfirmed hole at %q offset %d, got %d, %v", path, offset, hole, err)
 					}
 				}
 			}
@@ -107,101 +119,134 @@ func verifyMeasuredSource(t *testing.T, r *repository.Repository, snap *data.Sna
 						zeroIDs[length] = want
 					}
 				}
-				skipped += uint64(length)
+				w.skipped += uint64(length)
 			} else {
 				// ReadAt is independent of the seek position. A chunk crossing
 				// either end of a hole is always read in its entirety.
 				if n, err := f.ReadAt(buf[:length], offset); err != nil || n != int(length) {
-					t.Fatalf("source read at %q offset %d returned %d/%d, %v", path, offset, n, length, err)
+					return fmt.Errorf("source read at %q offset %d returned %d/%d, %v", path, offset, n, length, err)
 				}
 				want = restic.Hash(buf[:length])
 			}
 			if want != id {
-				t.Fatalf("content mismatch at %q offset %d length %d", path, offset, length)
+				return fmt.Errorf("content mismatch at %q offset %d length %d", path, offset, length)
 			}
 			offset = end
 		}
 		if offset != st.Size {
-			t.Fatalf("content of %q ends at %d, expected %d", path, offset, st.Size)
+			return fmt.Errorf("content of %q ends at %d, expected %d", path, offset, st.Size)
 		}
+		return nil
 	}
 
-	ctx := t.Context()
-	var walk func(restic.ID, string)
-	walk = func(treeID restic.ID, dir string) {
+	group, ctx := errgroup.WithContext(t.Context())
+	var walk func(*worker, restic.ID, string) error
+	walk = func(w *worker, treeID restic.ID, dir string) error {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		// Readdirnames does not stat each individual entry. Close the
 		// directory before descending so descriptor use stays constant.
 		names := []string{"src"}
 		if dir != "" {
 			d, err := os.Open(dir)
 			if err != nil {
-				t.Fatal(err)
+				return err
 			}
 			names, err = d.Readdirnames(-1)
 			closeErr := d.Close()
 			if err != nil {
-				t.Fatal(err)
+				return err
 			}
 			if closeErr != nil {
-				t.Fatal(closeErr)
+				return closeErr
 			}
 			slices.Sort(names)
 		}
 		tree, err := data.LoadTree(ctx, r, treeID)
 		if err != nil {
-			t.Fatalf("load tree for %q: %v", dir, err)
+			return fmt.Errorf("load tree for %q: %v", dir, err)
 		}
 		i := 0
 		for item := range tree {
 			n := item.Node
 			if item.Error != nil || n == nil || n.Error != "" {
-				t.Fatalf("incomplete tree entry in %q at %d: %v", dir, i, item.Error)
+				return fmt.Errorf("incomplete tree entry in %q at %d: %v", dir, i, item.Error)
 			}
 			if i >= len(names) || n.Name != names[i] {
-				t.Fatalf("unexpected tree entry %q in %q at %d", n.Name, dir, i)
+				return fmt.Errorf("unexpected tree entry %q in %q at %d", n.Name, dir, i)
 			}
 			i++
 			path := filepath.Join(dir, n.Name)
 			info, err := os.Lstat(path)
 			if err != nil {
-				t.Fatal(err)
+				return err
 			}
 			st := info.Sys().(*syscall.Stat_t)
 			if n.Mode != info.Mode() || !n.ModTime.Equal(info.ModTime()) || n.Inode != st.Ino ||
 				n.UID != st.Uid || n.GID != st.Gid || !n.ChangeTime.Equal(time.Unix(st.Ctimespec.Unix())) {
-				t.Fatalf("stale metadata at %q: mode=%v/%v mtime=%v/%v ctime=%v/%v inode=%d/%d uid=%d/%d gid=%d/%d",
+				return fmt.Errorf("stale metadata at %q: mode=%v/%v mtime=%v/%v ctime=%v/%v inode=%d/%d uid=%d/%d gid=%d/%d",
 					path, n.Mode, info.Mode(), n.ModTime, info.ModTime(), n.ChangeTime, time.Unix(st.Ctimespec.Unix()),
 					n.Inode, st.Ino, n.UID, st.Uid, n.GID, st.Gid)
 			}
 			// SnapshotFS stores the source volume's device for hardlinks.
 			// Single-link nodes may omit it, and directories omit link counts.
 			if !info.IsDir() && (n.Links != uint64(st.Nlink) || (st.Nlink > 1 && n.DeviceID != uint64(st.Dev))) {
-				t.Fatalf("hard link identity mismatch at %q", path)
+				return fmt.Errorf("hard link identity mismatch at %q", path)
 			}
 			switch {
 			case info.IsDir():
 				if n.Type != data.NodeTypeDir || n.Subtree == nil || len(n.Content) != 0 {
-					t.Fatalf("invalid directory at %q", path)
+					return fmt.Errorf("invalid directory at %q", path)
 				}
-				dirs++
-				walk(*n.Subtree, path)
+				w.dirs++
+				child := *n.Subtree
+				select {
+				case other := <-pool:
+					group.Go(func() error {
+						defer func() { pool <- other }()
+						return walk(other, child, path)
+					})
+				default:
+					if err := walk(w, child, path); err != nil {
+						return err
+					}
+				}
 			case info.Mode().IsRegular():
-				checkFile(path, n, st)
+				if err := checkFile(w, path, n, st); err != nil {
+					return err
+				}
 			case info.Mode()&os.ModeSymlink != 0:
 				target, err := os.Readlink(path)
 				if err != nil || n.Type != data.NodeTypeSymlink || n.LinkTarget != target || n.Subtree != nil || len(n.Content) != 0 {
-					t.Fatalf("symlink mismatch at %q: %v", path, err)
+					return fmt.Errorf("symlink mismatch at %q: %v", path, err)
 				}
-				symlinks++
+				w.symlinks++
 			default:
-				t.Fatalf("unexpected source type %v at %q", info.Mode(), path)
+				return fmt.Errorf("unexpected source type %v at %q", info.Mode(), path)
 			}
 		}
 		if i != len(names) {
-			t.Fatalf("missing tree entry %q in %q", names[i], dir)
+			return fmt.Errorf("missing tree entry %q in %q", names[i], dir)
 		}
+		return nil
 	}
-	walk(*snap.Tree, "")
+	main := <-pool
+	group.Go(func() error { return walk(main, *snap.Tree, "") })
+	workloadOK(t, group.Wait())
+	pool <- main
+	close(pool)
+	var files, dirs, symlinks, hardlinkPaths uint
+	var logical, blocks, skipped uint64
+	for w := range pool {
+		files += w.files
+		dirs += w.dirs
+		symlinks += w.symlinks
+		hardlinkPaths += w.hardlinkPaths
+		logical += w.logical
+		blocks += w.blocks
+		skipped += w.skipped
+	}
 	s := snap.Summary
 	if files != s.TotalFilesProcessed || files != s.FilesNew+s.FilesChanged+s.FilesUnmodified ||
 		dirs != s.DirsNew+s.DirsChanged+s.DirsUnmodified || logical != s.TotalBytesProcessed {
