@@ -51,7 +51,7 @@ def guard():
 n, max_gib, factor = {
     "pilot": (20000, .25, 4.5), "minimal": (9000000, 10, 2.3),
     "metadata": (4000000, 19, 2.3), "mixed": (3000000, 16, 2.3),
-    "large": (500000, 18, 4.5),
+    "large": (500000, 18, 6.8),
 }[case]
 initial_free = free()
 while n > 100000 and initial_free - 15 - n * 7000 / GiB < 2 * factor:
@@ -310,7 +310,7 @@ audit.update(verified=True, report=report)
 save()
 shelve("base")
 checkout("base")
-warm = backup("certify", new, base, ["--use-fsevents", "--fsevents-bootstrap"], "parent-scan", "unchanged")
+warm = backup("certify", new, base, ["--use-fsevents", "--fsevents-bootstrap", "--index-cache-size", "512"], "parent-scan", "unchanged")
 assert len(list(Path("cache").glob("restic-data-events-*.enc"))) == 1
 assert warm["subtree"] == base["subtree"]
 shelve("warm")
@@ -324,10 +324,12 @@ modes = [
     ("bootstrap", new, ["--use-fsevents", "--fsevents-bootstrap"], "parent-scan"),
     ("historical", new, ["--use-fsevents", "--fsevents-bootstrap", "--fsevents-bootstrap-wal", wal], "historical"),
     ("certified", new, ["--use-fsevents", "--index-cache-size", "512"], "disk-history"),
-    ("certified-plain", new, ["--use-fsevents", "--no-apfs-metadata-cache"], "disk-history"),
+    ("certified-plain", new, ["--use-fsevents", "--index-cache-size", "512", "--no-apfs-metadata-cache"], "disk-history"),
 ]
 if case in ("large", "pilot"):
     modes.append(("clone", new, [], "scan"))
+if case in ("metadata", "mixed"):
+    modes.append(("reread", new, ["--use-fsevents"], "full-scan-fallback"))
 rotation = {"minimal": 0, "large": 1, "metadata": 2, "mixed": 3, "pilot": 0}[case]
 modes = modes[rotation:] + modes[:rotation]
 for mode, binary, options, expected in modes:
