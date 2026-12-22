@@ -23,7 +23,7 @@ func TestPublishedIncrementalScale(t *testing.T) {
 	}
 	n, err := strconv.Atoi(os.Getenv("SCALE_FILES"))
 	workloadOK(t, err)
-	if n != 100000 && n != 10000000 {
+	if n != 100000 && n != 500000 && n != 10000000 {
 		t.Fatal("unexpected fixture size")
 	}
 	shared := os.Getenv("SCALE_SHARED") == "1"

@@ -24,6 +24,18 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
+      - name: Compare clone hint retention and exact event index costs
+        env:
+          GOMEMLIMIT: 2GiB
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/workload"
+          mkdir -p "$out"
+          RESTIC_TEST_CLONE_SCALE=1 go test -count=1 -v -run '^TestCloneExtentCacheScale$' ./internal/apfs | tee "$out/hints.log"
+          test "$(grep -c 'CLONE_SCALE policy=' "$out/hints.log")" -eq 3
+          RESTIC_TEST_DIRTY_SCALE=1300000 go test -count=1 -v -run '^TestDirtyIndexScale$' ./internal/fsevents | tee "$out/events.log"
+          grep -q 'DIRTY_INDEX mode=legacy events=1300000 ' "$out/events.log"
+          grep -q 'DIRTY_INDEX mode=compact events=1300000 ' "$out/events.log"
       - name: Check two TiB of sparse images and compare mixed backup modes
         env:
           GOMEMLIMIT: 2GiB

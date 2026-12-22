@@ -70,3 +70,40 @@ jobs:
         with:
           name: four-mode-timings-${{ matrix.files }}
           path: ${{ runner.temp }}/timings
+
+  paired:
+    if: github.event_name == 'push' && contains(github.event.head_commit.message, '[paired]')
+    runs-on: macos-latest
+    timeout-minutes: 70
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Build both revisions on the same hosted Mac
+        run: |
+          set -euo pipefail
+          prior=fe00f29dc6fe0600ff760c86590d8a5a75ae67f5
+          git fetch --depth=1 --no-tags origin "$prior"
+          git worktree add --detach "$RUNNER_TEMP/prior" "$prior"
+          (cd "$RUNNER_TEMP/prior" && go build -o "$RUNNER_TEMP/restic-scale-prior" ./cmd/restic)
+          go build -o "$RUNNER_TEMP/restic-scale" ./cmd/restic
+          go test -c -o "$RUNNER_TEMP/restic-scale-oracle" ./internal/archiver
+          mkdir -p "$RUNNER_TEMP/paired"
+          sudo -n launchctl enable system/com.apple.backupd
+          if ! sudo -n launchctl print system/com.apple.backupd >/dev/null; then
+            sudo -n launchctl bootstrap system /System/Library/LaunchDaemons/com.apple.backupd.plist
+          fi
+          sudo -n launchctl kickstart system/com.apple.backupd
+      - name: Compare 500,000 real tiny files and 50,000 mutations with a shared parent
+        run: |
+          set -euo pipefail
+          for stage in generate paired; do
+            sudo -n env RESTIC_EPHEMERAL_MAC=1 "$(command -v python3)" -u packaging/macos/test-incremental-scale.py \
+              "$RUNNER_TEMP/restic-scale" "$RUNNER_TEMP/paired" 500000 "$stage"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: paired-scale
+          path: ${{ runner.temp }}/paired

@@ -16,7 +16,7 @@ if sys.platform != "darwin" or os.geteuid() or os.getenv("RESTIC_EPHEMERAL_MAC")
 binary = str(Path(sys.argv[1]).resolve())
 out = Path(sys.argv[2]).resolve()
 count = int(sys.argv[3])
-assert count in (100000, 10000000)
+assert count in (100000, 500000, 10000000)
 stage = sys.argv[4]
 paced = os.getenv("SCALE_PACED") == "1"
 state = out.parent / "fixture.json"
@@ -142,14 +142,15 @@ def mutate():
 def snapshots():
     return json.loads(run("snapshots","--json"))
 
-results={} if stage=="live-daemon" else json.loads((out/"results.json").read_text())
-def backup(mode, *options):
+results={} if stage in ("live-daemon","paired") else json.loads((out/"results.json").read_text())
+def backup(mode, *options, label=None):
+    label = label or mode
     check_space()
     cmd=[binary,"backup","--use-fs-snapshot","--no-scan","--resume=false",
          "--fsevents-autostart=false","--fsevents-socket",str(root/"sock"),
          "--exclude-tm-excluded=false","--index-cache-size","512",*options,"src"]
-    log=out/(mode+".log")
-    print(f"START mode={mode} free_GiB={free():.2f}",flush=True)
+    log=out/(label+".log")
+    print(f"START mode={label} free_GiB={free():.2f}",flush=True)
     with log.open("w") as f:
         proc=subprocess.Popen(["/usr/bin/time","-l",*cmd],env=env,stdout=f,stderr=subprocess.STDOUT)
         started=time.monotonic()
@@ -172,11 +173,11 @@ def backup(mode, *options):
     summary=snap["summary"]
     assert summary["total_files_processed"]==count,summary
     plan=re.findall(r"(?:fsevents|apfs) \[([^]]+)\]",text)
-    row=dict(mode=mode,selected=plan[-1] if plan else "scan",wall=wall,cpu=round(user+system,2),
+    row=dict(mode=label,selected=plan[-1] if plan else "scan",wall=wall,cpu=round(user+system,2),
              cpu_percent=round(100*(user+system)/wall,1),rss_mib=round(rss/2**20,1),
              files=summary["total_files_processed"],added=summary["data_added_packed"],
              id=snap["id"],tree=snap["tree"])
-    results[mode]=row
+    results[label]=row
     print("MEASURE",json.dumps(row),flush=True)
     (out/"results.json").write_text(json.dumps(results,indent=2))
     return row
@@ -196,16 +197,16 @@ def verify_sample(mode):
                 assert get_attr(x)==get_attr(y)
     shutil.rmtree(target)
 
-def run_mode(mode,flags):
+def run_mode(mode,flags, label=None):
     for name in ("repo","cache"):
         subprocess.run(["/bin/cp","-cR",name+"-base",name],check=True)
     time.sleep(3)
-    backup(mode,*flags)
+    return backup(mode,*flags,label=label)
 
 def daemon_status(label):
     state=json.loads(run("fseventsd","status","--json","--socket",str(root/"sock")))
     d=state.get("daemon") or {}
-    info={k:d.get(k) for k in ("full_scan_required","history_done","dirty_count","min_event_id","current_event_id")}
+    info={k:d.get(k) for k in ("full_scan_required","coverage_failure","history_done","dirty_count","min_event_id","current_event_id")}
     print("COVERAGE",label,json.dumps(info),flush=True)
 
 def journal_stats():
@@ -221,6 +222,60 @@ def journal_stats():
                 if flags&bit:counts[label]+=1
     print("EVENT_FLAGS",json.dumps(counts),flush=True)
     (out/"event-flags.json").write_text(json.dumps(counts))
+
+oracle = binary + "-oracle"
+def verify_all(row):
+    runenv=dict(env, RESTIC_EPHEMERAL_MAC="1", SCALE_FILES=str(count), SCALE_SHARED=str(int(shared)),
+                SCALE_SNAPSHOT=row["id"], RESTIC_TEST_PASSWORD=env["RESTIC_PASSWORD"])
+    subprocess.run([oracle,"-test.v","-test.run","^TestPublishedIncrementalScale$","-test.timeout","30m"],env=runenv,check=True)
+    run("check","--read-data")
+
+
+if stage == "paired":
+    # Only in the hosted job. Compare the same source at identical absolute
+    # paths. Both binaries start from the same empty repo, then the exact
+    # same parent written by the prior binary, including its cursor and cache.
+    current = binary
+    prior = binary + "-prior"
+    run("init")
+    Path("cache").mkdir(exist_ok=True)
+    for name in ("repo", "cache"):
+        os.rename(name, name + "-base")
+    baseline = None
+    for variant, binary in [("initial", prior), ("current-1", current),
+                            ("no-hints", current), ("current-2", current), ("prior-2", prior)]:
+        flags = ["--use-fsevents"]
+        if variant == "no-hints":
+            flags.append("--apfs-clone-dedupe=false")
+        row = run_mode("initial", flags, variant)
+        if baseline is None:
+            baseline = row
+            assert list(Path("cache").glob("restic-fsevents-cursor-*"))
+            for name in ("repo", "cache"):
+                os.rename(name, name + "-parent")
+        else:
+            assert row["tree"] == baseline["tree"], (variant, row, baseline)
+            for name in ("repo", "cache"):
+                shutil.rmtree(name)
+    for name in ("repo", "cache"):
+        shutil.rmtree(name + "-base")
+        os.rename(name + "-parent", name + "-base")
+    mutate()
+    expected = None
+    for label, binary in [("disk-current-1", current), ("disk-prior-1", prior),
+                          ("disk-prior-2", prior), ("disk-current-2", current), ("scan", current)]:
+        mode = "scan" if label == "scan" else "disk-history"
+        row = run_mode(mode, [] if mode == "scan" else ["--use-fsevents"], label)
+        assert row["selected"] == mode, row
+        if expected is None:
+            expected = row["tree"]
+        assert row["tree"] == expected, (label, row["tree"], expected)
+        verify_sample(label)
+        verify_all(row)
+        for name in ("repo", "cache"):
+            shutil.rmtree(name)
+    print("MATCHED paired initial and incremental trees, all edited files, sample restores and encrypted packs")
+    sys.exit(0)
 
 if stage=="live-daemon":
     run("init")
@@ -267,10 +322,7 @@ verify_sample(stage)
 if paced or stage=="scan" or results[stage]["tree"]!=results["live-daemon"]["tree"]:
     # All modes must yield one identical root. Verify every path,
     # every blob ID and every expected fixture xattr in that tree.
-    runenv=dict(env, RESTIC_EPHEMERAL_MAC="1", SCALE_FILES=str(count), SCALE_SHARED=str(int(shared)),
-                SCALE_SNAPSHOT=results[stage]["id"], RESTIC_TEST_PASSWORD=env["RESTIC_PASSWORD"])
-    subprocess.run([binary+"-oracle","-test.v","-test.run","^TestPublishedIncrementalScale$","-test.timeout","30m"],env=runenv,check=True)
-    run("check","--read-data")
+    verify_all(results[stage])
 for name in ("repo","cache"):
     shutil.rmtree(name)
 if paced:
