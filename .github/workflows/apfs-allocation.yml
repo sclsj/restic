@@ -1,0 +1,18 @@
+name: APFS fixture allocation probe
+on:
+  push:
+    branches: [feature/directory-checkpoints]
+    paths:
+      - .github/workflows/apfs-allocation.yml
+      - packaging/macos/measure-apfs-allocation.py
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: macos-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 -u packaging/macos/measure-apfs-allocation.py
