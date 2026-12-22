@@ -33,3 +33,30 @@ jobs:
         with:
           name: writer-regression
           path: ${{ runner.temp }}/writer
+  prototype:
+    runs-on: macos-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Probe synthetic writable vnodes around two frozen endpoints
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/writer"
+          exec > >(tee "$RUNNER_TEMP/writer/prototype.log") 2>&1
+          go test -tags writerprobe -c -o "$RUNNER_TEMP/probe.test" ./internal/archiver
+          sudo -n launchctl enable system/com.apple.backupd
+          if ! sudo -n launchctl print system/com.apple.backupd >/dev/null; then
+            sudo -n launchctl bootstrap system /System/Library/LaunchDaemons/com.apple.backupd.plist
+          fi
+          sudo -n launchctl kickstart system/com.apple.backupd
+          sudo -n env RESTIC_WRITER_CI=1 GITHUB_ACTIONS=true /usr/bin/time -l "$RUNNER_TEMP/probe.test" -test.v -test.run '^TestWriterBoundary$' -test.timeout=10m
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: writer-prototype
+          path: ${{ runner.temp }}/writer
