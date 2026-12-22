@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	"hash"
 	"io"
 	"os"
 	"sync"
@@ -404,7 +405,6 @@ func (s *fileSaver) saveAPFSExtents(
 	node.Size = uint64(em.LogicalSize)
 
 	zeroBlobs := make(map[int64]restic.ID)
-	useCloneCache := s.APFSCloneCache != nil && s.APFSCloneCache.SnapshotDevice != 0 && s.APFSCloneCache.SnapshotDevice == em.DeviceID
 	for _, ext := range em.Extents {
 		if ext.IsHole {
 			// Include logical zeros in standard restic content. Store each zero
@@ -445,20 +445,19 @@ func (s *fileSaver) saveAPFSExtents(
 			continue
 		}
 
-		// APFS clonefile physical extent cache hit: reuse previously computed chunk IDs.
-		if useCloneCache && ext.PhysicalOffset > 0 {
-			if cached, ok := s.APFSCloneCache.LookupVerified(ctx,em.DeviceID, ext.PhysicalOffset, ext.Length,io.NewSectionReader(f,ext.LogicalOffset,ext.Length)); ok {
+		var sr io.Reader = io.NewSectionReader(f, ext.LogicalOffset, ext.Length)
+		var digest hash.Hash
+		if s.APFSCloneCache.ShouldTrack(em.DeviceID, ext) {
+			if cached, ok := s.APFSCloneCache.LookupVerified(ctx, em.DeviceID, ext.PhysicalOffset, ext.Length, io.NewSectionReader(f, ext.LogicalOffset, ext.Length)); ok {
 				lock.Lock()
 				node.Content = append(node.Content, cached.BlobIDs...)
 				lock.Unlock()
 				s.CompleteBlob(cached.Bytes)
 				continue
 			}
+			digest = sha256.New()
+			sr = io.TeeReader(sr, digest)
 		}
-
-		var sr io.Reader = io.NewSectionReader(f, ext.LogicalOffset, ext.Length)
-		digest:=sha256.New()
-		if useCloneCache && ext.PhysicalOffset>0 {sr=io.TeeReader(sr,digest)}
 		chnker.Reset()
 		chunkState.reset()
 
@@ -531,10 +530,10 @@ func (s *fileSaver) saveAPFSExtents(
 			return false
 		}
 
-		if useCloneCache && ext.PhysicalOffset > 0 {
+		if digest != nil {
 			var id restic.ID
-			copy(id[:],digest.Sum(nil))
-			s.APFSCloneCache.RecordVerified(em.DeviceID, ext.PhysicalOffset, ext.Length, extBlobs,id)
+			digest.Sum(id[:0])
+			s.APFSCloneCache.RecordVerified(em.DeviceID, ext.PhysicalOffset, ext.Length, extBlobs, id)
 		}
 		lock.Lock()
 		node.Content = append(node.Content, extBlobs...)

@@ -4,10 +4,11 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/json"
-	"io"
 	"fmt"
+	"io"
 	"sync"
 
+	"github.com/restic/chunker"
 	"github.com/restic/restic/internal/restic"
 )
 
@@ -86,6 +87,13 @@ type CachedExtentBlobs struct {
 	Digest  restic.ID
 }
 
+// Bound both the map and its variable-sized ID lists. With 32-byte IDs the
+// lists retain at most 4 MiB, in addition to the table and FIFO keys.
+const (
+	maxCloneEntries = 32 << 10
+	maxCloneBlobIDs = 128 << 10
+)
+
 // CloneExtentCache uses physical mappings as hints. Every hit verifies logical
 // bytes using SHA-256, independent of APFS compression/encryption/mapping
 // semantics. It can save chunking work but does not skip reading data.
@@ -93,14 +101,26 @@ type CloneExtentCache struct {
 	SnapshotDevice uint64
 	mu             sync.RWMutex
 	entries        map[PhysicalExtentKey]CachedExtentBlobs
+	fifo           []PhysicalExtentKey
+	oldest         int
+	blobIDs        int
 	Hits           uint64
 	Saved          uint64
 }
 
 func NewCloneExtentCache() *CloneExtentCache {
 	return &CloneExtentCache{
-		entries: make(map[PhysicalExtentKey]CachedExtentBlobs, 16384),
+		entries: make(map[PhysicalExtentKey]CachedExtentBlobs),
 	}
+}
+
+// ShouldTrack reports whether the archiver should spend time on a clone
+// hint. Up through the minimum chunk size there is only one content ID.
+// A hit still has to read and hash all the bytes, and a miss would hash
+// them twice. Keep the physical extent boundaries for chunking either way.
+func (c *CloneExtentCache) ShouldTrack(dev uint64, ext Extent) bool {
+	return c != nil && dev != 0 && c.SnapshotDevice == dev &&
+		!ext.IsHole && ext.PhysicalOffset > 0 && ext.Length > chunker.MinSize
 }
 
 // Validate checks that the map exactly partitions the logical file without
@@ -149,11 +169,43 @@ func (c *CloneExtentCache) LookupVerified(ctx context.Context,dev uint64,physOff
 	return val,true
 }
 
-func (c *CloneExtentCache) RecordVerified(dev uint64,physOff,length int64,blobs []restic.ID,digest restic.ID) {
-	if dev==0 || c.SnapshotDevice!=dev || physOff<=0 || length<=0 || len(blobs)==0 || digest.IsNull() {return}
-	for _,id:=range blobs {if id.IsNull(){return}}
-	key:=PhysicalExtentKey{DeviceID:dev,PhysicalOffset:physOff,Length:length}
+func (c *CloneExtentCache) RecordVerified(dev uint64, physOff, length int64, blobs []restic.ID, digest restic.ID) {
+	if dev == 0 || c.SnapshotDevice != dev || physOff <= 0 || length <= 0 ||
+		len(blobs) == 0 || len(blobs) > maxCloneBlobIDs || digest.IsNull() {
+		return
+	}
+	for _, id := range blobs {
+		if id.IsNull() {
+			return
+		}
+	}
+	key := PhysicalExtentKey{DeviceID: dev, PhysicalOffset: physOff, Length: length}
 	c.mu.Lock()
-	c.entries[key]=CachedExtentBlobs{BlobIDs:append([]restic.ID(nil),blobs...),Bytes:uint64(length),Digest:digest}
-	c.mu.Unlock()
+	defer c.mu.Unlock()
+
+	if old, ok := c.entries[key]; ok {
+		// Concurrent misses can record the same key. Keep its FIFO slot.
+		if c.blobIDs-len(old.BlobIDs)+len(blobs) > maxCloneBlobIDs {
+			return
+		}
+		c.blobIDs -= len(old.BlobIDs)
+	} else {
+		if c.fifo == nil {
+			c.fifo = make([]PhysicalExtentKey, maxCloneEntries)
+		}
+		for len(c.entries) >= maxCloneEntries || c.blobIDs+len(blobs) > maxCloneBlobIDs {
+			victim := c.fifo[c.oldest]
+			c.blobIDs -= len(c.entries[victim].BlobIDs)
+			delete(c.entries, victim)
+			c.oldest = (c.oldest + 1) % maxCloneEntries
+		}
+		c.fifo[(c.oldest+len(c.entries))%maxCloneEntries] = key
+	}
+
+	// Readers verify outside the lock. Never mutate an earlier entry's
+	// backing array, even after eviction or replacement.
+	ids := make([]restic.ID, len(blobs))
+	copy(ids, blobs)
+	c.entries[key] = CachedExtentBlobs{BlobIDs: ids, Bytes: uint64(length), Digest: digest}
+	c.blobIDs += len(ids)
 }
