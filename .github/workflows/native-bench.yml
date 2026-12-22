@@ -13,7 +13,7 @@ jobs:
       fail-fast: false
       max-parallel: 2
       matrix:
-        scenario: ["smoke","locality","mixed"]
+        scenario: ["legacy-pilot","short","short-single","long","growth-short","growth-long","2tib","scale-100000","scale-500000","legacy-large","legacy-append","legacy-metadata","legacy-mixed","legacy-minimal","scale-10000000","scale-10000000-paced","volume-short","volume-long"]
     runs-on: macos-26
     timeout-minutes: 350
     env:

@@ -139,6 +139,10 @@ def mutate():
         if (d+1)%1000==0: report("mutate",changed,start)
     assert changed==count//10
 
+if stage=="native-mutate" and os.getenv("GITHUB_ACTIONS")=="true" and os.getenv("NATIVE_RUN")=="1":
+    mutate()
+    sys.exit(0)
+
 def snapshots():
     return json.loads(run("snapshots","--json"))
 

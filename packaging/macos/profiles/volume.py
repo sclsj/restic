@@ -81,14 +81,17 @@ class Campaign:
 
     def adapt(self, payload):
         free = self.guard()
-        # Keep 36 GiB at the end of generation. Allow early fixed costs
-        # for the complete set of growth candidates in the active region.
+        # The long profile needs ~13 GiB just to apply the edits
+        # while its original snapshot retains every displaced block.
+        # Active candidates and clone templates are created up front.
+        reserve = (39 if self.profile=="short" else 52)*GiB
+        upfront = (4 if self.profile=="short" else 17)*GiB
         used = self.start_free-free
         fraction = min(1, payload.paths/self.prior)
-        target = 4*GiB + max(0, self.start_free-40*GiB)*fraction
+        target = upfront + max(0, self.start_free-reserve-upfront)*fraction
         excess = used-target
-        level = (3 if excess>2*GiB else 2 if excess>GiB//2 else
-                 1 if excess>0 else -1 if excess < -2*GiB else 0)
+        level = (2 if excess>GiB//2 else 1 if excess>0 else
+                 -1 if excess < -2*GiB else 0)
         if level != payload.pressure or payload.next_probe%100000 == 0:
             record = dict(paths=payload.paths, free=free, used=used, estimated=payload.spent,
                           pressure=level, elapsed=round(time.monotonic()-self.started,1),
@@ -209,6 +212,8 @@ class Campaign:
             stats = {k:float(v) if k=="seconds" else int(v) for k,v in (s.split("=") for s in source)}
             assert stats["files"]==self.current and stats["logical"]==row["logical"]
             if not self.pilot:
+                assert stats["dirs"] == (1315257 if self.profile=="short" else 1361006)
+                assert stats["symlinks"] == (312804 if self.profile=="short" else 336828)
                 assert stats["hardlink_paths"] == (372217 if self.profile=="short" else 371866)
             print("SOURCE",json.dumps(stats))
             self.report["source"] = stats
@@ -244,7 +249,8 @@ class Campaign:
         after_seed = self.disk("after-source")
         self.report.update(background=forest, seed_delta=self.start_free-after_seed,
                            logical_before=sum(initial["logical_before"].values()))
-        assert after_seed >= 27*GiB
+        print("GENERATED", json.dumps(initial),flush=True)
+        assert after_seed >= (27 if self.profile=="short" else 39)*GiB
         self.save()
         # Each live pass needs a distinct daemon which has observed the
         # entire window. One pass may acknowledge and prune its own WAL.
@@ -274,17 +280,21 @@ class Campaign:
             stats = validate()
             self.report.update(payload=stats, logical_after=sum(stats["logical_after"].values()),
                                mutation_delta=before-self.disk("after-edits"))
+            print("MUTATED",json.dumps(stats),flush=True)
             self.save()
             estimates = {LIVE:2000, DISK:2600, SCAN:3000, DIFF:12200}
             pending = []
             for n, mode in trials:
                 remaining = self.deadline-time.monotonic()
-                if schedule=="main" and self.expected and remaining < estimates[mode]*1.13+300:
+                if schedule=="main" and self.expected and (
+                        remaining < estimates[mode]*1.13+300 or self.guard() < 16*GiB):
                     pending.append(f"{n}-{mode}")
                     continue
                 start = time.monotonic()
+                checking = self.expected is None
                 self.trial(n,mode,baseline)
-                estimates[mode] = time.monotonic()-start
+                verification = self.report["source"]["seconds"] if checking else 0
+                estimates[mode] = time.monotonic()-start-verification
             self.report["pending"] = pending
             self.finish(schedule)
         finally:

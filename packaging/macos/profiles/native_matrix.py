@@ -104,6 +104,25 @@ def mixed():
         pair("mixed-"+phase,a,b)
         a=b
 
+def growth(which):
+    invoke("TestNativeGrowthStep","initial",NATIVE_GROWTH=which)
+    a=snapshot()
+    for phase in ["extend","rewrite-grow"]:
+        invoke("TestNativeGrowthStep",phase,NATIVE_GROWTH=which)
+        b=snapshot()
+        pair("growth-"+which+"-"+phase,a,b)
+        pair("growth-"+which+"-"+phase+"-warm",b,snapshot())
+
+def sparse():
+    invoke("TestNativeSparseStep","initial")
+    a=snapshot()
+    for phase in ["rewrite","noop","populate","validate","warm"]:
+        if phase=="rewrite":
+            invoke("TestNativeSparseStep",phase)
+        b=snapshot()
+        pair("2tib-"+phase,a,b,sparse=True)
+        a=b
+
 def measured(variant,seed,mutate,short):
     seed()
     a=snapshot()
@@ -145,6 +164,8 @@ if __name__=="__main__":
     os.chdir(tempfile.mkdtemp(prefix="nativecase-",dir="/private/tmp"))
     if name=="locality":locality()
     elif name=="mixed":mixed()
+    elif name=="2tib":sparse()
+    elif name.startswith("growth-"):growth(name[7:])
     elif name.startswith("legacy-"):legacy(name[7:])
     elif name.startswith("scale-"):scale(int(name.split("-")[1]),name.endswith("paced"))
     elif name=="smoke":
