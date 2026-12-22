@@ -283,19 +283,222 @@ logical length. Count logical holes and allocated blocks separately.
 An overwrite can reserve storage despite retaining logical holes, so
 free-space planning should not assume the cost of a fresh sparse restore.
 
-## What to optimize next
+## Testing how widely changes are spread
 
-1. Measure memory retained by clone extent hints for millions of small,
-   unrelated files. The first full backup peaked above 3 GiB in both
-   trials. Compare the same input with clone handling disabled, then
-   measure a bounded cache against the clone-heavy cases before changing
-   the default.
-2. Test selective changes across fewer directories. Compare the ordinary
-   parent walk, certified event tracking and a conservative grouped event
-   list. Include both the daemon's memory and IPC costs. Keep coverage
-   validation and the safe full-read fallback in every variant.
-3. Retain the exact snapshot comparison as a recovery option. On this
-   small-file mix it costs more than reading metadata for every path.
-   Parent metadata checks have a different safety contract. They can miss
-   changes that preserve every checked field. An invalid event window
-   must never silently switch to trusting those fields.
+The locality test runs 18 successive states of a 10,000-file APFS tree.
+It uses 10 groups of 10 folders containing 100 distinct 32-byte files
+each. Every state uses the same source paths, inodes and timestamps across
+four strategies. Each strategy starts with a separate encrypted repository
+and keeps its own parent chain. The order rotates across states and three
+independent trials.
+
+| Strategy | What it measures |
+| --- | --- |
+| walk | Visit every file and check parent metadata |
+| precise | Supply the changed paths and use the ordinary repository cache |
+| summaries | Use those same paths with encrypted tree, summary and reference caches |
+| coarse | Use the same caches and recursively invalidate every affected leaf |
+
+The test starts with a full backup, fills subtree summaries, checks
+references and measures a warm pass. Then it changes one file and compares
+10, 100 and 1,000 edits grouped together or spread across folders. The
+remaining states cover permission changes, repeated notifications for
+unchanged files, atomic replacements preserving size and modification
+time, rewriting half or all files, exchanging entire directories between
+parents and a final quiet pass.
+
+The test counts file saver starts separately from metadata opens. For
+example, with one edit in each of 100 folders, precise coverage must read
+100 files and recursive leaf coverage must read 10,000. All four published
+roots must match at each step. Each root is independently checked against
+the source. Every repository gets a pack check. The artifact contains
+per-trial JSON and median tables for elapsed time, CPU, file reads, opens,
+allocated bytes, backend traffic and disk. RSS covers all four repositories
+and verification in one process. The timer excludes the cost of discovering
+changes, building the event index, opening and closing caches and checking
+the result. The fixture supplies complete events and deliberately broadens
+them for the coarse case. It does not predict how often macOS will do so.
+
+## Measuring memory separately from total backup cost
+
+The APFS workload job compares three clone cache policies on a million
+unique tiny extent hints. It checks large clone reuse before and after
+filling the cache with unrelated extents. The production cache admits
+extents larger than 512 KiB and keeps up to 32,768 physical keys and
+131,072 blob IDs in insertion order. The IDs occupy at most 4 MiB, plus
+table, key and allocation overhead. Every hit still reads and verifies
+the logical extent. A miss or eviction costs chunking work. It leaves
+physical chunk boundaries and stored file content unchanged.
+
+A second test compares the old and compact event indexes on 1.3 million
+invalidations distributed across 55,000 of 100,000 folders. Both must
+give the expected answers to 520,000 lookups. The test requires at least
+25% less retained heap after GC, excluding the shared input and probes.
+The compact index represents a logical path and its Data-volume spelling
+with one key. It handles the physical root's ancestors, nested prefixes,
+case and Unicode aliases, and recursive events separately. Differential
+tests use the previous implementation as the reference.
+
+A qualifying scale workflow push with `[paired]` also builds the old
+revision `fe00f29d` and the candidate on one hosted Mac. It creates
+500,000 real files once. Both binaries run twice against copies of the
+same empty repository, with a separate clone-disabled control. The first
+old binary's full backup supplies the parent, cache and cursor for every
+incremental. After 50,000 changes the job runs two disk-history trials per
+binary and a parent walk. Reversing the order within each pair helps
+expose runner drift. The workflow checks plan selection, common tree IDs,
+restores, every edited and untouched file and all packs. Peak RSS here is
+for the individual CLI process. It includes startup and publication.
+
+### Results for the bounded clone cache and compact event index
+
+[The hosted isolation tests](https://github.com/sclsj/restic/actions/runs/50972988893/job/157362657740)
+measured the following costs. These are retained Go heap deltas. The tiny
+hint timer covers admission, lookup and recording, excluding the ordinary
+file reads, chunking, blob hashing and repository writes.
+
+| One million tiny hints | Retained MiB | Wall ms | Large hits after tiny hints | Large hits after 32,768 more large hints |
+| --- | ---: | ---: | ---: | ---: |
+| Previous map | 222.1 | 487 | 128/128 | 128/128 |
+| Bounded, every hint admitted | 13.8 | 357 | 0/128 | 0/128 |
+| Bounded, skip tiny hints | 0.8 | 0.84 | 128/128 | 0/128 |
+
+All three policies found 128/128 recent large hints. Skipping tiny hints
+protects older large clones from being displaced by small files. A working
+set larger than the limit still loses reuse opportunities. The mixed trial
+again measured about 4.3 KB of writes for appends with clone handling and
+12.8 MB without it. Single-byte edits cost about 9.74 MB versus 8.79 MB.
+The 2 TiB sparse oracle verified 4,194,680 references on its final pass.
+
+| 1.3 million dirty paths | Keys | Retained MiB | Build ms | 520,000 lookups ms |
+| --- | ---: | ---: | ---: | ---: |
+| Previous | 2,712,012 | 245.5 | 1,724 | 564 |
+| Compact | 1,356,005 | 142.6 | 1,034 | 439 |
+
+Both indexes skipped the same 245,000 probes and required traversal for
+the other 275,000. The compact index saved about 42% of retained memory.
+The incoming event list, daemon memory, IPC decoding and repository index
+are additional costs. The Data-root stream already groups paths within
+a separate budget, so its savings can be smaller.
+
+[The 100,000-file CLI pilot](https://github.com/sclsj/restic/actions/runs/50972988957/job/157362657908)
+selected all four requested plans and produced identical trees with
+3,655,042 packed bytes added per incremental. The live daemon recorded
+16,058 events and no drops. Live backup took 24.01 s, disk replay 15.66 s,
+snapshot comparison 83.37 s and the parent walk 29.12 s. The ranking has
+varied between pilots. All-file verification, sample restores and the
+final pack check passed.
+
+An explicit daemon rejection still requires a full read unless another
+independent supported source such as a verified snapshot comparison is
+available. Generic disk replay supplies no independent evidence that lost
+events are recoverable. The daemon now reports the first observed cause
+of lost coverage, with separate diagnostics for the volume, watch roots,
+retained history floor and delivery boundary. Older clients can continue
+to use the existing full-scan flag.
+
+### Locality results
+
+[Three matched trials](https://github.com/sclsj/restic/actions/runs/50973255417/job/157363522928)
+completed all 216 backups. The following are median archive times in
+milliseconds. Read counts distinguish precise and coarse event coverage.
+
+| State | Walk | Precise | Summaries | Coarse | Precise / coarse reads |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Initial | 564 | 528 | 529 | 568 | 10,000 / 10,000 |
+| Fill | 196 | 76 | 80 | 78 | 0 / 0 |
+| Validate | 176 | 71 | 5 | 5 | 0 / 0 |
+| Warm | 181 | 73 | 4 | 4 | 0 / 0 |
+| One edit | 195 | 87 | 92 | 101 | 1 / 100 |
+| Ten in one folder | 197 | 90 | 20 | 23 | 10 / 100 |
+| Ten in ten folders | 198 | 123 | 123 | 149 | 10 / 1,000 |
+| 100 in one folder | 215 | 91 | 34 | 37 | 100 / 100 |
+| 100 in 100 folders | 204 | 528 | 519 | 658 | 100 / 10,000 |
+| 1,000 in ten folders | 319 | 196 | 189 | 193 | 1,000 / 1,000 |
+| 1,000 in 100 folders | 291 | 567 | 580 | 697 | 1,000 / 10,000 |
+| Permissions only | 187 | 443 | 504 | 698 | 100 / 10,000 |
+| Repeated events, no edits | 192 | 517 | 542 | 675 | 100 / 10,000 |
+| Atomic replacements | 223 | 145 | 163 | 157 | 100 / 1,000 |
+| Rewrite half | 500 | 700 | 684 | 695 | 5,000 / 10,000 |
+| Rewrite all | 710 | 739 | 748 | 739 | 10,000 / 10,000 |
+| Exchange two folders | 252 | 100 | 92 | 110 | 200 / 200 |
+| Quiet after changes | 205 | 66 | 9 | 13 | 0 / 0 |
+
+The first small edit after a quiet pass can need summaries for children
+that were previously covered by a single parent summary. The states
+form a sequence, so compare strategies within a row. For example, the
+one-edit row cannot predict the steady-state cost of repeating one edit.
+
+Spreading 100 edits across all leaves raised metadata opens from 121 to
+10,111 with exact events and summaries. File reads stayed at 100. CPU
+rose from 34 to 557 ms. Coarse coverage pushed CPU to 1,088 ms with
+10,000 reads. Spreading the edits also changed more directory trees.
+The summaries strategy wrote 23,140 bytes for clustered edits and 546,996
+for scattered ones. All strategies had similar upload volumes for a given
+state. The encrypted caches cost about 42 MiB of additional disk at the
+end. Combined peak RSS was 269 to 287 MiB across the three processes.
+
+The results support retaining precise events for as long as the memory
+budget allows. Neither the fraction of changed files nor the number of
+events alone predicts traversal cost. The parent walk is a useful control.
+It cannot replace a required reread after a failed coverage check.
+
+### Paired CLI results
+
+[The 500,000-file comparison](https://github.com/sclsj/restic/actions/runs/50972988957/job/157362658204)
+used one Mac for both versions. The columns below show means of two
+processes per version, with single runs for the two controls. CPU time is
+the sum of user and system time. Peak RSS is the mean of process peaks.
+
+| Path | Wall s | CPU s | Peak RSS MiB | Individual RSS MiB |
+| --- | ---: | ---: | ---: | --- |
+| Previous full | 114.88 | 153.60 | 621.35 | 587.9, 654.8 |
+| New full | 106.54 | 149.15 | 436.50 | 463.3, 409.7 |
+| New full, clone handling disabled | 98.97 | 141.62 | 414.10 | 414.1 |
+| Previous disk history | 55.86 | 49.62 | 314.85 | 327.0, 302.7 |
+| New disk history | 52.55 | 43.67 | 281.95 | 275.8, 288.1 |
+| New parent walk | 68.02 | 59.87 | 260.00 | 260.0 |
+
+Full backup peak RSS fell 29.7% on average. Disk-history peak RSS fell
+10.4%. The wall time reductions were 7.3% and 5.9% respectively. Both
+new full runs used less memory than either previous run. Elapsed times
+overlapped, so treat the speed gains as provisional. All five full trees
+matched and each added 83,185,682 packed bytes. All five incrementals
+matched and each added 18,278,753 packed bytes. All five passed the
+all-file oracle, sample restore and encrypted pack check. The parent
+and its event cursor came from the previous binary.
+
+This test uses real snapshots and many unique tiny files. It does not
+measure a 10-million-file peak or a live cloud upload. The 3 GiB Go
+memory target in the larger run, cache eviction, file sizes and the
+repository index prevent a reliable linear memory extrapolation.
+
+### Why scattered edits cost more
+
+[A repeat of the 18 states](https://github.com/sclsj/restic/actions/runs/50974966718/job/157369147991)
+again found a crossover. With 100 edits in one directory, precise events
+and summaries took 41 ms versus 237 ms for the parent walk. With the same
+number of edits across 100 directories the times were 498 and 212 ms.
+
+The event check resolves symlinks for each apparently clean sibling.
+To isolate that cost, an additional probe ran 10,000 checks with one
+dirty file per leaf, once through a normal path and once through a
+symlinked ancestor. The experimental version resolved each leaf directory
+once and appended the known regular filename. Both versions checked
+both path spellings and agreed on every decision.
+
+| Path | Per file, ms | Per parent, ms |
+| --- | ---: | ---: |
+| Direct | 268 | 74 |
+| Symlinked ancestor | 310 | 58 |
+
+These are isolated lookup times. The experiment never authorizes a real
+backup skip. The synthetic tree is stable, every leaf is a regular file
+and all names remain on one volume. A production implementation would
+need to bind the resolved parent to the actual immutable snapshot and
+directory, retain both logical and resolved invalidations, and reject
+ambiguous paths. In particular a live ancestor can change after the
+snapshot was taken. Keep the existing per-file checks until those cases
+are covered. The next useful test would compare mounted snapshots under
+parent replacement, link retargeting, inaccessible live paths and mount
+changes, with a forced reread as the correctness reference.
