@@ -1,0 +1,46 @@
+"""Instrument private calls only in the GitHub Actions test binary."""
+from pathlib import Path
+import os, json, platform, subprocess
+
+assert __debug__ and os.environ["GITHUB_ACTIONS"]=="true" and platform.machine()=="arm64"
+out=Path(os.environ["RUNNER_TEMP"])
+src=Path("internal/apfs/native_diff_darwin.go").resolve()
+build=subprocess.check_output(["sw_vers","-buildVersion"],text=True).strip()
+assert build.startswith(("24","25")) and build.isalnum()
+s=src.read_text()
+assert s.count('build != "21G651"')==1
+s=s.replace('build != "21G651"', 'build != "'+build+'" || os.Getenv("RESTIC_EPHEMERAL_MAC")!="1" || os.Getenv("GITHUB_ACTIONS")!="true"')
+s=s.replace('import "C"','import "C"\nimport ("time";"os")')
+# Measure the complete kernel stream even if the production planner later
+# declines this pair. Buffer each page once, without replaying the kernel.
+before='result, err := buildNativePlan(ctx, a, b, page,'
+assert s.count(before)==1
+s=s.replace(before,"""
+    type sample struct{ in,out uint64; records []nativeRecord }
+    var pages []sample
+    var cursor,last uint64
+    rawStart:=time.Now()
+    var total [4]int
+    for {
+        if err:=ctx.Err(); err!=nil{return nil,err}
+        rows,next,err:=page(cursor)
+        if err!=nil{return nil,err}
+        for _,r:=range rows {
+            if r.id<=last || r.kind<1 || r.kind>3 {return nil,fmt.Errorf("invalid native stream")}
+            last=r.id
+            total[r.kind]++
+        }
+        pages=append(pages,sample{cursor,next,rows})
+        if len(rows)<nativeBatch{break}
+        if next!=last||next<=cursor||len(pages)>4096{return nil,fmt.Errorf("invalid cursor or capacity exceeded")}
+        cursor=next
+    }
+    fmt.Printf("KERNEL ms=%.3f pages=%d added=%d modified=%d deleted=%d\\n",float64(time.Since(rawStart))/1e6,len(pages),total[1],total[2],total[3])
+    replay:=func(c uint64)([]nativeRecord,uint64,error){
+        if len(pages)==0||pages[0].in!=c{return nil,0,fmt.Errorf("invalid page replay")}
+        p:=pages[0];pages=pages[1:];return p.records,p.out,nil
+    }
+    result, err := buildNativePlan(ctx, a, b, replay,""")
+overlay=out/"native_host_darwin.go"
+overlay.write_text(s)
+(out/"native_overlay.json").write_text(json.dumps({"Replace":{str(src):str(overlay)}}))

@@ -126,7 +126,12 @@ func workloadCPU(t *testing.T) int64 {
 
 func workloadRun(t *testing.T, r *repository.Repository, b *workloadBackend, parent *data.Snapshot, opt Options, mode, phase string) (*data.Snapshot, *Summary) {
 	t.Helper()
-	counted := &countingFS{FS: fs.NewLocal()}
+	return measuredRun(t,r,b,parent,opt,mode,phase,fs.NewLocal())
+}
+
+func measuredRun(t *testing.T, r *repository.Repository, b *workloadBackend, parent *data.Snapshot, opt Options, mode, phase string, source fs.FS) (*data.Snapshot, *Summary) {
+	t.Helper()
+	counted := &countingFS{FS: source}
 	arch := New(r, counted, opt)
 	var reads atomic.Uint64
 	arch.StartFile = func(string) { reads.Add(1) }

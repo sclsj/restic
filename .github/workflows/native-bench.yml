@@ -7,13 +7,18 @@ on:
 permissions:
   contents: read
 jobs:
-  preflight:
+  native:
+    name: Native ${{ matrix.scenario }}
     strategy:
       fail-fast: false
+      max-parallel: 2
       matrix:
-        os: [macos-15, macos-26]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 12
+        scenario: ["smoke","locality","mixed"]
+    runs-on: macos-26
+    timeout-minutes: 350
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "12.0"
+      SCENARIO: ${{ matrix.scenario }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -28,5 +33,32 @@ jobs:
             sudo -n launchctl bootstrap system /System/Library/LaunchDaemons/com.apple.backupd.plist
           fi
           sudo -n launchctl kickstart system/com.apple.backupd
-      - name: Verify native paging, open file, add and delete
-        run: sudo -n env GITHUB_ACTIONS=true RESTIC_EPHEMERAL_MAC=1 /usr/bin/python3 -u packaging/macos/native-probe.py
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Build instrumented test binary only
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/native-results"
+          python3 packaging/macos/native-overlay.py
+          go test -overlay="$RUNNER_TEMP/native_overlay.json" -c -o "$RUNNER_TEMP/native.test" ./internal/archiver
+      - name: Benchmark the immutable source pair
+        run: |
+          set -euo pipefail
+          program=packaging/macos/profiles/native_matrix.py
+          scale=control
+          profile="$SCENARIO"
+          case "$SCENARIO" in
+            short|short-single|long) program=packaging/macos/profiles/run.py ;;
+            volume-*) program=packaging/macos/profiles/run.py; scale=volume; profile=${SCENARIO#volume-} ;;
+          esac
+          sudo -n env RESTIC_EPHEMERAL_MAC=1 GITHUB_ACTIONS=true RUNNER_TEMP="$RUNNER_TEMP" GOMEMLIMIT=3GiB MEASURED_SCALE="$scale" NATIVE_RUN=1 MEASURED_MINUTES=326 "$(command -v python3)" -u "$program" "$profile" 2>&1 | tee "$RUNNER_TEMP/native-results/$SCENARIO.log"
+          grep -q '^KERNEL ' "$RUNNER_TEMP/native-results/$SCENARIO.log"
+          grep -E '^(KERNEL|ACQUIRE|PLAN|DECLINED|MATCH|PAIR|MOUNTS)' "$RUNNER_TEMP/native-results/$SCENARIO.log" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: native-${{ matrix.scenario }}
+          path: ${{ runner.temp }}/native-results
+          retention-days: 14
+          if-no-files-found: ignore
