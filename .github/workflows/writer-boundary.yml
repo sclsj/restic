@@ -1,0 +1,35 @@
+name: FSEvents writer boundary
+on:
+  push:
+    branches: [feature/directory-checkpoints]
+    paths:
+      - .github/workflows/writer-boundary.yml
+      - internal/archiver/writer_*
+      - internal/fsevents/writer_*
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  regression:
+    if: "!contains(github.event.head_commit.message, '[probe-only]')"
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Silent successful replay, rejected windows, dependencies, fallback and alias controls
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/writer"
+          go test -race -count=1 -v -run '^Test(WriterHistory.*|DeviceHistoryCoverage|DataReplayFallback|EventDirtyFileAndHardlinkOverrideUnchangedStat|CertifiedIncrementalDifferentialSequence|CertifiedBaselineRejectsUnprovenDelivery)$' ./internal/fsevents ./internal/archiver 2>&1 | tee "$RUNNER_TEMP/writer/regression.log"
+          grep -q 'PASS: TestWriterHistoryUnixSeconds' "$RUNNER_TEMP/writer/regression.log"
+          grep -q 'PASS: TestWriterHistorySuccessfulButSilent' "$RUNNER_TEMP/writer/regression.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: writer-regression
+          path: ${{ runner.temp }}/writer

@@ -172,7 +172,7 @@ func (opts *BackupOptions) AddFlags(f *pflag.FlagSet) {
 	if runtime.GOOS == "darwin" {
 		f.StringVar(&opts.APFSSnapshotVolume, "apfs-snapshot-volume", apfs.DefaultDataVolume, "APFS volume for tmutil localsnapshot (default: /System/Volumes/Data)")
 		f.BoolVar(&opts.KeepAPFSSnapshotOnErr, "keep-apfs-snapshot-on-error", true, "retain pinned APFS snapshot on interruption so --resume can continue without restarting")
-		f.BoolVar(&opts.UseFSEvents, "use-fsevents", false, "accelerate incremental backups via restic fseventsd or direct macOS /.fseventsd disk history")
+		f.BoolVar(&opts.UseFSEvents, "use-fsevents", false, "accelerate incremental backups with FSEvents (open or mapped writes may be reported late, use --force for a full reread)")
 		f.BoolVar(&opts.FSEventsBootstrap, "fsevents-bootstrap", false, "on the first Data volume scan, trust matching parent file metadata while walking every directory")
 		f.BoolVar(&opts.DisableMetadataCache, "no-apfs-metadata-cache", false, "disable encrypted backup tree, summary and reference caches")
 		f.StringVar(&opts.FSEventsSocket, "fsevents-socket", fsevents.DefaultUserSocketPath(), "Unix domain socket path for restic fseventsd")
@@ -970,6 +970,9 @@ func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, te
 
 		if !gopts.JSON {
 			printer.P("fsevents [%s]: %s\n", fseventsPlan.Mode, fseventsPlan.Reason)
+			if fseventsDirtyIndex != nil {
+				printer.P("FSEvents may report changes to open or memory-mapped files late. For a full directory walk use --use-fsevents=false --apfs-snapshot-diff=false. Use --force for a full content reread.\n")
+			}
 		}
 
 		// If daemon wasn't running and --fsevents-autostart is enabled, start a detached

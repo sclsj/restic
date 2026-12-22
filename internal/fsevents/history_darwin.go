@@ -153,8 +153,10 @@ import (
 	"unsafe"
 )
 
-// cfAbsoluteTimeEpoch is 2001-01-01 00:00:00 UTC (CoreFoundation CFAbsoluteTime reference date).
-var cfAbsoluteTimeEpoch = time.Date(2001, 1, 1, 0, 0, 0, 0, time.UTC)
+// The device history API takes Unix seconds despite its CFAbsoluteTime type.
+func deviceHistorySeconds(t time.Time) float64 {
+	return float64(t.Unix()) + float64(t.Nanosecond())/1e9
+}
 
 // GetCurrentEventID queries macOS CoreServices for the current monotonic 64-bit FSEvents ID.
 func GetCurrentEventID() uint64 {
@@ -178,14 +180,13 @@ func GetVolumeUUID(path string) (string, error) {
 
 // LookupEventIDBeforeTime queries macOS's on-disk /.fseventsd database for the last
 // FSEventStreamEventId recorded on path's volume before timestamp t.
-// This allows incremental backups even when restic fseventsd was never running, by
-// anchoring replay to the parent restic snapshot's timestamp.
+// This is diagnostic only. A time lookup cannot attest a parent boundary.
 func LookupEventIDBeforeTime(path string, t time.Time) (uint64, error) {
 	var st syscall.Stat_t
 	if err := syscall.Stat(path, &st); err != nil {
 		return 0, fmt.Errorf("fsevents: stat %q: %w", path, err)
 	}
-	cfTime := C.CFAbsoluteTime(t.UTC().Sub(cfAbsoluteTimeEpoch).Seconds())
+	cfTime := C.CFAbsoluteTime(deviceHistorySeconds(t))
 	id := uint64(C.fsEventsLastIdBeforeTime(C.dev_t(st.Dev), cfTime))
 	return id, nil
 }
