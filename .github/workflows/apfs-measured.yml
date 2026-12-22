@@ -1,0 +1,61 @@
+name: Measured APFS incremental profiles
+on:
+  push:
+    branches: [feature/directory-checkpoints]
+    paths:
+      - .github/workflows/apfs-measured.yml
+      - packaging/macos/profiles/**
+      - internal/archiver/apfs_measured_darwin_test.go
+      - internal/archiver/apfs_growth_darwin_test.go
+      - internal/fsevents/data_replay_darwin_test.go
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  profiles:
+    runs-on: macos-latest
+    timeout-minutes: 100
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [short, short-single, long, growth-and-replay]
+    env:
+      GOMEMLIMIT: 3GiB
+      PROFILE: ${{ matrix.profile }}
+      MACOSX_DEPLOYMENT_TARGET: "12.0"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Build on the disposable Mac
+        run: |
+          df -h "$RUNNER_TEMP"
+          go test -c -o "$RUNNER_TEMP/measured.test" ./internal/archiver
+      - name: Compare matched first and warm passes with a full-read oracle
+        if: matrix.profile != 'growth-and-replay'
+        run: python3 -u packaging/macos/profiles/run.py "$PROFILE"
+      - name: Check valid and rejected event histories separately
+        if: matrix.profile == 'growth-and-replay'
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/profiles"
+          log="$RUNNER_TEMP/profiles/history.log"
+          RESTIC_TEST_DATA_REPLAY_SCALE=1040000 go test -count=1 -v -run '^TestDataReplayFallback$' ./internal/fsevents | tee "$log"
+          test "$(grep -c 'DATA_REPLAY case=.* prefix_events=1040000 ' "$log")" -eq 3
+      - name: Compare large file extensions with earlier writes
+        if: matrix.profile == 'growth-and-replay'
+        run: |
+          set -euo pipefail
+          log="$RUNNER_TEMP/profiles/growth.log"
+          RESTIC_TEST_APFS_WORKLOAD=growth /usr/bin/time -l "$RUNNER_TEMP/measured.test" \
+            -test.run '^TestAPFSGrowth$' -test.timeout 15m -test.v 2>&1 | tee "$log"
+          test "$(grep -c 'GROWTH_ORACLE mode=' "$log")" -eq 9
+          test "$(grep -c 'WORKLOAD mode=growth-' "$log")" -eq 10
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: measured-${{ matrix.profile }}
+          path: ${{ runner.temp }}/profiles

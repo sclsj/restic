@@ -208,6 +208,10 @@ func verifyWorkload(t *testing.T, r *repository.Repository, snap *data.Snapshot,
 		if n.Type != data.NodeTypeFile || n.Size != uint64(info.Size()) {
 			t.Fatalf("size/type mismatch %s", path)
 		}
+		st := info.Sys().(*syscall.Stat_t)
+		if n.Links != uint64(st.Nlink) || (st.Nlink > 1 && n.Inode != st.Ino) {
+			t.Fatalf("hard link identity mismatch %s", path)
+		}
 		f, err := os.Open(path)
 		if err != nil {
 			return err

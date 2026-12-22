@@ -239,38 +239,46 @@ func goFSEventsHistoryCallback(
 		fl := uint32(flags[i])
 		id := uint64(ids[i])
 
-		if fl&(FlagEventIdsWrapped|FlagKernelDropped|FlagUserDropped|FlagRootChanged) != 0 {
-			hc.fullReq = true
+		var p string
+		if fl&FlagHistoryDone == 0 {
+			p = C.GoString(paths[i])
 		}
-		if fl&FlagHistoryDone != 0 {
-			hc.historyDone = true
-			hc.doneOnce.Do(func() { close(hc.doneCh) })
-			continue
-		}
+		hc.collectEvent(id, fl, p)
+	}
+}
 
-		p := C.GoString(paths[i])
-		if id > hc.lastID {
-			hc.lastID = id
+// collectEvent runs under hc.mu in the native callback.
+func (hc *historyCollector) collectEvent(id uint64, fl uint32, p string) {
+	if fl&(FlagEventIdsWrapped|FlagKernelDropped|FlagUserDropped|FlagRootChanged) != 0 {
+		hc.fullReq = true
+	}
+	if fl&FlagHistoryDone != 0 {
+		hc.historyDone = true
+		hc.doneOnce.Do(func() { close(hc.doneCh) })
+		return
+	}
+
+	if id > hc.lastID {
+		hc.lastID = id
+	}
+	if hc.device {
+		// Relative streams report mount paths too. The previous and current
+		// mount table are separately invalidated by DataCoverage.
+		if id > 0 && id <= hc.boundary && !hc.historyDone {
+			hc.overlap = true
 		}
-		if hc.device {
-			// Relative streams report mount paths too. The previous and current
-			// mount table are separately invalidated by DataCoverage.
-			if id > 0 && id <= hc.boundary && !hc.historyDone {
-				hc.overlap = true
-			}
-			if id == 0 || hc.fullReq || !hc.devicePaths.addDeviceEvent(p, fl) {
-				hc.fullReq = true
-			}
-			continue
-		}
-		if id == 0 || fl&(FlagMount|FlagUnmount) != 0 {
+		if id == 0 || hc.fullReq || !hc.devicePaths.addDeviceEvent(p, fl) {
 			hc.fullReq = true
 		}
-		if p != "" {
-			hc.dirty[p] |= fl
-		} else {
-			hc.fullReq = true
-		}
+		return
+	}
+	if id == 0 || fl&(FlagMount|FlagUnmount) != 0 {
+		hc.fullReq = true
+	}
+	if p != "" {
+		hc.dirty[p] |= fl
+	} else {
+		hc.fullReq = true
 	}
 }
 
@@ -375,6 +383,18 @@ func replayHistory(ctx context.Context, watchPaths []string, sinceEventID uint64
 	}
 	defer C.histStopStream(stream, queue)
 
+	return hc.finishReplay(ctx, curID, volUUID, expectedVolumeUUID, func() uint64 {
+		// Only certify a boundary sampled before synchronous delivery.
+		finalID := currentID()
+		C.FSEventStreamFlushSync(stream)
+		return finalID
+	}, GetVolumeUUID)
+}
+
+// finishReplay waits for historical delivery and validates the entire window
+// before exposing any collected path, including paths grouped under pressure.
+func (hc *historyCollector) finishReplay(ctx context.Context, curID uint64, volUUID, expectedVolumeUUID string,
+	flush func() uint64, volumeUUID func(string) (string, error)) (*IPCResponse, error) {
 	timeoutCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 
@@ -390,17 +410,15 @@ func replayHistory(ctx context.Context, watchPaths []string, sinceEventID uint64
 		}, fmt.Errorf("fsevents: disk history replay timed out waiting for HistoryDone: %w", timeoutCtx.Err())
 	}
 
-	// Only certify a boundary sampled before synchronous delivery.
-	finalID := currentID()
-	C.FSEventStreamFlushSync(stream)
+	finalID := flush()
 	hc.mu.Lock()
 	defer hc.mu.Unlock()
 	if finalID < curID {
 		hc.fullReq = true
 	}
-	if device != 0 {
+	if hc.device {
 		hc.dirty = hc.devicePaths.paths
-		uuid, err := GetVolumeUUID(apfsDataVolumePrefix)
+		uuid, err := volumeUUID(apfsDataVolumePrefix)
 		if !hc.overlap || err != nil || uuid != expectedVolumeUUID || hc.fullReq {
 			return nil, fmt.Errorf("Data history incomplete (overlap=%t, same volume=%t, unsafe events=%t, paths=%d)", hc.overlap, err == nil && uuid == expectedVolumeUUID, hc.fullReq, len(hc.dirty))
 		}
