@@ -263,7 +263,9 @@ if scale == "volume":
     from volume import Campaign
     job = Campaign(runner, out, variant, prior_count, total, ops, shape)
     payload = Payload(short, job.budget)
+    payload.adapt = job.adapt
     forest = seed(job.guard)
+    payload.adapt = None
     job.compare(forest, payload.stats(), lambda: mutate(check=job.guard), validate)
     sys.exit(0)
 

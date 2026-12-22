@@ -79,6 +79,25 @@ class Campaign:
             raise RuntimeError(f"{self.stage} exhausted runner time budget")
         return free
 
+    def adapt(self, payload):
+        free = self.guard()
+        # Keep 36 GiB at the end of generation. Allow early fixed costs
+        # for the complete set of growth candidates in the active region.
+        used = self.start_free-free
+        fraction = min(1, payload.paths/self.prior)
+        target = 4*GiB + max(0, self.start_free-40*GiB)*fraction
+        excess = used-target
+        level = (3 if excess>2*GiB else 2 if excess>GiB//2 else
+                 1 if excess>0 else -1 if excess < -2*GiB else 0)
+        if level != payload.pressure or payload.next_probe%100000 == 0:
+            record = dict(paths=payload.paths, free=free, used=used, estimated=payload.spent,
+                          pressure=level, elapsed=round(time.monotonic()-self.started,1),
+                          counts=dict(payload.counts))
+            print("ALLOCATION",json.dumps(record),flush=True)
+            with (self.out/"allocation.jsonl").open("a") as f:
+                print(json.dumps(record), file=f)
+        payload.pressure = level
+
     def save(self):
         self.report["min_free"] = self.minimum
         (self.out/"results.json").write_text(json.dumps(self.report, indent=2))

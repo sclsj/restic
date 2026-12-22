@@ -164,6 +164,10 @@ class Payload:
         self.spent = 0
         self.random_bytes = 0
         self.serial = 0
+        self.pressure = 0
+        self.adapt = None
+        self.paths = 0
+        self.next_probe = 10000
 
     def _sizes(self, op, links):
         if links > 1:
@@ -231,12 +235,23 @@ class Payload:
         dense = size <= 65536
         if op == "unchanged":
             dense = size <= MiB
-            if 4096 < size <= MiB:
+            # The APFS container's observed free space controls the next
+            # batch. Shared blocks and deferred allocation make byte charges
+            # alone insufficient. Prefer real content in each small file.
+            if self.pressure >= 2 and size > 4096:
+                dense = False
+            if self.pressure >= 3:
+                dense = False
+            if 4096 < size <= MiB and dense:
                 # A mixture of independent copies and actual APFS clones.
                 # Never use an editable file as a template.
                 key = size, self.serial % 4
                 source = self.templates.get(key)
                 divisor = 4 if size <= 65536 else 64
+                if self.pressure == 1:
+                    divisor *= 8
+                elif self.pressure == -1:
+                    divisor //= 2
                 if source is None:
                     self.templates[key] = path
                 elif self.rng.randrange(divisor) or self.spent + cost > self.budget - 6*GiB:
@@ -245,7 +260,7 @@ class Payload:
                     self.counts["cloned"] += 1
                     self.counts["cloned_logical"] += size
                     return
-            if self.spent + cost > self.budget - 4*GiB:
+            if self.spent + cost > self.budget - 5*GiB:
                 dense = False
         elif op == "grew":
             dense = self.short or size <= MiB
@@ -263,18 +278,33 @@ class Payload:
                 # Bound source writes, retaining data at both ends of
                 # large files. Use actual holes, never a zero-filled write.
                 stripe = 4*MiB if op == "grew" and size > 16*MiB else 4096
-                if size >= 4*stripe and self.spent + 3*stripe < self.budget - 3*GiB:
+                # Establish EOF before writing stripes. Do not extend a
+                # short write across a large gap and assume it stayed sparse.
+                f.truncate(size)
+                if op == "unchanged" and self.pressure >= 2:
+                    if self.pressure == 2 and self.spent + 4096 < self.budget-5*GiB:
+                        self._charge(4096)
+                        self._write(f, min(size,4096))
+                        self.counts["head_only"] += 1
+                    else:
+                        self.counts["hole_only"] += 1
+                elif size >= 4*stripe and self.spent + 3*stripe < self.budget - 5*GiB:
                     self._charge(2*stripe + 4096)
                     self._write(f, stripe, op == "grew")
                     f.seek(size-stripe)
                     self._write(f, stripe, op == "grew")
                 else:
-                    f.truncate(size)
                     self.counts["hole_only"] += 1
+                if size > MiB:
+                    self.counts["sparse_allocated_over_mib"] += os.fstat(f.fileno()).st_blocks*512
                 self.counts["sparse"] += 1
                 self.counts["sparse_logical"] += size
 
     def create(self, path, op, links=1):
+        self.paths += links
+        if self.adapt is not None and self.paths >= self.next_probe:
+            self.adapt(self)
+            self.next_probe += 10000
         old, new = self._sizes(op, links)
         if op != "added":
             self.before[op] += old*links

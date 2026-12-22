@@ -502,3 +502,250 @@ snapshot was taken. Keep the existing per-file checks until those cases
 are covered. The next useful test would compare mounted snapshots under
 parent replacement, link retargeting, inaccessible live paths and mount
 changes, with a forced reread as the correctness reference.
+
+## Measured short and long intervals
+
+The `Measured APFS incremental profiles` workflow adds two representative
+cases alongside the stress tests. The short observation compares two
+immutable Data snapshots 77 seconds apart. The longer observation compares
+the second snapshot with a live tree about ten days later. The latter is
+approximate. The source was active and some metadata was inaccessible.
+Unpaired branches were withheld from the change counts. Neither observation
+supplies a certified stream of changes or a trace of bytes actually written.
+
+| Input | Short | Long |
+| --- | ---: | ---: |
+| Selected regular paths at the newer endpoint | 9,065,282 | 9,268,755 |
+| Added | 52 | 232,340 |
+| Replaced inode | 56 | 52,281 |
+| Grew / shrank | 60 / 3 | 821 / 127 |
+| Same size with different mtime | 82 | 4,933 |
+| Only ctime differed among the checked fields | 1 | 50,958 |
+| Removed | 2 | 27,517 |
+| Directories added / removed | 14 / 4 | 56,639 / 1,825 |
+| Parents with current candidates | 142 | 84,669 |
+| Grandparents of candidates | 76 | 23,656 |
+| Candidates in all-changed parents | 95 | 305,845 |
+| Candidates in newly created parents | 34 | 207,559 |
+| Clean siblings in candidate parents | 176,647 | 343,996 |
+| Regular paths exposed including ancestors | 177,316 | 697,003 |
+| Unchanged multiply linked paths exposed | 49,255 | 50,126 |
+| Directories visited, including the root | 254 | 105,692 |
+| Total entries reached with precise marks | 204,876 | 890,840 |
+
+### Fixture design
+
+The two TSV files under `packaging/macos/profiles` contain aggregate
+counts. The optional reducer `aggregate.py` reads the anonymous directory
+table from the handoff and omits directories without comparable endpoints
+due to read errors. It propagates activity to ancestors, then groups
+identical shapes at each depth. Directory IDs and relationships are
+discarded. No original names, event identifiers, timestamps, file contents
+or cloud access are needed to run the tests.
+
+The slot column denotes a removed directory (0), a new directory without
+or with direct candidates (1 or 2), or a persistent directory without or
+with direct candidates (3 or 4). The next five columns are the required
+numbers of active children of those respective types. The driver assigns
+synthetic names to matching slots at each depth with a fixed shuffle. This
+preserves the joint distribution of active depth, fanout, operations and
+sibling counts but changes the particular ancestry of individual branches.
+
+Each clean child subtree outside the active region is represented by one
+directory with a single clean file. That gives 204,184 current regular
+files for short and 745,122 for long. The active paths are at full scale.
+The unaffected background is much smaller. A parent walk, recursive
+invalidation, cold summary construction or forced reread here is cheaper
+than on the full volume. Do not extrapolate those times or choose a backup
+strategy from the reduced tree's change percentage. The other nine- and
+ten-million-file workloads remain separate scale controls.
+
+Most data is deterministic 32-byte content. Nonregular entries use
+synthetic symlinks. Inode changes are modeled as atomic replacements,
+growth as extension, and ctime changes as a mix of chmod and same-length
+writes restoring mtime. These are possible causes of the metadata
+observations. The endpoint scan cannot identify the original operations.
+
+The short case includes four same-size changes in a depth-nine directory
+with 146,113 regular paths and 49,252 unchanged multiply linked paths.
+It runs once with the remaining edits alone and again with all edits
+against the same parent. A separate matched fixture replaces hard links
+with independent files holding identical bytes. Groups are synthetic
+pairs with a final triple if needed. The long case includes 6,869 changes
+and 47,686 unchanged multiply linked paths among 151,264 files in the
+widest directory. It puts 2,986 additional linked names among the new
+files there. The observation did not identify their original link groups.
+
+### Comparisons and checks
+
+Each fixture creates an initial encrypted repository, then a quiet pass.
+Every strategy gets an APFS copy-on-write fork of that same parent and
+cache. A new process runs each sample. Walk uses ordinary parent metadata,
+precise supplies file-level marks, summaries adds tree and reference
+caches, and coarse recursively marks the direct parents of file changes.
+The test supplies shallow marks for the active directories. No event
+capture or actual replay latency is included. The long case rotates
+the order of the first passes. Each warm pass uses the new parent and
+zero subsequent edits, in reverse strategy order.
+
+All first-pass roots must match a forced content reread. That reference
+also verifies source names, contents, permissions, modification times,
+link counts, hard-link inodes and symlink targets. All repositories are
+checked for pack integrity. Warm passes must leave the tree unchanged
+and add no data blobs. The driver checks actual metadata opens and file
+starts against the precise model. Raw logs, JSON and tables are available
+in the workflow artifacts. Wall time and CPU measure the archive call.
+RSS is the process peak and includes setup. The forced process also
+includes verification in its RSS. Event-index construction is timed
+separately.
+
+### Large-file and replay controls
+
+[Growth and failure controls](https://github.com/sclsj/restic/actions/runs/50997038520/job/157440885989)
+exercise the growth bins above 256 MiB separately from the tiny-file
+topology test. The profiles preserve the counts, combined old and new
+lengths and maximum final length within each bin. The individual splits,
+payloads and placement of writes are synthetic. The short case uses two
+dense files. The long case uses six files up to 1 GiB and four above
+1 GiB with sparse gaps and deterministic data stripes to bound runner
+writes. These ten files span 40,349,802,718 logical bytes at the newer
+endpoint. They represent the upper tail of growth, not all 64.13 GiB of
+candidate data. Both variants fork the same original repository. The
+second variant keeps the extension and also edits old bytes. Every stored
+chunk is checked against its logical range and both forks get pack checks.
+
+| Synthetic growth | Combined growth bytes | Archive s | Sent bytes |
+| --- | ---: | ---: | ---: |
+| Short, extend only | 51,824 | 3.55 | 2,473,903 |
+| Short, also edit old bytes | 51,824 | 4.17 | 6,863,683 |
+| Long, extend only | 813,456,562 | 1.06 | 140,068,383 |
+| Long, also edit old bytes | 813,456,562 | 0.99 | 170,937,121 |
+
+All four subsequent quiet passes started zero file reads. The differences
+in sparse allocation and input contents make these timings unsuitable
+for predicting cloud throughput. The short case also illustrates why a
+small extension can still require processing much more data.
+
+The separate Data-volume replay regression delivers synthetic records
+through the production collector, grouping algorithm and resolver. With
+1,040,000 records it grouped paths 11 times and retained 51,279 entries
+before the final decision. A clean history selected disk replay. An empty
+device-relative path followed by further valid delivery and HistoryDone
+still forced a full scan. An expired deadline did the same. Neither
+failure exposed any dirty entries or authorized daemon pruning. Collection
+including generation took 1.95 to 2.25 s. The injected deadline excludes
+the actual 15-second wait. No real event journal is read by this test.
+
+### Results with the reduced background
+
+[Run 50997038520](https://github.com/sclsj/restic/actions/runs/50997038520)
+matched every incremental root to its independently checked reread. These
+are individual measurements on three different hosted Macs. The unit of
+comparison is a pair of modes **within** one fixture. Times are seconds.
+
+| Fixture and mode | First wall | First CPU | Peak MiB | File starts | Quiet follow-up wall | Follow-up starts |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Short, walk | 15.64 | 13.19 | 553.0 | 254 | 12.41 | 0 |
+| Short, precise | 19.89 | 20.23 | 614.9 | 49,509 | 14.63 | 49,259 |
+| Short, summaries | 22.10 | 22.15 | 635.2 | 49,509 | 14.87 | 49,259 |
+| Short, coarse | 25.47 | 34.49 | 677.7 | 202,488 | 14.11 | 49,259 |
+| Short, single-link summaries | 20.80 | 17.69 | 574.1 | 254 | 2.01 | 0 |
+| Long, walk | 135.89 | 147.53 | 690.0 | 341,460 | 79.84 | 0 |
+| Long, precise | 117.17 | 129.82 | 882.7 | 391,586 | 52.50 | 53,112 |
+| Long, summaries | 211.04 | 157.11 | 894.9 | 391,586 | 46.90 | 53,112 |
+| Long, coarse | 193.67 | 202.51 | 845.1 | 744,491 | 49.91 | 53,112 |
+
+Suppressing just the four wide-directory edits still led to 204,876 opens
+and 49,509 starts on the linked tree. The single-link control went from
+58,544 opens and 250 starts to 204,876 opens and 254 starts with those
+edits. Hard links alone can prevent the clean-subtree shortcut. Any
+optimization must account for changes through an alias outside the
+directory, including an alias outside the selected source. A quiet pass
+which rereads linked content can still save zero data blobs.
+
+### Full-volume CLI protocol
+
+The separate `Measured APFS volume CLI` workflow uses aggregate histograms
+to populate the untouched background as well. One hosted Mac owns each
+profile. A non-writing traversal checks path counts, histogram feasibility,
+link quotas and byte sums before setup. A tiny disposable pilot then tests
+the real CLI, APFS snapshots, daemon, disk history, full scan, comparison
+of two snapshots, pack checks and streaming source oracle on this runner.
+Pilot results are stored separately.
+
+The active rows retain the measured joint distributions. Quiet rows are
+synthesized from marginal file-width bins, file counts by depth, directory
+counts, child fanouts, links and coarse exposure. The generator may move
+shallow files to the nearest reachable depth or distribute excess child
+directories among available parents. The longer observation has 17 missing
+histogram rows, represented by empty directories. The artifact records
+actual depth distributions. Unknown inode groupings use pairs or triples.
+Symlinks represent other entries and all targets and names are synthetic.
+No endpoint records or external credentials are required.
+
+The size model preserves operation counts, aggregate growth by bin and
+the upper tail of growing files. Within-bin lengths and edit positions
+are synthetic. Unchanged files above 64 GiB are capped and the residual
+bytes spread across the upper bin. Small files use dense content and a
+mix of independent allocations and APFS clones. Large files use real holes
+with data stripes. Some files can be entirely sparse under disk pressure.
+Random content is bounded so that the local encrypted repository can fit.
+These choices affect deduplication, CPU and bytes sent. Local backend bytes
+are useful for comparing the strategies on one fixture, and cannot predict
+a cloud upload volume.
+
+The CLI creates a full backup and a quiet incremental to establish the
+parent and both kinds of history. Each live trial has its own watcher
+running before the parent boundary, so pruning one journal cannot change
+another trial. The generator applies the measured changes once and paces
+them to reduce event drops. The time intervals describe the input changes.
+The simulation does not age the event database for ten days. Test rejected
+history separately with the replay controls above.
+
+Every first pass starts from the same repository and cache at the same
+paths via mandatory APFS clonefile calls. A warm pass immediately follows
+using the first pass as parent with no further mutations. The second round
+rotates order. No filesystem cache purge is attempted. A first pass is not
+a cold boot. A snapshot comparison alone previously took 79 minutes for
+ten million small files. The driver forecasts remaining time before each
+pair and assigns excess work to fresh jobs. Their baselines are rebuilt
+from the same recipe. Compare tree IDs only within a single runner.
+
+Every successful pass must publish against its specified parent with exact
+regular-file and logical-byte totals. A warm pass must leave the root
+unchanged and add zero data blobs. The streaming verifier compares the
+first incremental tree to the quiescent source, including names, modes,
+ownership, timestamps, link identities, lengths, symlink targets and
+content hashes. It skips source I/O only for entire chunks independently
+confirmed as holes, checking each against the correct zero hash. All other
+roots must match that verified content-addressed root. Every working copy
+passes `check --read-data` before deletion. A fallback cannot supply a
+timing for an unavailable plan.
+
+The build uses a counters-only Go overlay generated on the hosted Mac.
+The CLI wall timer, process CPU and peak RSS include planning and startup.
+Source counters cover snapshot opens, metadata paths, Lstat calls, archive
+file starts, chunk input, clone verification and both sides of snapshot
+comparison. They measure application requests, including cache hits at the
+OS layer. Backend counts are local loads and saves after restic caching.
+The verifier and pack checks run outside those timers. Artifacts contain
+metrics and synthetic logs only.
+
+The driver reserves 38 GiB of initial free space for metadata, repository,
+cache, verification and unexpected growth. It checks actual volume free
+space during generation and execution, requires at least 16 GiB before
+each fork, and stops below 9 GiB. The disk log pairs free bytes with APFS
+snapshot counts before and after each trial and after deleting the working
+copy. It never credits file deletion as reclaimed space. Source free-space
+deltas include metadata and any unrelated runner activity. The verifier's
+per-path block sum counts aliases and shared clone blocks repeatedly.
+Neither value alone measures the unique physical size of shared files.
+
+The first generation attempts on both fixtures reached the 9 GiB guard
+despite the block estimate. Generation now samples actual free space every
+10,000 paths, varying the rate of independent dense writes, cloning and
+sparse allocation for the background. It reserves extra space for edits
+and leaves candidate growth sizes intact. The allocation log records the
+difference between the estimated block charge and the observed change
+on the volume. Different runners may therefore have different physical
+payloads even when their logical byte totals match.
