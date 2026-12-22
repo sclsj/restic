@@ -128,6 +128,8 @@ func workloadRun(t *testing.T, r *repository.Repository, b *workloadBackend, par
 	t.Helper()
 	counted := &countingFS{FS: fs.NewLocal()}
 	arch := New(r, counted, opt)
+	var reads atomic.Uint64
+	arch.StartFile = func(string) { reads.Add(1) }
 	b.uploads.Store(0)
 	b.uploaded.Store(0)
 	b.loads.Store(0)
@@ -159,10 +161,13 @@ func workloadRun(t *testing.T, r *repository.Repository, b *workloadBackend, par
 		}
 		return err
 	}))
-	t.Logf("WORKLOAD mode=%s phase=%s ms=%.3f cpu_ms=%.3f allocated=%d opens=%d logical=%d new_data=%d blobs=%d puts=%d sent=%d gets=%d received=%d clone_hits=%d clone_bytes=%d ref_hits=%d ref_misses=%d disk=%d", mode, phase, elapsed.Seconds()*1000, float64(cpu)/1e6, after.TotalAlloc-before.TotalAlloc, counted.opens.Load(), sum.ProcessedBytes, sum.DataSizeInRepo, sum.DataBlobs, b.uploads.Load(), b.uploaded.Load(), b.loads.Load(), b.loaded.Load(), hits, saved, refHits, refMisses, disk)
+	t.Logf("WORKLOAD mode=%s phase=%s ms=%.3f cpu_ms=%.3f allocated=%d opens=%d reads=%d logical=%d new_data=%d blobs=%d puts=%d sent=%d gets=%d received=%d clone_hits=%d clone_bytes=%d ref_hits=%d ref_misses=%d disk=%d", mode, phase, elapsed.Seconds()*1000, float64(cpu)/1e6, after.TotalAlloc-before.TotalAlloc, counted.opens.Load(), reads.Load(), sum.ProcessedBytes, sum.DataSizeInRepo, sum.DataBlobs, b.uploads.Load(), b.uploaded.Load(), b.loads.Load(), b.loaded.Load(), hits, saved, refHits, refMisses, disk)
 	// Reload the published snapshot. Validation I/O is outside the measurement.
 	published, err := data.LoadSnapshot(t.Context(), r, id)
 	workloadOK(t, err)
+	if parent != nil && (published.Parent == nil || *published.Parent != *parent.ID()) {
+		t.Fatal("published with the wrong parent")
+	}
 	if *published.Tree != *snap.Tree {
 		t.Fatal("published a different tree")
 	}

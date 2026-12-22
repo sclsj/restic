@@ -21,3 +21,10 @@ for mode in cached metadata ordinary events clone sparse stat read; do run "$mod
 for mode in sparse clone read cached stat events ordinary metadata; do run "$mode" 3; done
 [[ $failed == 0 ]] || exit 1
 python3 packaging/macos/report-workload.py "$out"
+
+for round in 1 2 3; do
+  RESTIC_TEST_APFS_WORKLOAD=locality RESTIC_LOCALITY_ROUND="$round" \
+    /usr/bin/time -l "$RUNNER_TEMP/workload.test" -test.run '^TestAPFSLocality$' \
+    -test.timeout 8m -test.v 2>&1 | tee "$out/locality-$round.log"
+done
+python3 packaging/macos/report-locality.py "$out"
