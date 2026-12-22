@@ -75,6 +75,26 @@ restic (--use-fs-snapshot), including pinned snapshots retained on interruption
 		},
 	}
 
-	cmd.AddCommand(listCmd, cleanupCmd)
+	diffCmd := &cobra.Command{
+		Use:               "diff OLD_MOUNT NEW_MOUNT",
+		Short:             "Inspect two existing read-only Data snapshot mounts using the experimental native APFS diff",
+		Args:              cobra.ExactArgs(2),
+		DisableAutoGenTag: true,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if volumePath != apfs.DefaultDataVolume {
+				return fmt.Errorf("native diff requires the Data volume")
+			}
+			stats, err := apfs.InspectNative(cmd.Context(), args[0], args[1])
+			if err != nil {
+				return err
+			}
+			if globalOptions.JSON {
+				return json.NewEncoder(globalOptions.Term.OutputWriter()).Encode(stats)
+			}
+			fmt.Fprintf(globalOptions.Term.OutputWriter(), "APFS XID %d -> %d: %d new, %d modified, %d deleted, %d unresolved IDs, %d paths, %d extra link names across both views\n", stats.EarlierXID, stats.LaterXID, stats.Added, stats.Modified, stats.Deleted, stats.Unresolved, stats.Paths, stats.ExtraLinks)
+			return nil
+		},
+	}
+	cmd.AddCommand(listCmd, cleanupCmd, diffCmd)
 	return cmd
 }

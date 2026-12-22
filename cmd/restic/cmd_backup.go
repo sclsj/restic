@@ -120,6 +120,7 @@ type BackupOptions struct {
 	APFSSparse            bool
 	APFSCloneDedupe       bool
 	APFSSnapshotDiff      bool
+	APFSNativeDiff        bool
 	StorageProfile        string
 	ExcludeTMExcluded     bool
 	PreventSleep          bool
@@ -179,6 +180,7 @@ func (opts *BackupOptions) AddFlags(f *pflag.FlagSet) {
 		f.BoolVar(&opts.FSEventsAutoStart, "fsevents-autostart", true, "automatically start a detached restic fseventsd background daemon if not running when --use-fsevents is enabled")
 		f.BoolVar(&opts.APFSSparse, "apfs-sparse", true, "skip APFS sparse zero holes via SEEK_DATA/SEEK_HOLE without hashing or uploading zeros")
 		f.BoolVar(&opts.APFSCloneDedupe, "apfs-clone-dedupe", true, "reuse chunk IDs for APFS clone extents after logical SHA-256 verification")
+		f.BoolVar(&opts.APFSNativeDiff, "apfs-native-diff", false, "use experimental native snapshot changes for a one-file-system APFS Data backup")
 		f.BoolVar(&opts.APFSSnapshotDiff,"apfs-snapshot-diff",false,"compare prior and current APFS snapshots locally when event history cannot certify changes; cache authenticated repository trees locally")
 		f.BoolVar(&opts.ExcludeTMExcluded, "exclude-tm-excluded", true, "honor macOS Time Machine exclusion xattrs (com.apple.metadata:com_apple_backup_excludeItem)")
 		f.BoolVar(&opts.PreventSleep, "prevent-sleep", true, "acquire IOKit IOPMAssertion to prevent macOS idle sleep during backup")
@@ -355,6 +357,14 @@ func (opts BackupOptions) canResume() bool {
 
 // Check returns an error when an invalid combination of options was set.
 func (opts BackupOptions) Check(gopts global.Options, args []string) error {
+	if opts.APFSNativeDiff {
+		if err := validateNativeOptions(opts); err != nil {
+			return err
+		}
+		if err := apfs.NativeSupported(); err != nil {
+			return errors.Fatal(err.Error())
+		}
+	}
 	if opts.FSEventsBootstrap && (!opts.UseFSEvents || !opts.UseFsSnapshot || !opts.ExcludeOtherFS || opts.IgnoreInode || opts.IgnoreCtime || opts.Force || opts.WithAtime || opts.RequireResume) {
 		return errors.Fatal("--fsevents-bootstrap requires --use-fsevents --use-fs-snapshot --one-file-system and strict file identity checks without --force, --with-atime or --require-resume")
 	}
@@ -604,6 +614,10 @@ func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, te
 		}
 	}
 
+	if opts.APFSNativeDiff && (len(targets) != 1 || targets[0] != apfs.DefaultDataVolume) {
+		return errors.Fatal("--apfs-native-diff requires the exact /System/Volumes/Data target")
+	}
+
 	timeStamp := time.Now()
 	backupStart := timeStamp
 	if opts.TimeStamp != "" {
@@ -642,7 +656,7 @@ func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, te
 	}
 	defer unlock()
 	if repo.Cache()!=nil {opts.cacheExclusionBase=repo.Cache().BaseDir()}
-	if runtime.GOOS == "darwin" && opts.UseFsSnapshot && (opts.APFSSnapshotDiff || opts.UseFSEvents) && !opts.DryRun && !opts.DisableMetadataCache {
+	if runtime.GOOS == "darwin" && opts.UseFsSnapshot && (opts.APFSNativeDiff || opts.APFSSnapshotDiff || opts.UseFSEvents) && !opts.DryRun && !opts.DisableMetadataCache {
 		if err := repo.EnableBackupTreeCache(); err != nil {
 			printer.E("warning: local metadata cache unavailable: %v", err)
 		}
@@ -981,6 +995,23 @@ func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, te
 		}
 	}
 
+	var native *nativeBackup
+	var nativeWalkIDs map[uint64]struct{}
+	if opts.APFSNativeDiff && apfsHandle != nil && resumeSnapName == "" {
+		native, dataCoverage, err = prepareNativeBackup(ctx, opts, repo, apfsHandle, apfsCursorVolumeUUID, targets, parentSnapshot)
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if err != nil {
+			printer.E("apfs [native]: full read required (%v)\n", err)
+		} else {
+			fseventsDirtyIndex, nativeWalkIDs = native.index, native.walk
+			if !gopts.JSON {
+				printer.P("apfs [native]: %s\n", native.description)
+			}
+		}
+	}
+
 	// A local APFS diff is a fallback, not a replacement for certified event history.
 	// It can establish clean paths without downloading repository trees to compare
 	// source metadata. Previous repository references are still checked by archiver.
@@ -1123,8 +1154,9 @@ func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, te
 		ResumeJournal:      resumeJournal,
 		ReferenceCache:     referenceCache,
 		FSEventsDirtyIndex: fseventsDirtyIndex,
+		NativeWalkIDs:      nativeWalkIDs,
 		BootstrapParent:    bootstrapParent,
-		ForceReadFiles:     !bootstrapParent && runtime.GOOS == "darwin" && (opts.UseFSEvents || (apfsHandle != nil && opts.APFSSnapshotDiff)) && fseventsDirtyIndex == nil,
+		ForceReadFiles:     !bootstrapParent && runtime.GOOS == "darwin" && (opts.UseFSEvents || opts.APFSNativeDiff || (apfsHandle != nil && opts.APFSSnapshotDiff)) && fseventsDirtyIndex == nil && nativeWalkIDs == nil,
 	})
 	arch.SelectByName = selectByNameFilter
 	arch.Select = selectFilter
@@ -1254,6 +1286,19 @@ func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, te
 		}
 	}
 
+	if native != nil && complete && !opts.DryRun && ctx.Err() == nil {
+		var parentID restic.ID
+		if parentSnapshot != nil && parentSnapshot.ID() != nil {
+			parentID = *parentSnapshot.ID()
+		}
+		published := snapshotDiffPublicationID(id, parentID, opts.SkipIfUnchanged, complete, opts.DryRun)
+		if !published.IsNull() {
+			if err := native.publish(ctx, repo, apfsHandle, dataCoverage, published); err != nil {
+				printer.E("warning: native APFS baseline not saved: %v\n", err)
+			}
+		}
+	}
+
 	// Bind the actual APFS source to the exact successfully published parent.
 	// The OS may purge this source later; that causes a safe fallback.
 	if snapshotDiffPath!="" && fsevents.ValidateSourceCoverage(snapshotDiffTargets)==nil {
@@ -1282,7 +1327,7 @@ func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, te
 		sh, sm := repo.BackupSummaryCacheStats()
 		printer.P("apfs summary cache: %d hits, %d misses (512 MiB combined metadata limit)\n", sh, sm)
 	}
-	if (opts.UseFSEvents || opts.APFSSnapshotDiff) && repo.Cache()!=nil && !gopts.JSON {
+	if (opts.APFSNativeDiff || opts.UseFSEvents || opts.APFSSnapshotDiff) && repo.Cache()!=nil && !gopts.JSON {
 		s:=repo.Cache().UpstreamReadStats()
 		printer.P("repository upstream reads: %d load calls, %d list calls; pack=%d index=%d snapshot=%d other=%d bytes\n",s.LoadCalls,s.ListCalls,s.PackBytes,s.IndexBytes,s.SnapshotBytes,s.OtherBytes)
 	}

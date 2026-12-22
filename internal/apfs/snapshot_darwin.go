@@ -57,6 +57,7 @@ type SnapshotConfig struct {
 	MountBaseDir    string
 	ExistingUUID    string // required when resuming a snapshot
 	ExistingName    string // Optional: re-mount an existing snapshot when resuming an interrupted backup
+	PreserveExistingMount bool // Leave an already mounted comparison source in place.
 	KeepOnInterrupt bool   // Preserve snapshot on SIGINT/network drop so backup remains resumable
 	MessageHandler  func(msg string, args ...any)
 }
@@ -243,7 +244,7 @@ func CreateOrResumeSnapshot(ctx context.Context, cfg SnapshotConfig) (*SnapshotH
 		MountPoint:  mountPoint,
 		CreatedAt:   time.Now(),
 		pinFD:       pinFD,
-		keepOnClose: cfg.KeepOnInterrupt,
+		keepOnClose: cfg.KeepOnInterrupt || (cfg.PreserveExistingMount && !mountedByUs),
 		msgf:        msgf,
 	}
 
@@ -255,13 +256,21 @@ func CreateOrResumeSnapshot(ctx context.Context, cfg SnapshotConfig) (*SnapshotH
 // diskutil emits a plist; use Apple's plutil to decode it without relying
 // on human-readable output formatting. Unrecognized formats fail closed.
 func listSnapshotUUIDs(ctx context.Context, volume string) (map[string]string, error) {
+	raw, err := snapshotInventory(ctx, volume)
+	if err != nil {
+		return nil, err
+	}
+	return parseSnapshotUUIDs(raw)
+}
+
+func snapshotInventory(ctx context.Context, volume string) ([]byte, error) {
 	raw, err := exec.CommandContext(ctx, "/usr/sbin/diskutil", "apfs", "listSnapshots", "-plist", volume).Output()
 	if err != nil { return nil, fmt.Errorf("apfs: list snapshot UUIDs: %w", err) }
 	cmd := exec.CommandContext(ctx, "/usr/bin/plutil", "-convert", "json", "-o", "-", "-")
 	cmd.Stdin = bytes.NewReader(raw)
 	out, err := cmd.Output()
 	if err != nil { return nil, fmt.Errorf("apfs: decode snapshot plist: %w", err) }
-	return parseSnapshotUUIDs(out)
+	return out, nil
 }
 
 var snapshotUUIDPattern = regexp.MustCompile(`^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$`)

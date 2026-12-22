@@ -1,0 +1,46 @@
+name: Native APFS diff
+on:
+  push:
+    branches: [feature/native-apfs-diff]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: macos-15
+    timeout-minutes: 25
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "12.0"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Exercise planner, archive equivalence, fallback and parent binding
+        run: |
+          set -euo pipefail
+          go test -count=1 -v -run '^TestNative' ./internal/apfs ./internal/archiver ./cmd/restic
+          go test -count=1 -run '^Test(SnapshotDiff|PersistentSnapshotIdentity|DataEventSelection|DeviceHistoryCoverage|APFSRemount|BackupSelectionFingerprint|SnapshotDiffPublicationID|EventDirtyFile|CertifiedIncrementalDifferentialSequence|Bootstrap)' ./internal/apfs ./internal/archiver ./internal/fsevents ./cmd/restic
+          CGO_ENABLED=0 go test -run '^TestNative' ./internal/apfs ./cmd/restic
+      - name: Build Monterey binaries and check CLI without creating snapshots
+        run: |
+          set -euo pipefail
+          bash packaging/macos/build-macos12.sh
+          cli=./dist-macos12/restic-macos
+          "$cli" backup --help | grep -- '--apfs-native-diff'
+          "$cli" apfs-snapshots diff --help
+          if "$cli" apfs-snapshots diff / / > "$RUNNER_TEMP/rejected" 2>&1; then
+            echo "Unexpected native operation on unverified OS"
+            exit 1
+          fi
+          grep -E 'untested native APFS ABI|native APFS diff requires a supported' "$RUNNER_TEMP/rejected"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: restic-native-apfs-macos
+          path: dist-macos12/restic-macos
+          retention-days: 7
+          if-no-files-found: error
