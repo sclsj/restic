@@ -8,7 +8,7 @@ import (
 )
 
 // The independent slow oracle uses the former boundary-aware prefix rule.
-// Exact/ancestor membership is held fixed: only the recursive lookup changes.
+// Build both aliases explicitly so the oracle is independent of compact keys.
 func TestRecursiveIndexMatchesPrefixOracle(t *testing.T) {
 	rng := rand.New(rand.NewSource(8157))
 	for round := 0; round < 80; round++ {
@@ -24,15 +24,16 @@ func TestRecursiveIndexMatchesPrefixOracle(t *testing.T) {
 			events = append(events, DirtyEntry{Path: "/"})
 		}
 		index := NewDirtyPathIndex(events)
+		oracle := legacyDirtyIndex(events)
 		for j := 0; j < 200; j++ {
 			p := fmt.Sprintf("/Users/alice/d%d/sub%d/child", rng.Intn(100), rng.Intn(8))
 			if j%3 == 0 {
 				p = "/System/Volumes/Data" + p
 			}
 			n := dirtyPathKey(normalizeSnapPath(p))
-			_, ancestor := index.paths[n]
+			_, ancestor := oracle[n]
 			want := !ancestor
-			for prefix, deep := range index.paths {
+			for prefix, deep := range oracle {
 				if !deep {
 					continue
 				}
@@ -55,6 +56,7 @@ func BenchmarkDirtyPathIndexLookup(b *testing.B) {
 			entries[i] = DirtyEntry{Path: fmt.Sprintf("/Users/alice/dirty%d", i), MustScanSubDirs: true}
 		}
 		index := NewDirtyPathIndex(entries)
+		oracle := legacyDirtyIndex(entries)
 		p := "/Users/alice/clean/subfolder/file"
 		b.Run(fmt.Sprintf("events=%d/ancestor-map", n), func(b *testing.B) {
 			b.ReportAllocs()
@@ -68,7 +70,7 @@ func BenchmarkDirtyPathIndexLookup(b *testing.B) {
 			b.ReportAllocs()
 			for b.Loop() {
 				norm := dirtyPathKey(normalizeSnapPath(p))
-				for prefix, deep := range index.paths {
+				for prefix, deep := range oracle {
 					if !deep {
 						continue
 					}

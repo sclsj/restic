@@ -25,16 +25,18 @@ const (
 )
 
 var dataVolumeKey = dirtyPathKey(apfsDataVolumePrefix)
+var dataVolumeChildPrefix = dataVolumeKey + "/"
 
 // DirtyPathIndex holds the dirty paths and all their ancestors. Membership
 // means traversal is required. A true value also covers every descendant.
 type DirtyPathIndex struct {
 	paths      map[string]bool
 	entryCount int
+	checkRaw   bool
 }
 
 func newDirtyPathIndex(count int) *DirtyPathIndex {
-	return &DirtyPathIndex{paths: make(map[string]bool, count*2)}
+	return &DirtyPathIndex{paths: make(map[string]bool, count)}
 }
 
 func NewDirtyPathIndex(entries []DirtyEntry) *DirtyPathIndex {
@@ -69,22 +71,25 @@ func (idx *DirtyPathIndex) addEntry(e DirtyEntry) {
 		return
 	}
 	norm := dirtyPathKey(normalizeSnapPath(e.Path))
+	if norm == dataVolumeKey || norm == "/" {
+		addPath("/", true)
+		return
+	}
+	// Each event invalidates both p and /System/Volumes/Data+p. Store p
+	// once. Strip exactly one prefix so nested names remain distinct.
+	if strings.HasPrefix(norm, dataVolumeChildPrefix) {
+		norm = norm[len(dataVolumeKey):]
+	}
+	// The key itself can be under a nested Data prefix, or recursively
+	// invalidate /System or /System/Volumes. In either case a physical
+	// query must also check its original spelling. Prefix lookalikes only
+	// enable this extra lookup, never an invalidation.
+	idx.checkRaw = idx.checkRaw || strings.HasPrefix(norm, dataVolumeKey) || strings.HasPrefix(dataVolumeKey, norm)
+
 	// Treat both explicit MustScanSubDirs and ItemRenamed as recursive subtree scans
 	// so moved/renamed directories never leave stale or missing descendants.
 	mustScan := e.MustScanSubDirs || (e.Flags&(flagMustScanBit|flagItemRenamedBit|flagItemIsDirBit) != 0)
 	addPath(norm, mustScan)
-
-	// macOS 12 APFS firmlink normalization: CoreServices may report events under
-	// "/System/Volumes/Data/Users/..." while restic archives "/Users/..." (or vice versa).
-	// Indexing both forms guarantees clean-subtree checks never miss firmlinked mutations.
-	if norm == dataVolumeKey || norm == "/" {
-		addPath("/", true)
-	} else if strings.HasPrefix(norm, dataVolumeKey+"/") {
-		stripped := strings.TrimPrefix(norm, dataVolumeKey)
-		addPath(stripped, mustScan)
-	} else if norm != "/" {
-		addPath(dataVolumeKey+norm, mustScan)
-	}
 }
 
 // EntryCount returns the number of dirty entries recorded in this index.
@@ -107,15 +112,31 @@ func (d *DirtyPathIndex) ShouldSkipDir(snPath string) bool {
 	if norm == "" || norm == "/" || norm == dataVolumeKey {
 		return false
 	}
-	if _, ok := d.paths[norm]; ok {
+	// Every physical alias has /System and /System/Volumes as ancestors.
+	// Check these before stripping so a query for Data/System doesn't
+	// inherit membership from the implied /System ancestor.
+	if d.entryCount > 0 && len(norm) < len(dataVolumeKey) && strings.HasPrefix(dataVolumeKey, norm+"/") {
 		return false
+	}
+	if strings.HasPrefix(norm, dataVolumeChildPrefix) {
+		if d.checkRaw && d.requiresScan(norm) {
+			return false
+		}
+		norm = norm[len(dataVolumeKey):]
+	}
+	return !d.requiresScan(norm)
+}
+
+func (d *DirtyPathIndex) requiresScan(norm string) bool {
+	if _, ok := d.paths[norm]; ok {
+		return true
 	}
 	for cur := path.Dir(norm); ; cur = path.Dir(cur) {
 		if d.paths[cur] {
-			return false
+			return true
 		}
 		if cur == "/" {
-			return true
+			return false
 		}
 	}
 }
