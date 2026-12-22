@@ -1,0 +1,120 @@
+name: FSEvents open writer experiment
+on:
+  push:
+    branches: [experiments/fsevents-open-writer-20261222]
+permissions: {}
+jobs:
+  measure:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-26]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 4
+    steps:
+      - name: Observe live notifications and new device replay streams
+        shell: bash
+        run: |
+          set -eu
+          cd "$GITHUB_WORKSPACE"
+          sw_vers
+          uname -mrs
+          cat > observe.c <<'SOURCE'
+          #include <CoreServices/CoreServices.h>
+          #include <dispatch/dispatch.h>
+          #include <sys/stat.h>
+          #include <sys/mman.h>
+          #include <unistd.h>
+          #include <fcntl.h>
+          #include <stdatomic.h>
+          #include <stdio.h>
+          #include <stdlib.h>
+          #include <string.h>
+          #include <assert.h>
+          #define N 4
+          static const char *names[N]={"append","overwrite","mapped","closed"};
+          static const char *base;
+          static dev_t device;
+          static dispatch_queue_t queue;
+          typedef struct {
+              _Atomic unsigned exact[N],parent[N],unsafe,history,marker;
+              _Atomic unsigned long long anchor;
+          } Events;
+          static void callback(ConstFSEventStreamRef s,void *opaque,size_t n,void *vp,const FSEventStreamEventFlags flags[],const FSEventStreamEventId ids[]){
+              Events *r=opaque; char **paths=vp;
+              for(size_t i=0;i<n;i++){
+                  unsigned f=flags[i]; if(f&0x2e)r->unsafe|=f;
+                  if(f&kFSEventStreamEventFlagHistoryDone){r->history=1;continue;}
+                  const char *p=strstr(paths[i],base); if(!p)continue;
+                  p+=strlen(base); if(*p=='/')p++;
+                  if(!strcmp(p,"barrier"))r->anchor=ids[i];
+                  if(!strcmp(p,"sentinel"))r->marker|=f;
+                  for(int k=0;k<N;k++){
+                      size_t l=strlen(names[k]); if(strncmp(p,names[k],l))continue;
+                      if(!strcmp(p+l,"/data"))r->exact[k]|=f;
+                      if(!p[l] || !strcmp(p+l,"/"))r->parent[k]|=f;
+                  }
+              }
+          }
+          static FSEventStreamRef start(Events *r,FSEventStreamEventId since){
+              const void *v[]={CFSTR("")};
+              CFArrayRef ar=CFArrayCreate(NULL,v,1,&kCFTypeArrayCallBacks);
+              FSEventStreamContext ctx={0,r,NULL,NULL,NULL};
+              FSEventStreamRef s=FSEventStreamCreateRelativeToDevice(NULL,callback,&ctx,device,ar,since,0.05,kFSEventStreamCreateFlagFileEvents|kFSEventStreamCreateFlagWatchRoot|kFSEventStreamCreateFlagNoDefer|kFSEventStreamCreateFlagFullHistory);
+              CFRelease(ar);assert(s);FSEventStreamSetDispatchQueue(s,queue);assert(FSEventStreamStart(s));return s;
+          }
+          static void fence(void *x){}
+          static void flush(FSEventStreamRef s){FSEventStreamFlushSync(s);dispatch_sync_f(queue,NULL,fence);}
+          static void stop(FSEventStreamRef s){FSEventStreamStop(s);FSEventStreamInvalidate(s);dispatch_sync_f(queue,NULL,fence);FSEventStreamRelease(s);}
+          static void show(const char *label,Events *r){
+              printf("%s history=%u unsafe=%x sentinel=%x",label,r->history,r->unsafe,r->marker);
+              for(int k=0;k<N;k++)printf(" %s=%x/%x",names[k],r->exact[k],r->parent[k]);
+              puts("");
+          }
+          static void replay(const char *label,unsigned long long since){
+              Events e={0};FSEventStreamRef s=start(&e,since);
+              for(int i=0;i<100 && !e.history;i++)usleep(50000);
+              flush(s);stop(s);show(label,&e);
+          }
+          static void mark(const char *p){int fd=open(p,O_CREAT|O_EXCL|O_WRONLY,0600);assert(fd>=0);assert(write(fd,"x",1)==1);assert(close(fd)==0);}
+          int main(void){
+              setbuf(stdout,NULL);
+              char dir[]="fsevents-open-writer-XXXXXX";base=mkdtemp(dir);assert(base&&chdir(base)==0);
+              struct stat sb;assert(stat(".",&sb)==0);device=sb.st_dev;
+              queue=dispatch_queue_create("test.fsevents",DISPATCH_QUEUE_SERIAL);
+              int files[N];char p[128];
+              for(int k=0;k<N;k++){
+                  assert(mkdir(names[k],0700)==0);snprintf(p,sizeof p,"%s/data",names[k]);
+                  int f=open(p,O_CREAT|O_RDWR|O_EXCL,0600);assert(f>=0&&ftruncate(f,16384)==0&&close(f)==0);
+                  files[k]=open(p,O_RDWR);assert(files[k]>=0);
+              }
+              char *mm=mmap(NULL,16384,PROT_READ|PROT_WRITE,MAP_SHARED,files[2],0);assert(mm!=MAP_FAILED);
+              Events live={0};FSEventStreamRef s=start(&live,kFSEventStreamEventIdSinceNow);
+              sleep(2);mark("barrier");sleep(2);flush(s);assert(live.anchor);
+              unsigned long long anchor=live.anchor;
+              show("baseline",&live);
+              for(int k=0;k<N;k++){live.exact[k]=0;live.parent[k]=0;}
+              for(int k=0;k<N;k++){
+                  off_t off=k==0?16384:0;
+                  if(k==2){mm[0]='x';assert(msync(mm,16384,MS_SYNC)==0);}
+                  else assert(pwrite(files[k],"x",1,off)==1);
+                  assert(fsync(files[k])==0);
+                  char ch=0;assert(pread(files[k],&ch,1,off)==1&&ch=='x');
+              }
+              assert(close(files[3])==0);mark("sentinel");sleep(6);flush(s);
+              show("live-open",&live);replay("replay-open",anchor);
+              sleep(2);flush(s);show("live-still-open",&live);
+              assert(munmap(mm,16384)==0);
+              for(int k=0;k<3;k++)assert(close(files[k])==0);
+              sleep(3);flush(s);stop(s);show("live-after-close-cumulative",&live);
+              replay("replay-after-close",anchor);
+              printf("Hex flags are file/parent. Modified=1000, created=100, HistoryDone tracked separately. All four data mutations verified before close.\n");
+              return (live.unsafe||!live.marker||!(live.exact[3]&0x1000))?2:0;
+          }
+          SOURCE
+          clang -std=c11 -D_DARWIN_C_SOURCE -Wall -framework CoreServices -framework CoreFoundation observe.c -o observe
+          for trial in 1 2; do
+            echo "Trial $trial"
+            sudo -n ./observe
+          done
+
