@@ -35,6 +35,7 @@ type IPCResponse struct {
 	MinEventID           uint64       `json:"min_event_id,omitempty"`
 	VolumeUUID           string       `json:"volume_uuid,omitempty"`
 	FullScanRequired     bool         `json:"full_scan_required"`
+	CoverageFailure      string       `json:"coverage_failure,omitempty"`
 	HistoryDone          bool         `json:"history_done,omitempty"`
 	ReplayedAfterRestart bool         `json:"replayed_after_restart,omitempty"`
 	Mode                 string       `json:"mode,omitempty"`

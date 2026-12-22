@@ -175,6 +175,7 @@ type Daemon struct {
 	events               []EventRecord
 	dirty                map[string]uint32
 	fullReq              bool
+	coverageFailure      string // first observed failure of this watch epoch
 	queriedThrough       uint64 // highest successfully delivered query boundary in this epoch
 	replayedAfterRestart bool
 	historyDone          bool
@@ -340,9 +341,44 @@ func (d *Daemon) writeJournalRecord(rec EventRecord) error {
 	}
 	if err != nil {
 		d.journalFailed = true
-		d.fullReq = true
+		d.rejectCoverage(failureJournal)
 	}
 	return err
+}
+
+// Called with d.mu held, or during single-threaded startup. Keep the first
+// failure even if later callbacks or journal writes fail for other reasons.
+func (d *Daemon) rejectCoverage(reason string) {
+	d.fullReq = true
+	if d.coverageFailure == "" {
+		d.coverageFailure = reason
+	}
+}
+
+func (d *Daemon) checkEvent(flags uint32, id uint64, path string) {
+	switch {
+	case flags&FlagEventIdsWrapped != 0:
+		d.rejectCoverage(failureWrapped)
+	case flags&FlagKernelDropped != 0:
+		d.rejectCoverage(failureKernelDrop)
+	case flags&FlagUserDropped != 0:
+		d.rejectCoverage(failureUserDrop)
+	case flags&FlagRootChanged != 0:
+		d.rejectCoverage(failureRoot)
+	case flags&(FlagMount|FlagUnmount) != 0:
+		d.rejectCoverage(failureMount)
+	case flags&FlagHistoryDone != 0:
+		return // The history marker itself needs neither a path nor an ID.
+	case id == 0:
+		d.rejectCoverage(failureZeroID)
+	case path == "":
+		d.rejectCoverage(failureEmptyPath)
+	}
+	if flags&(FlagEventIdsWrapped|FlagRootChanged|FlagMount|FlagUnmount) != 0 ||
+		(flags&FlagHistoryDone == 0 && (id == 0 || path == "")) {
+		// A cursor commit cannot repair an ambiguous source or ordering.
+		d.journalFailed = true
+	}
 }
 
 func (d *Daemon) markHistoryReady() {
@@ -373,6 +409,7 @@ func goFSEventsCallback(
 		id := uint64(ids[i])
 
 		if fl&FlagHistoryDone != 0 {
+			d.checkEvent(fl, id, "")
 			d.markHistoryReady()
 			continue
 		}
@@ -385,14 +422,7 @@ func goFSEventsCallback(
 				d.lastID = id
 			}
 		}
-		if p == "" || id == 0 || fl&(FlagEventIdsWrapped|FlagKernelDropped|FlagUserDropped|FlagRootChanged|FlagMount|FlagUnmount) != 0 {
-			d.fullReq = true
-			if p == "" || id == 0 || fl&(FlagEventIdsWrapped|FlagRootChanged|FlagMount|FlagUnmount) != 0 {
-				// The watched source identity/ordering is no longer proven. Only
-				// a fresh epoch can clear this failure, not a cursor commit.
-				d.journalFailed = true
-			}
-		}
+		d.checkEvent(fl, id, p)
 		if p != "" {
 			d.dirty[p] |= fl
 			rec := EventRecord{Kind: "event", EventID: id, Path: p, Flags: fl, UnixNS: now}
@@ -446,6 +476,7 @@ func (d *Daemon) Run(ctx context.Context) error {
 			// A new durable epoch supersedes an invalid old one. Its floor still
 			// rejects every older baseline, and HistoryDone is required separately.
 			d.fullReq = false
+			d.coverageFailure = ""
 		} else {
 			_ = d.journal.Close()
 			return fmt.Errorf("fsevents: no valid kernel event boundary")
@@ -547,6 +578,7 @@ func (d *Daemon) handleClient(conn net.Conn, stream C.FSEventStreamRef) {
 
 	d.mu.Lock()
 	var resp IPCResponse
+	resp.CoverageFailure = d.coverageFailure
 
 	switch req.Op {
 	case "status":

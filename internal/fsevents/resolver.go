@@ -195,15 +195,12 @@ func ResolveIncrementalPlan(ctx context.Context, req ResolveRequest, deps Resolv
 		return fallback(reason, false)
 	}
 	sinceID := req.SavedCursor.EventID
-	validResponse := func(resp *IPCResponse) bool {
-		return resp != nil && !resp.FullScanRequired && resp.HistoryDone &&
-			resp.VolumeUUID == curUUID && resp.CurrentEventID >= curKernelID &&
-			resp.CurrentEventID >= sinceID
-	}
 	if deps.QueryDaemon != nil {
 		if resp, err := deps.QueryDaemon(ctx, sinceID, curUUID); err == nil && resp != nil {
-			if !validResponse(resp) || resp.MinEventID > sinceID || !coversTargets(resp.WatchPaths, req.Targets) {
-				return fallback("daemon cannot establish complete event coverage", true)
+			// A reported drop can affect macOS's persistent history as well.
+			// A successful HistoryDone on another stream cannot repair it.
+			if reason := coverageRejection(resp, curUUID, curKernelID, sinceID, req.Targets, true); reason != "" {
+				return fallback("daemon cannot establish complete event coverage ("+reason+")", true)
 			}
 			mode := ModeLiveDaemon
 			if resp.ReplayedAfterRestart || resp.Mode == string(ModeInterruptedDaemon) {
@@ -226,8 +223,8 @@ func ResolveIncrementalPlan(ctx context.Context, req ResolveRequest, deps Resolv
 		if err != nil {
 			return fallback(fmt.Sprintf("on-disk event replay unavailable (%v)", err), false)
 		}
-		if !validResponse(resp) {
-			return fallback("on-disk replay cannot establish complete event coverage", false)
+		if reason := coverageRejection(resp, curUUID, curKernelID, sinceID, req.Targets, false); reason != "" {
+			return fallback("on-disk replay cannot establish complete event coverage ("+reason+")", false)
 		}
 		// Disk history may contain coarse directory events; recursively
 		// invalidate every reported path rather than miss changed descendants.
