@@ -1,0 +1,32 @@
+name: Native snapshot benchmark
+on:
+  push:
+    branches: [bench/native-apfs-matrix]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+jobs:
+  preflight:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-26]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Prepare disposable Mac
+        run: |
+          sw_vers
+          uname -mrs
+          df -h /private/tmp
+          sudo -n launchctl enable system/com.apple.backupd
+          if ! sudo -n launchctl print system/com.apple.backupd >/dev/null; then
+            sudo -n launchctl bootstrap system /System/Library/LaunchDaemons/com.apple.backupd.plist
+          fi
+          sudo -n launchctl kickstart system/com.apple.backupd
+      - name: Verify native paging, open file, add and delete
+        run: sudo -n env GITHUB_ACTIONS=true RESTIC_EPHEMERAL_MAC=1 /usr/bin/python3 -u packaging/macos/native-probe.py
