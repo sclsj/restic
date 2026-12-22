@@ -1,0 +1,49 @@
+"""Disposable checkout only. Keep production planning, traversal and publication."""
+from pathlib import Path
+import os
+
+assert os.getenv("GITHUB_ACTIONS") == "true"
+
+
+def edit(file, old, new):
+    p = Path(file)
+    s = p.read_text()
+    assert s.count(old) == 1, old
+    p.write_text(s.replace(old, new))
+
+
+snap = "internal/apfs/snapshot_darwin.go"
+key = "func CreateOrResumeSnapshot(ctx context.Context, cfg SnapshotConfig) (*SnapshotHandle, error) {"
+edit(snap, key, key + '''
+    if os.Getenv("PIN") != "" {
+        cfg.KeepOnInterrupt = true
+        cfg.ExistingName, cfg.ExistingUUID = os.Getenv("END_NAME"), os.Getenv("END_UUID")
+    }''')
+key = "func (h *SnapshotHandle) MarkCompleted() {"
+edit(snap, key, key + ' if os.Getenv("PIN") != "" { return };')
+edit(snap, "return handle, nil", r'''fmt.Printf("ENDPOINT %s %s %s\n",handle.Name,handle.UUID,handle.MountPoint)
+    return handle, nil''')
+hist = "internal/fsevents/history_darwin.go"
+edit(hist, '"runtime/cgo"', '"runtime/cgo"\n\t"os"')
+key = "return replayHistory(ctx, paths, since, uuid, C.dev_t(st.Dev))"
+edit(hist, key, r'''if root := os.Getenv("CONTROLLED"); root != "" {
+        fmt.Println("CONTROLLED successful replay")
+        return &IPCResponse{VolumeUUID:uuid,CurrentEventID:DataEventID(),HistoryDone:true,
+            DirtyPaths: []DirtyEntry{{Path:root+"/sibling/beacon"},{Path:root+"/closed/data"}}},nil
+    }
+    resp,err := replayHistory(ctx, paths, since, uuid, C.dev_t(st.Dev))
+    if resp != nil {
+        fmt.Println("NATIVE replay",resp.HistoryDone,resp.FullScanRequired,len(resp.DirtyPaths))
+        for _,e := range resp.DirtyPaths {
+            if strings.HasPrefix(e.Path, os.Getenv("FIXTURE")+"/") || e.Path == os.Getenv("FIXTURE") || e.Path == apfsDataVolumePrefix {
+                fmt.Println("EVENT",e.Path,e.MustScanSubDirs)
+            }
+        }
+    }
+    return resp,err''')
+edit(hist, '"runtime/cgo"', '"runtime/cgo"\n\t"strings"')
+key = 'next, err := dataCoverage.Baseline(cert, dataBaseline)'
+edit("cmd/restic/cmd_backup.go", key, '''if p:=os.Getenv("RECHECK");p!="" { dataCoverage.RecheckParent(p+"/recheck/excluded") }
+                ''' + key)
+key = "treeNode, names, err := arch.dirToNodeAndEntries(snPath, dir, meta)"
+edit("internal/archiver/archiver.go", key, 'fmt.Println("LISTED",dir)\n\t' + key)

@@ -1,0 +1,67 @@
+name: Silent writers and published incremental integrity
+on:
+  push:
+    branches: [test/legacy-event-silence]
+permissions:
+  contents: read
+jobs:
+  evidence:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-26]
+        probe: [controlled, native, enumeration]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 35
+    env:
+      PROBE: ${{ matrix.probe }}
+      OLD: 17b0bfbd58a2d629b47bff18da7535883ce5f36a
+    steps:
+      - run: |
+          mkdir "$RUNNER_TEMP/evidence"
+          sw_vers | tee "$RUNNER_TEMP/evidence/platform.txt"
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - if: matrix.probe != 'enumeration'
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.OLD }}
+          path: prior
+          persist-credentials: false
+      - if: matrix.probe != 'enumeration'
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: false
+      - if: matrix.probe != 'enumeration'
+        name: Build old writer, instrumented CLI and existing oracle
+        shell: bash
+        run: |
+          set -euo pipefail
+          exec > >(tee "$RUNNER_TEMP/evidence/build.log") 2>&1
+          test "$(git -C prior rev-parse HEAD)" = "$OLD"
+          git rev-parse HEAD
+          python3 packaging/macos/silence/instrument.py
+          (cd prior && go build -o "$RUNNER_TEMP/old" ./cmd/restic)
+          go build -o "$RUNNER_TEMP/new" ./cmd/restic
+          go test -c -o "$RUNNER_TEMP/oracle" ./internal/archiver
+          sudo -n launchctl enable system/com.apple.backupd
+          if ! sudo -n launchctl print system/com.apple.backupd >/dev/null; then
+            sudo -n launchctl bootstrap system /System/Library/LaunchDaemons/com.apple.backupd.plist
+          fi
+          sudo -n launchctl kickstart system/com.apple.backupd
+      - name: Exercise synthetic writers
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo -n env RESTIC_EPHEMERAL_MAC=1 "$(command -v python3)" -u packaging/macos/silence/probe.py "$RUNNER_TEMP" "$PROBE" 2>&1 | tee "$RUNNER_TEMP/evidence/probe.log"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: silence-${{ matrix.os }}-${{ matrix.probe }}
+          path: ${{ runner.temp }}/evidence/
+          retention-days: 14
