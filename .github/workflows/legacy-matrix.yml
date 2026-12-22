@@ -1,0 +1,66 @@
+name: Legacy Data incremental matrix
+on:
+  push:
+    branches: [bench/legacy-data-matrix]
+    paths:
+      - .github/workflows/legacy-matrix.yml
+      - packaging/macos/legacy-matrix.py
+      - internal/archiver/legacy_matrix_darwin_test.go
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: macos-latest
+    timeout-minutes: 352
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        scenario: ${{ fromJSON(contains(github.event.head_commit.message, '[large-matrix]') && '["minimal","large","metadata","mixed"]' || '["pilot"]') }}
+    env:
+      CASE: ${{ matrix.scenario }}
+      OLD: 17b0bfbd58a2d629b47bff18da7535883ce5f36a
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.OLD }}
+          path: prior
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Build both revisions on the Mac and prepare temporary storage
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/metrics"
+          test "$(git -C prior rev-parse HEAD)" = "$OLD"
+          (cd prior && go build -o "$RUNNER_TEMP/old" ./cmd/restic)
+          go build -o "$RUNNER_TEMP/new" ./cmd/restic
+          go test -c -o "$RUNNER_TEMP/oracle" ./internal/archiver
+          { git rev-parse HEAD; git -C prior rev-parse HEAD; go version
+            sw_vers; sysctl hw.memsize hw.ncpu; df -h /private/tmp
+            shasum -a 256 "$RUNNER_TEMP/old" "$RUNNER_TEMP/new"; } | tee "$RUNNER_TEMP/metrics/build.txt"
+          sudo -n launchctl enable system/com.apple.backupd
+          if ! sudo -n launchctl print system/com.apple.backupd >/dev/null; then
+            sudo -n launchctl bootstrap system /System/Library/LaunchDaemons/com.apple.backupd.plist
+          fi
+          sudo -n launchctl kickstart system/com.apple.backupd
+      - name: Generate files, run legacy backup, audit and compare isolated incrementals
+        run: |
+          sudo -n env RESTIC_EPHEMERAL_MAC=1 "$(command -v python3)" -u packaging/macos/legacy-matrix.py "$RUNNER_TEMP" "$CASE"
+      - name: Summarize measurements
+        if: always()
+        run: |
+          if test -f "$RUNNER_TEMP/metrics/summary.md"; then
+            cat "$RUNNER_TEMP/metrics/summary.md" >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: legacy-${{ matrix.scenario }}
+          path: ${{ runner.temp }}/metrics
+          retention-days: 14
