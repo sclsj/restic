@@ -81,9 +81,9 @@ func TestLegacyMatrixOracle(t *testing.T) {
 			if depth == 0 && j < 8 {
 				name := fmt.Sprintf("b%d", j)
 				want := size
-				if s == "large" || s == "pilot" {
+				if s == "large" || s == "pilot" || s == "append" {
 					changed++
-					if j%2 == 1 {
+					if s == "append" || j%2 == 1 {
 						want += size / 4
 					}
 				}

@@ -52,6 +52,9 @@ n, max_gib, factor = {
     "pilot": (20000, .25, 4.5), "minimal": (9000000, 10, 2.3),
     "metadata": (4000000, 19, 2.3), "mixed": (3000000, 16, 2.3),
     "large": (500000, 18, 6.8),
+    # Each byte of source needs one byte in the old repository, then
+    # a quarter byte each for the append and the new encrypted pack.
+    "append": (250000, 30, 2.55),
 }[case]
 initial_free = free()
 while n > 100000 and initial_free - 15 - n * 7000 / GiB < 2 * factor:
@@ -145,11 +148,11 @@ def generate():
 def mutate():
     count = 0
     start = time.monotonic()
-    if case in ("large", "pilot"):
+    if case in ("large", "pilot", "append"):
         for j in range(8):
             path = src / f"b{j}"
             with path.open("r+b") as f:
-                if j % 2:
+                if case == "append" or j % 2:
                     f.seek(0, 2)
                     fill(f, size // 4, j+20)
                 else:
@@ -159,7 +162,7 @@ def mutate():
                         f.seek(offset)
                         f.write(rng.randbytes(MiB))
             count += 1
-    if case != "large":
+    if case not in ("large", "append"):
         for d in range(n // 100):
             path = folder(d)
             edits = 25
@@ -330,10 +333,12 @@ if case in ("large", "pilot"):
     modes.append(("clone", new, [], "scan"))
 if case in ("metadata", "mixed"):
     modes.append(("reread", new, ["--use-fsevents"], "full-scan-fallback"))
-rotation = {"minimal": 0, "large": 1, "metadata": 2, "mixed": 3, "pilot": 0}[case]
+rotation = {"minimal": 0, "large": 1, "metadata": 2, "mixed": 3, "append": 4, "pilot": 0}[case]
 modes = modes[rotation:] + modes[:rotation]
 for mode, binary, options, expected in modes:
     certified = mode.startswith("certified")
+    if case == "append" and free() < size * 2 / GiB + 8:
+        raise RuntimeError("insufficient room for a full set of new append packs")
     checkout("warm" if certified else "base")
     backup(mode, binary, warm if certified else base, options, expected, case)
     for name in ("repo", "cache"):
