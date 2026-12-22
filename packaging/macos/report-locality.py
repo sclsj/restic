@@ -40,7 +40,12 @@ for i in range(1, 4):
     assert all(set(r) == set(modes) for r in rows.values())
     assert rows["warm"]["summaries"]["ref_hits"] > 0
     rss = int(re.search(r"(\d+)\s+maximum resident set size", log)[1])
-    trials.append({"rows": rows, "combined_peak_rss": rss})
+    probes = {}
+    for prefix, policy, wall, cpu in re.findall(
+            r"PATH_PROBE root=(\S+) policy=(\S+) paths=10000 skipped=9900 wall_ms=([.\d]+) cpu_ms=([.\d]+)", log):
+        probes[f"{prefix}/{policy}"] = [float(wall), float(cpu)]
+    assert len(probes) == 4, probes
+    trials.append({"rows": rows, "combined_peak_rss": rss, "probes": probes})
 (root / "locality.json").write_text(json.dumps(trials, indent=2))
 
 def value(phase, mode, key):
@@ -56,6 +61,11 @@ for key in ["ms", "cpu_ms", "reads", "opens", "allocated", "sent", "received", "
     lines += ["", f"### Median {key}", "", "| State | " + " | ".join(modes) + " |", "|---|" + "---:|"*4]
     for phase in expected:
         lines.append(f"| {phase} | " + " | ".join(f"{value(phase, mode, key):.2f}" for mode in modes) + " |")
+lines += ["", "### Isolated canonical path checks in the frozen fixture", "",
+          "| Path and policy | Wall ms | CPU ms |", "|---|---:|---:|"]
+for name in sorted(trials[0]["probes"]):
+    wall, cpu = (median(t["probes"][name][i] for t in trials) for i in (0, 1))
+    lines.append(f"| {name} | {wall:.2f} | {cpu:.2f} |")
 lines += ["", "### Trade-offs to review", ""]
 for a, b in zip(modes, modes[1:]):
     for phase in expected:

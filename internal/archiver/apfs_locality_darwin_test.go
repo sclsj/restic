@@ -6,8 +6,10 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"testing"
+	"time"
 
 	"github.com/restic/restic/internal/apfs"
 	"github.com/restic/restic/internal/backend/cache"
@@ -155,9 +157,69 @@ func TestAPFSLocality(t *testing.T) {
 		for _, tr := range trials {
 			verifyWorkload(t, tr.repo, tr.parent, tr.summary)
 		}
+		if state.phase == "hundred-scattered" {
+			probeEventPaths(t, round, file)
+		}
 		t.Logf("LOCALITY phase=%s files=10000 marked_dirs=%d precise=%d tree=%s", state.phase, len(coarse), len(precise), tree.String())
 	}
 	for _, tr := range trials {
 		repository.TestCheckRepo(t, tr.repo)
+	}
+}
+
+// Isolate the per-sibling check in arch.save. This fixture is frozen,
+// contains only regular files below the leaves and has no alternate mounts.
+// The parent-only probe is an experiment, never a source of backup decisions.
+// It would be unsafe to assume these conditions on a mutable filesystem.
+func probeEventPaths(t *testing.T, round int, file func(int, int) string) {
+	const leaves, width = 100, 100
+	workloadOK(t, os.Symlink("src", "alias"))
+	for _, prefix := range []string{"src", "alias"} {
+		var paths []string
+		var changes []fsevents.DirtyEntry
+		for d := range leaves {
+			for j := range width {
+				path, err := filepath.Abs(filepath.Join(prefix, file(d, j)[len("src/"):]))
+				workloadOK(t, err)
+				paths = append(paths, path)
+				if j == 0 {
+					real, err := filepath.EvalSymlinks(path)
+					workloadOK(t, err)
+					changes = append(changes, fsevents.DirtyEntry{Path: real})
+				}
+			}
+		}
+		idx := fsevents.NewDirtyPathIndex(changes)
+		policies := []string{"per-file", "per-parent"}
+		for order := range policies {
+			policy := policies[(order+round)%len(policies)]
+			var parent string
+			runtime.GC()
+			cpu := workloadCPU(t)
+			start := time.Now()
+			skipped := 0
+			for i, p := range paths {
+				var clean bool
+				if policy == "per-file" {
+					clean = shouldSkipDirCanonical(idx, p)
+				} else {
+					if i%width == 0 {
+						var err error
+						parent, err = filepath.EvalSymlinks(filepath.Dir(p))
+						workloadOK(t, err)
+					}
+					clean = idx.ShouldSkipDir(p) && idx.ShouldSkipDir(filepath.Join(parent, filepath.Base(p)))
+				}
+				if clean != (i%width != 0) {
+					t.Fatalf("%s %s wrong decision for %s", prefix, policy, p)
+				}
+				if clean {
+					skipped++
+				}
+			}
+			wall := time.Since(start)
+			cpu = workloadCPU(t) - cpu
+			t.Logf("PATH_PROBE root=%s policy=%s paths=%d skipped=%d wall_ms=%.3f cpu_ms=%.3f", prefix, policy, len(paths), skipped, wall.Seconds()*1000, float64(cpu)/1e6)
+		}
 	}
 }
