@@ -1,0 +1,81 @@
+// Hosted tests only. Observe our own synthetic writer, never other processes.
+#include <CoreServices/CoreServices.h>
+#include <dispatch/dispatch.h>
+#include <libproc.h>
+#include <sys/proc_info.h>
+#include <sys/attr.h>
+#include <sys/stat.h>
+#include <mach/vm_prot.h>
+#include <fcntl.h>
+#include <errno.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <unistd.h>
+#include <string.h>
+#include <stdatomic.h>
+
+int regions(uint32_t dev, uint64_t *ids, int capacity) {
+    int count = 0;
+    uint64_t address = 0;
+    for (int i = 0; i < 65536; ++i) {
+        struct proc_regionwithpathinfo region = {0};
+        errno = 0;
+        int size = proc_pidinfo(getpid(), PROC_PIDREGIONPATHINFO, address, &region, sizeof(region));
+        if (size <= 0) return (errno == EINVAL || errno == ESRCH || errno == ENOENT || errno == 0) ? count : -errno;
+        if (size != sizeof(region)) return -EIO;
+        struct proc_regioninfo info = region.prp_prinfo;
+        uint64_t next = info.pri_address + info.pri_size;
+        if (!info.pri_size || next <= address) return -EOVERFLOW;
+        address = next;
+        const struct vinfo_stat *s = &region.prp_vip.vip_vi.vi_stat;
+        if ((info.pri_protection & VM_PROT_WRITE) && (uint32_t)s->vst_dev == dev && s->vst_ino && S_ISREG(s->vst_mode)) {
+            if (count >= capacity) return -ENOSPC;
+            ids[count++] = s->vst_ino;
+        }
+    }
+    return -EOVERFLOW;
+}
+
+uint32_t generation(const char *p) {
+    struct attrlist a = {0};
+    struct __attribute__((packed,aligned(4))) { uint32_t length; attribute_set_t returned; uint32_t value; } b = {0};
+    a.bitmapcount = ATTR_BIT_MAP_COUNT;
+    a.commonattr = ATTR_CMN_RETURNED_ATTRS | ATTR_CMN_GEN_COUNT;
+    if (getattrlist(p, &a, &b, sizeof(b), FSOPT_NOFOLLOW | FSOPT_ATTR_CMN_EXTENDED) != 0 || b.length != sizeof(b) || !(b.returned.commonattr & ATTR_CMN_GEN_COUNT)) return 0;
+    return b.value;
+}
+
+static _Atomic uint64_t watermark;
+static char marker[1024];
+static void callback(ConstFSEventStreamRef stream,void *ctx,size_t n,void *vp,const FSEventStreamEventFlags flags[],const FSEventStreamEventId ids[]) {
+    char **paths=vp;
+    for (size_t i=0;i<n;i++) {
+        if (paths[i] && strstr(paths[i],marker)) watermark=ids[i];
+    }
+}
+
+// Capture a device-relative event immediately before A, after all fixture creation.
+uint64_t anchor(const char *filename) {
+    struct stat st;
+    if (stat(".", &st) || strlen(filename)>=sizeof(marker)) return 0;
+    strcpy(marker,filename);
+    watermark=0;
+    const void *v[]={CFSTR("")};
+    CFArrayRef ar=CFArrayCreate(NULL,v,1,&kCFTypeArrayCallBacks);
+    FSEventStreamRef s=FSEventStreamCreateRelativeToDevice(NULL,callback,NULL,st.st_dev,ar,kFSEventStreamEventIdSinceNow,0.05,kFSEventStreamCreateFlagFileEvents|kFSEventStreamCreateFlagWatchRoot|kFSEventStreamCreateFlagNoDefer|kFSEventStreamCreateFlagFullHistory);
+    CFRelease(ar);
+    if (!s) return 0;
+    dispatch_queue_t queue=dispatch_queue_create("synthetic.anchor",DISPATCH_QUEUE_SERIAL);
+    FSEventStreamSetDispatchQueue(s,queue);
+    if (FSEventStreamStart(s)) {
+        usleep(300000);
+        int f=open(filename,O_CREAT|O_EXCL|O_WRONLY,0600);
+        if (f>=0) { (void)write(f,"a",1); close(f); }
+        for (int i=0;i<20 && !watermark;i++) {usleep(150000);FSEventStreamFlushSync(s);}
+        FSEventStreamStop(s);
+    }
+    FSEventStreamInvalidate(s);
+    FSEventStreamRelease(s);
+    dispatch_release(queue);
+    return watermark;
+}

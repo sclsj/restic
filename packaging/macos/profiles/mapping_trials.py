@@ -1,0 +1,122 @@
+"""Synthetic mapping and writer coverage. Run only on disposable hosted Macs."""
+from native_matrix import snapshot, invoke, runner
+import ctypes as c
+import json
+import mmap
+import os
+from pathlib import Path
+import secrets
+import sqlite3
+import tempfile
+import time
+
+probe = c.CDLL(str(runner / "mapping.dylib"))
+probe.regions.argtypes = [c.c_uint32, c.POINTER(c.c_uint64), c.c_int]
+probe.generation.argtypes = [c.c_char_p]
+probe.generation.restype = c.c_uint32
+probe.anchor.argtypes = [c.c_char_p]
+probe.anchor.restype = c.c_uint64
+
+def sample():
+    buf = (c.c_uint64 * 4096)()
+    started = time.monotonic()
+    n = probe.regions(os.stat(".").st_dev, buf, len(buf))
+    print("SAMPLE regions=%d ms=%.3f" % (n, 1000*(time.monotonic()-started)), flush=True)
+    return set(buf[:max(n, 0)])
+
+def trial(phase):
+    os.chdir(tempfile.mkdtemp(dir="/private/tmp",prefix="mapping-"))
+    src = Path('src')
+    mapped = ['fresh','fresh-sync','fresh-closedfd','fresh-closedfd-sync','hot','hot-sync','hot-fd','hot-fd-sync','hot-unmap','hot-alias','hot-idle','hot-large','hot-transient']
+    ordinary = ['append','overwrite','restored','closed','quiet']
+    def target(key):
+        return src/key/'data'
+    handles = {}
+    maps = {}
+    for key in mapped + ordinary:
+        p = target(key)
+        p.parent.mkdir(parents=True)
+        p.write_bytes(b'A'*(262144 if key=='hot-large' else 4096))
+        if key in ('closed','quiet','hot-transient'):
+            continue
+        f = open(p,'r+b',buffering=0)
+        handles[key] = f
+        if key in mapped:
+            m = mmap.mmap(f.fileno(),0,access=mmap.ACCESS_WRITE,trackfd=False)
+            maps[key] = m
+            if key.startswith('hot'):
+                m[:] = b'H'*len(m)
+                m.flush()
+            if 'closedfd' in key or key.startswith('hot') and '-fd' not in key:
+                handles.pop(key).close()
+    target('alias').parent.mkdir()
+    os.link(target('hot-alias'),target('alias'))
+    sql = src/'sql'
+    sql.mkdir()
+    db = sqlite3.connect(sql/'db')
+    assert db.execute('pragma journal_mode=wal').fetchone()[0]=='wal'
+    db.execute('pragma wal_autocheckpoint=0')
+    db.execute('create table t(k)')
+    db.commit()
+    files = {str(p.relative_to(src)): p for p in src.rglob('*') if p.is_file()}
+    def live():
+        return {k:probe.generation(os.fsencode(p)) for k,p in files.items() if p.exists()}
+    marker=probe.anchor(('marker-'+secrets.token_hex(8)).encode())
+    assert marker
+    old=snapshot()
+    for key in ('append','overwrite','restored'):
+        f=handles[key]
+        s=os.fstat(f.fileno())
+        if key=='append':
+            f.seek(0,2)
+        f.write(b'B'*4096)
+        if key=='restored':
+            os.utime(f.fileno(),ns=(s.st_atime_ns,s.st_mtime_ns))
+        os.fsync(f.fileno())
+    target('closed').write_bytes(b'C'*4096)
+    for key,m in maps.items():
+        if key=='hot-idle':
+            continue
+        if key=='hot-large':
+            m[131072:135168]=b'X'*4096
+        else:
+            m[:]=b'M'*len(m)
+        if key.endswith('-sync'):
+            m.flush()
+    maps.pop('hot-unmap').close()
+    db.execute('insert into t values (123)')
+    db.commit()
+    if phase=='settled':
+        time.sleep(10)
+    elif phase=='burst':
+        for i in range(128):
+            maps['hot'][:]=bytes([i])*4096
+            db.execute('insert into t values (?)',(i+1000,))
+            db.commit()
+    def close():
+        for m in maps.values():
+            m.close()
+        for f in handles.values():
+            f.close()
+        db.close()
+    if phase=='closed':
+        close()
+    before=sample()
+    # A mapping that exists wholly between samples is a deliberate negative control.
+    with open(target('hot-transient'),'r+b',buffering=0) as f:
+        with mmap.mmap(f.fileno(),0,access=mmap.ACCESS_WRITE,trackfd=False) as m:
+            m[:]=b'Z'*4096
+    new=snapshot()
+    after=sample()
+    livegen=live()
+    ids=before|after
+    sampled=sorted(k for k,p in files.items() if p.exists() and p.stat().st_ino in ids)
+    print("SAMPLED",phase,json.dumps(sampled),flush=True)
+    try:
+        invoke("TestMapCoverage",phase,OLD_NAME=old['SnapshotName'],OLD_UUID=old['SnapshotUUID'],NEW_NAME=new['SnapshotName'],NEW_UUID=new['SnapshotUUID'],MARKER=str(marker),MAPPED=json.dumps(sampled),LIVEGEN=json.dumps(livegen))
+    finally:
+        if phase!='closed':
+            close()
+
+for phase in ('open','settled','burst','closed'):
+    trial(phase)
