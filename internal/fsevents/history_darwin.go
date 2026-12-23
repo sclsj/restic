@@ -193,12 +193,14 @@ func LookupEventIDBeforeTime(path string, t time.Time) (uint64, error) {
 
 // DataEventID uses the device API's POSIX seconds (unlike most CoreFoundation
 // APIs). Capture this before creating the snapshot, never from its timestamp.
-func DataEventID() uint64 {
+func DataEventID() uint64 { return dataEventIDAt(time.Now()) }
+
+func dataEventIDAt(at time.Time) uint64 {
 	var st syscall.Stat_t
 	if syscall.Stat(apfsDataVolumePrefix, &st) != nil || st.Dev == 0 {
 		return 0
 	}
-	id := uint64(C.fsEventsLastIdBeforeTime(C.dev_t(st.Dev), C.CFAbsoluteTime(time.Now().Unix())))
+	id := uint64(C.fsEventsLastIdBeforeTime(C.dev_t(st.Dev), C.CFAbsoluteTime(at.Unix())))
 	if id == ^uint64(0) {
 		return 0
 	} // kFSEventStreamEventIdSinceNow cannot identify a baseline.

@@ -30,3 +30,5 @@ func DataEventID() uint64 { return 0 }
 func ReplayDataVolume(_ context.Context, _ []string, _ uint64, _ string) (*IPCResponse, error) {
 	return nil, errFSEventsUnsupported
 }
+
+func dataEventIDAt(time.Time) uint64 { return 0 }

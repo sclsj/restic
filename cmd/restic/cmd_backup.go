@@ -110,6 +110,7 @@ type BackupOptions struct {
 	KeepAPFSSnapshotOnErr bool
 	UseFSEvents           bool
 	FSEventsBootstrap     bool
+	FSEventsBootstrapWAL  string
 	DisableMetadataCache bool
 	IndexCacheSizeMiB uint32
 	FSEventsSocket        string
@@ -174,6 +175,7 @@ func (opts *BackupOptions) AddFlags(f *pflag.FlagSet) {
 		f.BoolVar(&opts.KeepAPFSSnapshotOnErr, "keep-apfs-snapshot-on-error", true, "retain pinned APFS snapshot on interruption so --resume can continue without restarting")
 		f.BoolVar(&opts.UseFSEvents, "use-fsevents", false, "accelerate incremental backups with FSEvents (open or mapped writes may be reported late, use --force for a full reread)")
 		f.BoolVar(&opts.FSEventsBootstrap, "fsevents-bootstrap", false, "on the first Data volume scan, trust matching parent file metadata while walking every directory")
+		f.StringVar(&opts.FSEventsBootstrapWAL, "fsevents-bootstrap-wal", "", "use historical Data events to veto individual file reuse during --fsevents-bootstrap (requires explicit --parent and --resume=false)")
 		f.BoolVar(&opts.DisableMetadataCache, "no-apfs-metadata-cache", false, "disable encrypted backup tree, summary and reference caches")
 		f.StringVar(&opts.FSEventsSocket, "fsevents-socket", fsevents.DefaultUserSocketPath(), "Unix domain socket path for restic fseventsd")
 		f.BoolVar(&opts.FSEventsAutoStart, "fsevents-autostart", true, "automatically start a detached restic fseventsd background daemon if not running when --use-fsevents is enabled")
@@ -355,6 +357,9 @@ func (opts BackupOptions) canResume() bool {
 
 // Check returns an error when an invalid combination of options was set.
 func (opts BackupOptions) Check(gopts global.Options, args []string) error {
+	if opts.FSEventsBootstrapWAL != "" && (!opts.FSEventsBootstrap || opts.Resume || opts.ResumeJournalPath != "" || opts.APFSSnapshotDiff || opts.Parent == "" || opts.Parent == "latest" || !useDataEvents(opts, args, "") || len(opts.FilesFrom)+len(opts.FilesFromRaw)+len(opts.FilesFromVerbatim) != 0) {
+		return errors.Fatal("--fsevents-bootstrap-wal requires --fsevents-bootstrap, explicit --parent ID, --resume=false and only the Data volume without snapshot diff")
+	}
 	if opts.FSEventsBootstrap && (!opts.UseFSEvents || !opts.UseFsSnapshot || !opts.ExcludeOtherFS || opts.IgnoreInode || opts.IgnoreCtime || opts.Force || opts.WithAtime || opts.RequireResume) {
 		return errors.Fatal("--fsevents-bootstrap requires --use-fsevents --use-fs-snapshot --one-file-system and strict file identity checks without --force, --with-atime or --require-resume")
 	}
@@ -680,6 +685,18 @@ func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, te
 		}
 	}
 
+	var historicalHeader archiver.ResumeHeader
+	if opts.FSEventsBootstrapWAL != "" {
+		historicalHeader, err = archiver.ReadLegacyHeader(opts.FSEventsBootstrapWAL)
+		if err != nil {
+			return err
+		}
+		if !canBootstrapParent(opts, targets, parentSnapshot) || !strings.HasPrefix(parentSnapshot.ID().String(), opts.Parent) ||
+			!historicalScopeMatches(historicalHeader, repo.Config().ID.String(), computeBackupSelectionFingerprint(opts, canonicalizeFSEventsTargets(targets), targets...), opts.Excludes, parentSnapshot) {
+			return errors.Fatal("legacy WAL does not match the requested repository, backup selection or parent scope")
+		}
+	}
+
 	if !gopts.JSON {
 		printer.V("load index files")
 	}
@@ -769,6 +786,7 @@ func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, te
 	var dataCoverage *fsevents.DataCoverage
 	var dataBaseline fsevents.DataBaseline
 	var bootstrapParent bool
+	var bootstrapInvalidations *fsevents.DirtyPathIndex
 	dataEvents := useDataEvents(opts, targets, resumeSnapName)
 	var apfsCursorBound uint64
 	var apfsCursorVolumeUUID string
@@ -968,6 +986,20 @@ func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, te
 			fseventsPlan.Reason = "walking all directories and comparing individual files with the selected parent"
 		}
 
+		if opts.FSEventsBootstrapWAL != "" {
+			if !bootstrapParent || historicalHeader.FSEventsVolumeUUID != fseventsPlan.VolumeUUID {
+				return errors.Fatal("historical migration requires a matching volume and an eligible first parent scan")
+			}
+			bootstrapInvalidations, err = fsevents.HistoricalInvalidations(ctx, historicalHeader.StartedAt, fseventsPlan.VolumeUUID, apfsCursorBound)
+			if err != nil {
+				return fmt.Errorf("historical migration unavailable: %w", err)
+			}
+			if !dataCoverage.Unchanged(fseventsPlan.VolumeUUID) {
+				return errors.Fatal("Data volume changed during historical replay")
+			}
+			fseventsPlan.Reason += fmt.Sprintf(", historical replay invalidated %d paths", bootstrapInvalidations.EntryCount())
+		}
+
 		if !gopts.JSON {
 			printer.P("fsevents [%s]: %s\n", fseventsPlan.Mode, fseventsPlan.Reason)
 			if fseventsDirtyIndex != nil {
@@ -1047,34 +1079,7 @@ func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, te
 		return err
 	}
 
-	if runtime.GOOS == "darwin" {
-		metadataPath := func(item string) (string,error) {
-			if source,ok:=targetFS.(interface{MetadataPath(string)(string,error)});ok {return source.MetadataPath(item)}
-			return item,nil
-		}
-		if opts.ExcludeTMExcluded {
-			rejectByNameFuncs = append(rejectByNameFuncs, func(item string) bool {
-				p,err:=metadataPath(item)
-				// A mapping failure must not exclude a source silently. The
-				// normal archiver read will report the inaccessible path.
-				rejected := err == nil && macos.IsTimeMachineExcludedAt(item, p)
-				if rejected {
-					dataCoverage.RecheckParent(item)
-				}
-				return rejected
-			})
-		}
-		if opts.ExcludeCloudFiles {
-			rejectByNameFuncs = append(rejectByNameFuncs, func(item string) bool {
-				p,err:=metadataPath(item)
-				rejected := err == nil && macos.IsDatalessCloudPlaceholder(p)
-				if rejected {
-					dataCoverage.RecheckParent(item)
-				}
-				return rejected
-			})
-		}
-	}
+	rejectByNameFuncs = appendMacFilters(rejectByNameFuncs, opts, targetFS, dataCoverage)
 
 	selectByNameFilter := archiver.CombineRejectByNames(rejectByNameFuncs)
 	selectFilter := archiver.CombineRejects(rejectFuncs)
@@ -1127,6 +1132,7 @@ func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, te
 		ReferenceCache:     referenceCache,
 		FSEventsDirtyIndex: fseventsDirtyIndex,
 		BootstrapParent:    bootstrapParent,
+		BootstrapInvalidations: bootstrapInvalidations,
 		ForceReadFiles:     !bootstrapParent && runtime.GOOS == "darwin" && (opts.UseFSEvents || (apfsHandle != nil && opts.APFSSnapshotDiff)) && fseventsDirtyIndex == nil,
 	})
 	arch.SelectByName = selectByNameFilter
@@ -1407,4 +1413,38 @@ func canBootstrapParent(opts BackupOptions, targets []string, parent *data.Snaps
 		!opts.Force && !opts.IgnoreInode && !opts.IgnoreCtime && !opts.RequireResume &&
 		parent != nil && parent.Tree != nil && !parent.Tree.IsNull() && parent.ID() != nil &&
 		!parent.ID().IsNull() && opts.Host != "" && parent.Hostname == opts.Host && slices.Equal(parent.Paths, targets)
+}
+
+
+// Keep the offline audit and backup on the same snapshot-aware exclusions.
+func appendMacFilters(rejectByNameFuncs []archiver.RejectByNameFunc, opts BackupOptions, targetFS fs.FS, dataCoverage *fsevents.DataCoverage) []archiver.RejectByNameFunc {
+	if runtime.GOOS == "darwin" {
+		metadataPath := func(item string) (string,error) {
+			if source,ok:=targetFS.(interface{MetadataPath(string)(string,error)});ok {return source.MetadataPath(item)}
+			return item,nil
+		}
+		if opts.ExcludeTMExcluded {
+			rejectByNameFuncs = append(rejectByNameFuncs, func(item string) bool {
+				p,err:=metadataPath(item)
+				// A mapping failure must not exclude a source silently. The
+				// normal archiver read will report the inaccessible path.
+				rejected := err == nil && macos.IsTimeMachineExcludedAt(item, p)
+				if rejected {
+					dataCoverage.RecheckParent(item)
+				}
+				return rejected
+			})
+		}
+		if opts.ExcludeCloudFiles {
+			rejectByNameFuncs = append(rejectByNameFuncs, func(item string) bool {
+				p,err:=metadataPath(item)
+				rejected := err == nil && macos.IsDatalessCloudPlaceholder(p)
+				if rejected {
+					dataCoverage.RecheckParent(item)
+				}
+				return rejected
+			})
+		}
+	}
+	return rejectByNameFuncs
 }
