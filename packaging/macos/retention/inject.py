@@ -22,13 +22,17 @@ def overlay(filename, pairs):
 key = "if err := verifyPersistentSnapshot(ids, h.Name, h.UUID); err != nil {"
 overlay("internal/apfs/validate_source_darwin.go", [
     ('"fmt"', '"fmt"\n\t"os"'),
-    (key, '''if target := os.Getenv("SIMULATE_LOSS"); target == "active" || target == h.Name {
+    (key, '''if target := os.Getenv("SIMULATE_LOSS"); target == h.Name {
         fmt.Println("INJECTED inventory loss", target)
         delete(ids, h.Name)
     }
     ''' + key),
 ])
 overlay("cmd/restic/cmd_backup.go", [
+    ("snapshotOpts.ValidateSource = apfsHandle.ValidateSource", '''if os.Getenv("SIMULATE_LOSS") == "active" {
+        if err := os.Setenv("SIMULATE_LOSS", apfsHandle.Name); err != nil { panic(err) }
+    }
+    snapshotOpts.ValidateSource = apfsHandle.ValidateSource'''),
     ("arch.StartFile = progressReporter.StartFile", '''arch.StartFile = func(name string) {
         fmt.Println("SOURCE_READ", filepath.Base(name))
         progressReporter.StartFile(name)

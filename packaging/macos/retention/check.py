@@ -66,6 +66,9 @@ print("PASS comparison baseline lost, all source files reread and restored")
 edit.write_bytes(b"captured before loss")
 published, baseline = snapshots(), cert()
 failure = backup(loss="active", fail=True)
+assert failure.count("INJECTED inventory loss") == 1
+assert "apfs [snapshot-diff]" in failure and "full read required" not in failure
+assert "SOURCE_READ edit" in failure and "SOURCE_READ quiet" not in failure
 assert "source validation before publication" in failure and "missing from inventory" in failure
 assert snapshots() == published and cert() == baseline
 assert Path("test.wal").stat().st_size and list(root.glob("test.wal.dirs-*"))
