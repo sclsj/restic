@@ -1,0 +1,47 @@
+name: Observe Time Machine snapshot retention
+on:
+  push:
+    branches: [test/apfs-retention-safety]
+    paths:
+      - .github/workflows/apfs-retention-observe.yml
+      - packaging/macos/observe-apfs-retention.py
+  workflow_dispatch:
+    inputs:
+      minutes:
+        description: Minutes to age the group before the next snapshot
+        type: number
+        default: 130
+permissions:
+  contents: read
+jobs:
+  observe:
+    runs-on: macos-26
+    timeout-minutes: 175
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Prepare disposable runner
+        run: |
+          mkdir "$RUNNER_TEMP/retention"
+          sw_vers | tee "$RUNNER_TEMP/retention/os.log"
+          service=system/com.apple.backupd
+          sudo -n launchctl enable "$service"
+          if ! sudo -n launchctl print "$service" >/dev/null; then
+            sudo -n launchctl bootstrap system /System/Library/LaunchDaemons/com.apple.backupd.plist
+          fi
+          sudo -n launchctl kickstart "$service"
+      - name: Observe released and mounted views across local snapshot creation
+        env:
+          MINUTES: ${{ inputs.minutes || '130' }}
+        run: |
+          set -euo pipefail
+          sudo -n env GITHUB_ACTIONS=true RESTIC_EPHEMERAL_MAC=1 "$(command -v python3)" -u \
+            packaging/macos/observe-apfs-retention.py "$MINUTES" | tee "$RUNNER_TEMP/retention/events.jsonl"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: retention-observations
+          path: ${{ runner.temp }}/retention
+          retention-days: 14
+          if-no-files-found: warn
