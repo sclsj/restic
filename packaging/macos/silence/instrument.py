@@ -33,7 +33,7 @@ edit(hist, key, r'''if root := os.Getenv("CONTROLLED"); root != "" {
     }
     resp,err := replayHistory(ctx, paths, since, uuid, C.dev_t(st.Dev))
     if resp != nil {
-        fmt.Println("NATIVE replay",resp.HistoryDone,resp.FullScanRequired,len(resp.DirtyPaths))
+        fmt.Println("NATIVE replay",resp.HistoryDone,resp.FullScanRequired,len(resp.DirtyPaths),"since",since,"end",resp.CurrentEventID,"compactions",resp.HistoryCompactions)
         for _,e := range resp.DirtyPaths {
             if strings.HasPrefix(e.Path, os.Getenv("FIXTURE")+"/") || e.Path == os.Getenv("FIXTURE") || e.Path == apfsDataVolumePrefix {
                 fmt.Println("EVENT",e.Path,e.MustScanSubDirs)
@@ -47,3 +47,17 @@ edit("cmd/restic/cmd_backup.go", key, '''if p:=os.Getenv("RECHECK");p!="" { data
                 ''' + key)
 key = "treeNode, names, err := arch.dirToNodeAndEntries(snPath, dir, meta)"
 edit("internal/archiver/archiver.go", key, 'fmt.Println("LISTED",dir)\n\t' + key)
+
+# Measure overlap from callbacks before path grouping. Log only the synthetic subtree.
+key = "p := C.GoString(paths[i])"
+edit(hist, key, key + r'''
+        if root := os.Getenv("FIXTURE"); root != "" && strings.HasPrefix(strings.TrimPrefix(p,"/"), strings.TrimPrefix(root,apfsDataVolumePrefix+"/")) {
+            fmt.Println("RAW",p,"id",id,"boundary",hc.boundary,"newer",id>hc.boundary,"flags",fl)
+        }''')
+# Hold the certified source upper boundary at the pre-snapshot sample for every reader.
+key = 'preSnapCursor = fsevents.DataEventID()'
+edit("cmd/restic/cmd_backup.go",key,key + r'''
+                if value:=os.Getenv("PIN_CURSOR"); value!="" {
+                    if _,err:=fmt.Sscan(value,&preSnapCursor);err!=nil {panic(err)}
+                }
+                fmt.Println("BOUNDARY",preSnapCursor)''')

@@ -5,6 +5,7 @@ import mmap
 import os
 from pathlib import Path
 import re
+import shutil
 import sqlite3
 import stat
 import subprocess as sp
@@ -20,7 +21,7 @@ root = Path(tempfile.mkdtemp(dir='/private/tmp'))
 os.chdir(root)
 data = Path('/System/Volumes/Data')
 src = Path(tempfile.mkdtemp(prefix='restic-silent-', dir=data if probe != 'enumeration' else root))
-cases = 'append overwrite restored mapped detached hard sibling recheck closed metadata'.split()
+cases = 'append overwrite restored mapped detached hard sibling recheck closed metadata hot'.split()
 for name in cases + ['alias', 'sql']:
     (src/name).mkdir()
     if name in cases:
@@ -29,8 +30,13 @@ os.link(src/'hard/data', src/'alias/link')
 (src/'sibling/beacon').write_bytes(b'0')
 handles = {k: open(src/k/'data', 'r+b', buffering=0) for k in cases if k not in ('closed','metadata')}
 maps = {k: mmap.mmap(handles[k].fileno(), 0, access=mmap.ACCESS_WRITE, trackfd=False)
-        for k in ('mapped','detached')}
+        for k in ('mapped','detached','hot')}
 handles.pop('detached').close()
+# A mapping already dirtied before the baseline can behave differently
+# from the first store to a clean mapping.
+maps['hot'][:] = b'H'*4096
+maps['hot'].flush()
+handles.pop('hot').close()
 db = sqlite3.connect(src/'sql/db')
 assert db.execute('pragma journal_mode=wal').fetchone()[0] == 'wal'
 db.execute('pragma wal_autocheckpoint=0')
@@ -51,7 +57,8 @@ def mutate():
         os.fsync(f.fileno())
     for m in maps.values():
         m[:] = b'M'*4096
-        m.flush()
+        if m is not maps['hot']:
+            m.flush()
     db.execute('insert into t values(123)')
     db.commit()
     (src/'closed/data').write_bytes(b'C'*4096)
@@ -146,7 +153,7 @@ def backup(label, parent, options, **extra):
         selected = 'historical'
     print('PUBLISHED',label,sid,snap['tree'],selected,snap['summary']['total_files_processed'])
     expected = dict(legacy='ordinary',certify='parent-scan',force='full-scan-fallback',
-                    strict='parent-scan',historical='historical',certified='disk-history',ordinary='ordinary')
+                    strict='parent-scan',historical='historical',certified='disk-history',closed='disk-history',ordinary='ordinary')
     if selected != expected[label]:
         errors.append((label,'unexpected mode',selected))
     return sid,log
@@ -173,7 +180,27 @@ def restore(label,sid):
     dest = root/label
     run(new,'restore',sid,'--target',dest,'--verify')
     folder, = dest.rglob(src.name)
-    return manifest(folder)
+    raw = manifest(folder)
+    # Open separate copies only after measuring bytes. Exercise recovery both
+    # with the archived shared-memory file and with a regenerated WAL index.
+    expected = [] if label in ('legacy','certify') else [(123,)]
+    for rebuild in (False,True):
+        folder_copy = root/(label+'-sql-'+str(rebuild))
+        shutil.copytree(folder/'sql',folder_copy)
+        if rebuild:
+            (folder_copy/'db-shm').unlink(missing_ok=True)
+        try:
+            con = sqlite3.connect(folder_copy/'db')
+            rows = con.execute('select k from t').fetchall()
+            check = con.execute('pragma integrity_check').fetchall()
+            con.close()
+            print('SQLITE',label,'rebuilt_shm',rebuild,'rows',rows,'integrity',check)
+            if rows != expected or check != [('ok',)]:
+                errors.append((label,'SQLite recovery',rebuild,rows,check))
+        except sqlite3.Error as e:
+            errors.append((label,'SQLite error',rebuild,str(e)))
+            traceback.print_exc()
+    return raw
 
 
 def compare(label, got, ref):
@@ -186,34 +213,81 @@ def compare(label, got, ref):
     return delta
 
 
+if probe == 'controlled':
+    controls = sp.run([tools/'oracle','-test.v','-test.run=^TestSilenceOracleControls$'],
+                      env=dict(env,SILENCE_CONTROLS='1'),stdout=sp.PIPE,stderr=sp.STDOUT,text=True)
+    print(controls.stdout)
+    for case in ('mode','links'):
+        for kind in ('blobs','logical'):
+            result = re.search(r'--- (PASS|FAIL): TestSilenceOracleControls/'+case+'/'+kind+r' ',controls.stdout)
+            if not result:
+                errors.append(('invalid oracle control',case,kind))
+            else:
+                print('CONTROL', case,kind,'MISSED' if result[1]=='PASS' else 'REJECTED')
+
 run(old,'init')
+if probe == 'native':
+    # Get creation events outside the 60 s historical rewind and the
+    # device journal's overlap batch. Keep every writer open throughout.
+    print('AGE setup for 100 s with unrelated closed-file anchors')
+    for i in range(20):
+        (root/f'anchor-{i}').write_bytes(b'anchor')
+        time.sleep(5)
 legacy,_ = backup('legacy',None,[])
 walhash = hashlib.sha256(wal.read_bytes()).digest()
 time.sleep(3)
-cert,_ = backup('certify',legacy,bootstrap,RECHECK=str(src))
+cert,cert_log = backup('certify',legacy,bootstrap,RECHECK=str(src),PIN='1')
 baseline, = (root/'cache').glob('restic-data-events-*.enc')
 saved = baseline.read_bytes()
 compare('parent equivalence',restore('legacy',legacy),restore('certify',cert))
 time.sleep(3)
+def identities(folder):
+    result = {}
+    for k in ['sql/db-shm','sql/db-wal','hot/data','mapped/data','detached/data','restored/data']:
+        f = folder/k
+        st = f.stat()
+        result[k] = (st.st_ino,st.st_size,st.st_mtime_ns,st.st_ctime_ns,hashlib.sha256(f.read_bytes()).hexdigest())
+    return result
+
+
+cert_mount = re.search(r'ENDPOINT (\S+) (\S+) (\S+)',cert_log)[3]
+original = identities(Path(cert_mount)/src.name)
 mutate()
 time.sleep(3)
 force,log = backup('force',None,['--force','--use-fsevents'],PIN='1')
 endpoint = re.search(r'ENDPOINT (\S+) (\S+) (\S+)',log).groups()
 name,uuid,mount = endpoint
-env.update(PIN='1',END_NAME=name,END_UUID=uuid)
+env.update(PIN='1',END_NAME=name,END_UUID=uuid,PIN_CURSOR=re.search(r'BOUNDARY (\d+)',log)[1])
 if probe == 'controlled':
     env.update(CONTROLLED=str(src))
 truth = manifest(Path(mount)/src.name)
+for k, vals in identities(Path(mount)/src.name).items():
+    print('IDENTITY',k,'same_inode_size_mtime_ctime',original[k][:4]==vals[:4],
+          'same_bytes',original[k][4]==vals[4])
 assert truth['append/data']['size'] == 8192 and truth['metadata/data']['xattr']
 assert truth['detached/data']['sha256'] == hashlib.sha256(b'M'*4096).hexdigest()
 reference = restore('force',force)
+force_tree = snapshots()[force]['tree']
 compare('force vs mounted source',reference,truth)
 for label,parent,opts in [('ordinary',legacy,[]),('strict',legacy,bootstrap),
                           ('historical',legacy,bootstrap+['--fsevents-bootstrap-wal',wal]),
-                          ('certified',cert,['--use-fsevents'])]:
+                          ('certified',cert,['--use-fsevents']),
+                          ('closed',cert,['--use-fsevents'])]:
     try:
+        if label == 'closed':
+            if probe != 'native':
+                continue
+            # Same frozen endpoint. Only the event stream can gain close/unmap
+            # invalidations. SQLite close may remove the *live* WAL.
+            for m in maps.values():
+                m.close()
+            for f in handles.values():
+                f.close()
+            db.close()
+            (root/'after-close').write_bytes(b'anchor')
+            time.sleep(6)
         baseline.unlink(missing_ok=True)
-        if label == 'certified':
+        if label in ('certified','closed'):
             baseline.write_bytes(saved)
             baseline.chmod(0o600)
         sid,log = backup(label,parent,opts)
@@ -223,12 +297,21 @@ for label,parent,opts in [('ordinary',legacy,[]),('strict',legacy,bootstrap),
         if label == 'certified' and probe == 'controlled':
             if 'overwrite' in listed or not {'sibling','recheck'} <= listed or 'CONTROLLED' not in log:
                 errors.append((label,'silent or positive control traversal unexpected'))
+        same_tree = snapshots()[sid]['tree'] == force_tree
+        print('ROOT EQUAL',label,same_tree)
+        if not same_tree:
+            errors.append((label,'different published tree'))
         oracle = sp.run([tools/'oracle','-test.v','-test.run=^TestSilencePublishedOracle$'],
                         env=dict(env,RESTIC_TEST_PASSWORD=env['RESTIC_PASSWORD'],SILENCE_REF=force,
                                  SILENCE_GOT=sid),stdout=sp.PIPE,stderr=sp.STDOUT,text=True)
         print(oracle.stdout)
         delta = compare(label,restore(label,sid),reference)
-        print('EXISTING ORACLE',label,'exit',oracle.returncode,'missed difference',bool(delta and not oracle.returncode))
+        for kind in ('blobs','logical'):
+            result = re.search(r'--- (PASS|FAIL): TestSilencePublishedOracle/'+kind+r' ',oracle.stdout)
+            print('ORACLE',label,kind,result[1] if result else 'missing','missed difference',
+                  bool(delta and result and result[1]=='PASS'))
+            if not result:
+                errors.append((label,'oracle did not run',kind))
         if 'oracle ready' not in oracle.stdout or (oracle.returncode and not delta):
             errors.append((label,'oracle failure or additional difference'))
     except Exception:
