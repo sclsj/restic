@@ -7,7 +7,7 @@ on:
       cases:
         description: JSON array of scenario, strategy group and runner
         required: true
-        default: '[{"scenario":"smoke","group":"all","os":"macos-26"}]'
+        default: '[{"scenario":"mutation","group":"all","os":"macos-26"},{"scenario":"mutation","group":"all","os":"macos-15"}]'
 permissions:
   contents: read
 jobs:
@@ -16,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(inputs.cases || '[{"scenario":"smoke","group":"all","os":"macos-26"}]') }}
+        include: ${{ fromJSON(inputs.cases || '[{"scenario":"mutation","group":"all","os":"macos-26"},{"scenario":"mutation","group":"all","os":"macos-15"}]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 355
     env:
