@@ -56,6 +56,7 @@ jobs:
           case "$profile" in
             short|short-single|long) driver=packaging/macos/profiles/run.py ;;
             volume-*) driver=packaging/macos/profiles/run.py; scale=volume; profile=${profile#volume-}; profile=${profile%-warm} ;;
+            writers-series) driver=packaging/macos/profiles/writer_series.py ;;
             parallel-*) driver=packaging/macos/profiles/multi_writer.py; profile=${profile#parallel-} ;;
           esac
           log="$RUNNER_TEMP/native-results/result.log"

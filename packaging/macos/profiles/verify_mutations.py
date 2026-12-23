@@ -69,11 +69,12 @@ unexpected={p:v for p,v in relative.items() if not (v==["mtime"] and p in got an
 print("PRESERVATION",mode,"unexpected_relative",len(unexpected),"symlink_time_only",len(relative)-len(unexpected),flush=True)
 if mode in ("forced","native","walk","bootstrap","historical-bootstrap","native-events-writers","snapshot-diff","clone"):
     assert not bytes_bad and not unexpected,(bytes_bad,list(unexpected)[:10])
-    if (b/"sqlite"/"db").exists():
+    sql_dir="sqlite" if (b/"sqlite"/"db").exists() else "sql"
+    if (b/sql_dir/"db").exists():
         with tempfile.TemporaryDirectory() as d:
-            for p in (b/"sqlite").glob("db*"):
+            for p in (b/sql_dir).glob("db*"):
                 if p.name!="db-shm":shutil.copyfile(p,Path(d)/p.name)
             db=sqlite3.connect(Path(d)/"db")
             assert db.execute("pragma integrity_check").fetchall()==[("ok",)]
-            assert db.execute("select k from t").fetchall()==[(71,)]
+            assert db.execute("select k from t").fetchall()==[(n,) for n in json.loads(os.getenv("SQL_ROWS","[71]"))]
             db.close()
