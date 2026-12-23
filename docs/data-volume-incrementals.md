@@ -9,8 +9,7 @@ matching local baseline are required for this shortcut.
 
 ## Choosing a consistency check
 
-Use FSEvents for routine eligible backups. **A successful replay can still
-miss writes.** macOS can defer a notification until an application closes
+FSEvents can speed up eligible backups. **A successful replay can still miss writes.** macOS can defer a notification until an application closes
 a file or releases a writable mapping. A snapshot can already contain
 the new bytes. An incremental restore can then return older content, even
 though all repository integrity checks pass.
@@ -36,6 +35,12 @@ both bootstrap options. Choose the check before creating the snapshot.
 A later full reread verifies the new source. It cannot recover an earlier
 version that was missed and has since changed. Repository checks establish
 the integrity of stored data, independently of what the source contained.
+
+## Additional APFS checks
+
+An APFS snapshot walk now checks live and frozen file generations before individual parent reuse. `--apfs-native-diff` optionally adds the native driver's change list to that walk. See [native comparison and generation checks](native-apfs-diff.md) for the supported systems, limitations and fallback behavior.
+
+The per-file check cannot see through a skipped directory. In a [hosted mutation test](https://github.com/sclsj/restic/actions/runs/51353273785), event-based pruning missed changes caused by punching holes in sparse files even when the writer had already closed. Use a full walk or a full reread when this matters.
 
 ## When it applies
 
