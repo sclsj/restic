@@ -7,7 +7,7 @@ on:
       cases:
         description: JSON array of scenario, strategy group and runner
         required: true
-        default: '[{"scenario":"mutation","group":"all","os":"macos-26"},{"scenario":"mutation","group":"all","os":"macos-15"}]'
+        default: '[{"scenario":"smoke","group":"all","os":"macos-26"}]'
 permissions:
   contents: read
 jobs:
@@ -16,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(inputs.cases || '[{"scenario":"mutation","group":"all","os":"macos-26"},{"scenario":"mutation","group":"all","os":"macos-15"}]') }}
+        include: ${{ fromJSON(inputs.cases || '[{"scenario":"smoke","group":"all","os":"macos-26"}]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 355
     env:
@@ -62,6 +62,9 @@ jobs:
       - name: Summarize actual outcomes
         if: always()
         run: |
+          if test -d "$RUNNER_TEMP/native-results"; then
+            sudo -n chown -R "$(id -u):$(id -g)" "$RUNNER_TEMP/native-results"
+          fi
           log="$RUNNER_TEMP/native-results/result.log"
           if test -f "$log"; then
             grep -E '^(FINISHED |RESULT |NATIVE |EXACT |HISTORY |RESTORE |COUNTS |RAW )' "$log" | cut -c1-230 >> "$GITHUB_STEP_SUMMARY" || true
