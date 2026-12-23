@@ -62,3 +62,14 @@ var ProbeEvents []DirtyEntry
 capture=out/"native_history_darwin.go"
 capture.write_text(h)
 (out/"native_overlay.json").write_text(json.dumps({"Replace":{str(src):str(overlay),str(hist):str(capture)}}))
+
+# In the synthetic mixed walk, retain the event veto as well as the ID veto.
+# Populated NativeWalkIDs already disables all subtree skipping. This overlay
+# keeps the production CLI unchanged and avoids forcing every file by default.
+arch=Path('internal/archiver/archiver.go').resolve()
+source=arch.read_text()
+key="eventClean = index == nil && !changed && canReuseParentFile"
+assert source.count(key)==1
+variant=out/"mixed_walk.go"
+variant.write_text(source.replace(key,"eventClean = eventClean && !changed && canReuseParentFile"))
+(out/"native_overlay.json").write_text(json.dumps({"Replace":{str(src):str(overlay),str(hist):str(capture),str(arch):str(variant)}}))

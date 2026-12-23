@@ -49,6 +49,9 @@ func ProbeGen(p string) uint32 {
 	return uint32(C.map_generation(cp))
 }
 
+var ProbeMissing []uint64
+var ProbeAllowWalk bool
+
 // Resolve observed IDs independently of the native diff and the fixture walk.
 func ProbeResolve(ctx context.Context, h *SnapshotHandle, ids []uint64) ([]fsevents.DirtyEntry, error) {
 	fs, err := nativeView(h)
@@ -62,7 +65,11 @@ func ProbeResolve(ctx context.Context, h *SnapshotHandle, ids []uint64) ([]fseve
 			return nil, e
 		}
 		if len(names) == 0 {
-			return nil, fmt.Errorf("writer without a visible name")
+			if !ProbeAllowWalk {
+				return nil, fmt.Errorf("writer without a visible name")
+			}
+			ProbeMissing = append(ProbeMissing, id)
+			continue
 		}
 		for _, name := range names {
 			result = append(result, fsevents.DirtyEntry{Path: name.path})

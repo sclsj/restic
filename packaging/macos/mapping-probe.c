@@ -23,6 +23,8 @@ uint64_t fixture_start(int pid) {
 
 uint32_t generation(const char *p);
 static int maximum_mode;
+static int region_flavor=PROC_PIDREGIONPATHINFO;
+void region_query(int file_only) { region_flavor=file_only ? 22 : PROC_PIDREGIONPATHINFO; }
 static int examined, ignored, unknown, zeros;
 void map_counters(void) {
     printf("MODE policy=%d checked=%d nonzero=%d unknown=%d zeros=%d\n",maximum_mode,examined,ignored,unknown,zeros);
@@ -37,7 +39,7 @@ static int read_regions(int pid, uint32_t dev, uint64_t *ids, int capacity) {
     for (int i = 0; i < 65536; ++i) {
         struct proc_regionwithpathinfo region = {0};
         errno = 0;
-        int size = proc_pidinfo(pid, PROC_PIDREGIONPATHINFO, address, &region, sizeof(region));
+        int size = proc_pidinfo(pid, region_flavor, address, &region, sizeof(region));
         if (size <= 0) return (errno == EINVAL || errno == ESRCH || errno == ENOENT || errno == 0) ? count : -errno;
         if (size != sizeof(region)) return -EIO;
         struct proc_regioninfo info = region.prp_prinfo;

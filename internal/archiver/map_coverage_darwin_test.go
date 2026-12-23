@@ -126,11 +126,21 @@ func TestMapCoverage(t *testing.T) {
 		slices.Sort(descriptors)
 		ids := slices.Compact(descriptors)
 		started := time.Now()
+		apfs.ProbeMissing = nil
+		apfs.ProbeAllowWalk = true
 		extra, e := apfs.ProbeResolve(ctx, cur, ids)
 		workloadOK(t, e)
 		idx := fsevents.NewDirtyPathIndex(append(slices.Clone(events), extra...))
 		fmt.Printf("WRITER_PLAN phase=%s maps=%t ids=%d names=%d resolve_index_ms=%.3f\n", phase, withMaps, len(ids), len(extra), float64(time.Since(started))/1e6)
-		return Options{FSEventsDirtyIndex: idx}
+		opts := Options{FSEventsDirtyIndex: idx}
+		if len(apfs.ProbeMissing) > 0 {
+			opts.NativeWalkIDs = make(map[uint64]struct{})
+			for _, id := range ids {
+				opts.NativeWalkIDs[id] = struct{}{}
+			}
+		}
+		fmt.Printf("MODE phase=%s maps=%t missing=%d walk=%t\n", phase, withMaps, len(apfs.ProbeMissing), opts.NativeWalkIDs != nil)
+		return opts
 	}
 	fdOnly, allWriters := writerOption(false), writerOption(true)
 	postIndex := fsevents.NewDirtyPathIndex(fsevents.ProbeEvents)
