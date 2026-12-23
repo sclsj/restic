@@ -46,3 +46,25 @@ Suggested warning for a new backup, with bootstrap options omitted:
 [Run 51206377874](https://github.com/sclsj/restic/actions/runs/51206377874) adds a 16th file, a mapping first dirtied before creating the parent, then modified again after its descriptor was closed. It also exercises both existing oracles and SQLite transaction recovery. On macOS 15 the hot mapping and SQLite shared memory both changed bytes while inode, size, mtime and ctime matched. Ordinary and strict bootstrap restored stale bytes for both. The transaction was present in those restores. Even after 100 seconds the native replay included fixture creation events.
 
 The `[settled]` workflow variant therefore requires an actual preflight replay showing no fixture invalidations at either the historical rewind or the current device boundary. It creates bounded batches of unrelated empty names on the runner to advance the device journal. It never omits a callback or replaces a parent cursor. Inspect the actual backup replay separately. If the supposedly quiet directory was listed, the silent-directory precondition failed.
+
+## Verified real-replay reproduction
+
+[Run 51217021363](https://github.com/sclsj/restic/actions/runs/51217021363) tested commit `df4ca1f7` on [macOS 15.8.3](https://github.com/sclsj/restic/actions/runs/51217021363/job/158197425504) and [macOS 26.7.3](https://github.com/sclsj/restic/actions/runs/51217021363/job/158197426007). Both jobs completed all comparisons and failed the integrity assertions. The earlier preflight timeout in run 51211556697 was a harness error. The corrected preflight runs after Go initialization.
+
+Both hosts passed both quiet-window checks on the fourth attempt. No events were injected or removed. While writers remained open, the only fixture paths in certified replay were the closed file, the metadata change, the restored-timestamp file and the sibling beacon. Each mode used the same frozen endpoint within its job. Both hosts produced these results.
+
+| Published backup | Paths different from forced restore | Committed SQLite row |
+| --- | ---: | --- |
+| Ordinary incremental | 2 | Present |
+| Strict metadata bootstrap | 2 | Present |
+| Historical bootstrap | 2 | Present |
+| Certified disk history with open writers | 7 | Missing |
+| Certified disk history after close and unmap | 0 | Present |
+
+The two common differences were the previously dirtied mapping and SQLite shared memory. Both had changed bytes with identical inode, size, mtime and ctime. The seven differences also included append, overwrite, two other mappings and the SQLite WAL. Sibling and exclusion rechecks, the restored timestamp with a real event, permissions, xattrs and hard-link topology matched the reference in this run.
+
+Both stored and regenerated shared-memory variants of the stale database returned an empty result with a successful SQLite integrity check. The forced restore contained the row. The repository data check succeeded in both jobs. Repository consistency and SQLite structural validity cannot establish that the source version was captured. After closing the writers, a new comparison using the original parent and same immutable endpoint matched the entire forced tree.
+
+Both existing comparators detected these mixed failures. In the [isolated controls](https://github.com/sclsj/restic/actions/runs/51206377874), the blob comparator missed permission changes and rewired hard links. The logical comparator rejected both, but it reported directory timestamps in the link test. Keep a direct link-group comparison and independent xattr checks.
+
+Opening every directory is insufficient for a byte-level verification option. Keep a forced content reread independent of metadata reuse. Preserve periodic full reads, fail closed on known coverage gaps, and describe a periodic sweep as a check of the new snapshot only. The tests do not measure prevalence on other macOS releases or establish any loss in existing backups.
