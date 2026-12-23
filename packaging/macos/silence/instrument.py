@@ -66,7 +66,7 @@ edit("cmd/restic/cmd_backup.go",key,key + r'''
 # command neither advances a saved cursor nor changes the replay implementation.
 with Path(hist).open("a") as f:
     f.write(r'''
-func init() {
+func ProbeFixtureWindow() {
     if os.Getenv("PROBE_WINDOW") != "1" { return }
     root := os.Getenv("FIXTURE")
     uuid,err:=GetVolumeUUID(apfsDataVolumePrefix)
@@ -85,3 +85,10 @@ func init() {
     os.Exit(0)
 }
 ''')
+
+# Foreign FSEvents callbacks need the Go runtime's package initialization
+# barrier to have completed. Starting a synchronous replay in init deadlocks.
+main = "cmd/restic/main.go"
+key = '"github.com/restic/restic/internal/feature"'
+edit(main, key, key + '\n\t"github.com/restic/restic/internal/fsevents"')
+edit(main, "func main() {", "func main() {\n\tfsevents.ProbeFixtureWindow()")
