@@ -1,0 +1,112 @@
+//go:build darwin && arm64 && cgo && mapcoverage
+
+package archiver
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"testing"
+	"time"
+
+	"github.com/restic/restic/internal/apfs"
+	"github.com/restic/restic/internal/data"
+	"github.com/restic/restic/internal/fs"
+	"github.com/restic/restic/internal/fsevents"
+)
+
+func TestMultiWriterScale(t *testing.T) {
+	nativeCIOnly(t)
+	ctx := t.Context()
+	phase := os.Getenv("NATIVE_PHASE")
+	n, err := strconv.Atoi(phase)
+	workloadOK(t, err)
+	count, err := strconv.Atoi(os.Getenv("WORKERS"))
+	workloadOK(t, err)
+	mount := func(label string) *apfs.SnapshotHandle {
+		name, id := os.Getenv(label+"_NAME"), os.Getenv(label+"_UUID")
+		if name == "" || id == "" {
+			t.Fatal("unidentified snapshot")
+		}
+		h, e := apfs.CreateOrResumeSnapshot(ctx, apfs.SnapshotConfig{ExistingName: name, ExistingUUID: id, PreserveExistingMount: true})
+		workloadOK(t, e)
+		t.Cleanup(func() { workloadOK(t, h.Cleanup()) })
+		return h
+	}
+	a, b := mount("OLD"), mount("NEW")
+	fsevents.ProbeAnchor, err = strconv.ParseUint(os.Getenv("MARKER"), 10, 64)
+	workloadOK(t, err)
+	index, events, ms := replayMatched(t, ctx)
+	fmt.Printf("REPLAY phase=%s ms=%.3f events=%d accepted=%t\n", phase, ms, index.EntryCount(), index != nil)
+	var fds, maps []uint64
+	workloadOK(t, json.Unmarshal([]byte(os.Getenv("FD_IDS")), &fds))
+	workloadOK(t, json.Unmarshal([]byte(os.Getenv("MAP_IDS")), &maps))
+	build := func(label string, ids []uint64) Options {
+		if index == nil {
+			return Options{ForceReadFiles: true}
+		}
+		start := time.Now()
+		slices.Sort(ids)
+		ids = slices.Compact(ids)
+		extra, e := apfs.ProbeResolve(ctx, b, ids)
+		workloadOK(t, e)
+		idx := fsevents.NewDirtyPathIndex(append(slices.Clone(events), extra...))
+		fmt.Printf("PLAN phase=%s mode=%s ids=%d paths=%d resolve_index_ms=%.3f\n", phase, label, len(ids), len(extra), float64(time.Since(start))/1e6)
+		return Options{FSEventsDirtyIndex: idx}
+	}
+	all := build("writers", append(slices.Clone(fds), maps...))
+	fd := build("fd", slices.Clone(fds))
+	opts := Options{FSEventsDirtyIndex: index, ForceReadFiles: index == nil}
+	// Start from an independent frozen full backup. The fast paths above have
+	// no access to the fixture's expected writes or its directory structure.
+	repo, base := workloadRepo(t)
+	parent, _ := measuredRun(t, repo, base, nil, Options{APFSSparse: true, ForceReadFiles: true}, "seed", phase, apfs.NewSnapshotFS(fs.NewLocal(), a))
+	var reference *data.Snapshot
+	var equal bool
+	for _, trial := range []struct {
+		name string
+		o    Options
+	}{{"writers", all}, {"fd", fd}, {"replay", opts}, {"forced", Options{ForceReadFiles: true}}} {
+		r, store := growthFork(t, base)
+		trial.o.APFSSparse = true
+		snap, sum := measuredRun(t, r, store, parent, trial.o, trial.name, phase, apfs.NewSnapshotFS(fs.NewLocal(), b))
+		if int(sum.Files.New+sum.Files.Changed+sum.Files.Unchanged) != n+count*6 {
+			t.Fatal("wrong file count")
+		}
+		if trial.name == "writers" {
+			reference = snap
+		}
+		misses := map[string]int{}
+		for i := 0; i < count; i++ {
+			for _, name := range []string{"open", "mapped", "alias", "closed", "gap", "quiet"} {
+				path := fmt.Sprintf("src/writer-%02d/%s/data", i, name)
+				abs, e := filepath.Abs(path)
+				workloadOK(t, e)
+				want, e := os.ReadFile(b.ResolveSnapshotPath(abs))
+				workloadOK(t, e)
+				if len(want) != 4096 || want[0] != map[string]byte{"open": 'B', "mapped": 'M', "alias": 'M', "closed": 'C', "gap": 'G', "quiet": 'A'}[name] {
+					t.Fatalf("unexpected frozen bytes %s", path)
+				}
+				got := readArchivedFileBytes(t, ctx, r, *snap.Tree, "/"+path)
+				if !bytes.Equal(want, got) {
+					misses[name]++
+				}
+			}
+		}
+		fmt.Printf("CHECK phase=%s mode=%s misses=%v tree=%s\n", phase, trial.name, misses, snap.Tree.String())
+		if trial.name == "forced" {
+			if len(misses) != 0 {
+				t.Fatal("invalid reread oracle")
+			}
+			equal = *reference.Tree == *snap.Tree
+		}
+	}
+	fmt.Printf("ORACLE phase=%s guarded_tree_equal=%t accepted_replay=%t\n", phase, equal, index != nil)
+	if !equal || index == nil {
+		t.Fatal("writer coverage did not pass")
+	}
+}

@@ -1,4 +1,4 @@
-// Hosted tests only. Observe our own synthetic writer, never other processes.
+// Hosted tests only. Restrict collection to this process and its direct fixture children.
 #include <CoreServices/CoreServices.h>
 #include <dispatch/dispatch.h>
 #include <libproc.h>
@@ -14,13 +14,20 @@
 #include <string.h>
 #include <stdatomic.h>
 
-int regions(uint32_t dev, uint64_t *ids, int capacity) {
+uint64_t fixture_start(int pid) {
+    struct proc_bsdinfo b = {0};
+    if (pid <= 1 || proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &b, sizeof(b)) != sizeof(b)) return 0;
+    if (pid != getpid() && b.pbi_ppid != getpid()) return 0;
+    return (uint64_t)b.pbi_start_tvsec * 1000000 + b.pbi_start_tvusec;
+}
+
+static int read_regions(int pid, uint32_t dev, uint64_t *ids, int capacity) {
     int count = 0;
     uint64_t address = 0;
     for (int i = 0; i < 65536; ++i) {
         struct proc_regionwithpathinfo region = {0};
         errno = 0;
-        int size = proc_pidinfo(getpid(), PROC_PIDREGIONPATHINFO, address, &region, sizeof(region));
+        int size = proc_pidinfo(pid, PROC_PIDREGIONPATHINFO, address, &region, sizeof(region));
         if (size <= 0) return (errno == EINVAL || errno == ESRCH || errno == ENOENT || errno == 0) ? count : -errno;
         if (size != sizeof(region)) return -EIO;
         struct proc_regioninfo info = region.prp_prinfo;
@@ -81,15 +88,15 @@ uint64_t anchor(const char *filename) {
 }
 
 // Reject incomplete descriptor observations. Resolve aliases in the frozen view.
-int writable_fds(uint32_t dev, uint64_t *ids, int capacity) {
+static int read_fds(int pid, uint32_t dev, uint64_t *ids, int capacity) {
     struct proc_fdinfo fds[2048];
-    int size = proc_pidinfo(getpid(), PROC_PIDLISTFDS, 0, fds, sizeof(fds));
+    int size = proc_pidinfo(pid, PROC_PIDLISTFDS, 0, fds, sizeof(fds));
     if (size <= 0 || size >= sizeof(fds) || size % sizeof(fds[0])) return -EIO;
     int count = 0;
     for (int i = 0; i < size / sizeof(fds[0]); ++i) {
         if (fds[i].proc_fdtype != PROX_FDTYPE_VNODE) continue;
         struct vnode_fdinfo fd;
-        if (proc_pidfdinfo(getpid(), fds[i].proc_fd, PROC_PIDFDVNODEINFO, &fd, sizeof(fd)) != sizeof(fd)) return -EIO;
+        if (proc_pidfdinfo(pid, fds[i].proc_fd, PROC_PIDFDVNODEINFO, &fd, sizeof(fd)) != sizeof(fd)) return -EIO;
         const struct vinfo_stat *s = &fd.pvi.vi_stat;
         if ((fd.pfi.fi_openflags & FWRITE) && (uint32_t)s->vst_dev == dev && s->vst_ino && S_ISREG(s->vst_mode)) {
             if (count >= capacity) return -ENOSPC;
@@ -97,4 +104,16 @@ int writable_fds(uint32_t dev, uint64_t *ids, int capacity) {
         }
     }
     return count;
+}
+
+int regions(uint32_t dev, uint64_t *ids, int capacity) {
+    return read_regions(getpid(), dev, ids, capacity);
+}
+int writable_fds(uint32_t dev, uint64_t *ids, int capacity) {
+    return read_fds(getpid(), dev, ids, capacity);
+}
+int child_objects(int pid, uint64_t start, int maps, uint32_t dev, uint64_t *ids, int capacity) {
+    if (!start || fixture_start(pid) != start) return -ESRCH;
+    int n = maps ? read_regions(pid, dev, ids, capacity) : read_fds(pid, dev, ids, capacity);
+    return fixture_start(pid) == start ? n : -ESRCH;
 }

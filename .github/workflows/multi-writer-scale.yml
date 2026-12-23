@@ -1,0 +1,59 @@
+name: Multi-process replay and alias coverage
+on:
+  push:
+    branches: [test/native-multi-writer-scale]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-15
+            background: 10000
+          - os: macos-26
+            background: 2000000
+    timeout-minutes: 120
+    env:
+      BACKGROUND: ${{ matrix.background }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Build disposable probe without changing the release gate
+        run: |
+          set -euo pipefail
+          sw_vers
+          python3 packaging/macos/native-overlay.py
+          sed -i '' 's/total\[r.kind\]++/total[r.kind]++; ProbeIDs[r.id]=true/' "$RUNNER_TEMP/native_host_darwin.go"
+          grep -Fq 'ProbeIDs[r.id]=true' "$RUNNER_TEMP/native_host_darwin.go"
+          clang -dynamiclib -framework CoreServices -framework CoreFoundation packaging/macos/mapping-probe.c -o "$RUNNER_TEMP/mapping.dylib"
+          go test -tags mapcoverage -overlay="$RUNNER_TEMP/native_overlay.json" -c -o "$RUNNER_TEMP/native.test" ./internal/archiver
+      - name: Compare frozen bytes, metadata, native diff and history
+        run: |
+          set -euo pipefail
+          sudo -n launchctl enable system/com.apple.backupd
+          if ! sudo -n launchctl print system/com.apple.backupd >/dev/null; then
+            sudo -n launchctl bootstrap system /System/Library/LaunchDaemons/com.apple.backupd.plist
+          fi
+          sudo -n launchctl kickstart system/com.apple.backupd
+          sudo -n env RESTIC_EPHEMERAL_MAC=1 GITHUB_ACTIONS=true GOMEMLIMIT=3GiB RUNNER_TEMP="$RUNNER_TEMP" "$(command -v python3)" -u packaging/macos/profiles/multi_writer.py "$BACKGROUND" | tee "$RUNNER_TEMP/probe.log"
+          grep -q '^ORACLE .* guarded_tree_equal=true accepted_replay=true' "$RUNNER_TEMP/probe.log"
+          grep -q '^CONTROLS ' "$RUNNER_TEMP/probe.log"
+          grep -E '^(PROCESS|SAMPLING|REPLAY|PLAN|CHECK|ORACLE|CONTROLS)' "$RUNNER_TEMP/probe.log" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: multi-writer-${{ matrix.os }}
+          path: ${{ runner.temp }}/probe.log
+          retention-days: 14
+          if-no-files-found: ignore
