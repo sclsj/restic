@@ -291,10 +291,21 @@ func parseSnapshotUUIDs(raw []byte) (map[string]string, error) {
 }
 
 func verifyPersistentSnapshot(snapshots map[string]string, name, expectedUUID string) error {
-	if !snapshotUUIDPattern.MatchString(expectedUUID) || snapshots[name] == "" || !strings.EqualFold(snapshots[name], expectedUUID) {
-		return fmt.Errorf("apfs: snapshot %q does not have the expected persistent UUID; refusing resume", name)
+	if !snapshotUUIDPattern.MatchString(expectedUUID) || expectedUUID == "00000000-0000-0000-0000-000000000000" {
+		return fmt.Errorf("apfs: invalid expected UUID for snapshot %q", name)
 	}
-	return nil
+	if strings.EqualFold(snapshots[name], expectedUUID) {
+		return nil
+	}
+	for other, id := range snapshots {
+		if strings.EqualFold(id, expectedUUID) {
+			return fmt.Errorf("apfs: snapshot %q renamed: expected UUID now listed under a different name", name)
+		}
+	}
+	if snapshots[name] == "" {
+		return fmt.Errorf("apfs: snapshot %q missing from inventory", name)
+	}
+	return fmt.Errorf("apfs: snapshot %q UUID mismatch", name)
 }
 
 func snapshotMountName(stamp, uuid string) string {
@@ -357,6 +368,10 @@ func (h *SnapshotHandle) Cleanup() error {
 		h.mu.Unlock()
 		return nil
 	}
+	var mountErr error
+	if !h.keepOnClose && !h.borrowed {
+		mountErr = h.checkMountLocked()
+	}
 	h.closed = true
 	pinFD := h.pinFD
 	h.pinFD = -1
@@ -379,6 +394,9 @@ func (h *SnapshotHandle) Cleanup() error {
 		_ = syscall.Close(pinFD)
 	}
 
+	if mountErr != nil {
+		return fmt.Errorf("apfs: refusing to unmount unverified source: %w", mountErr)
+	}
 	if err := unmountSnapshot(h.MountPoint); err != nil {
 		return err
 	}
