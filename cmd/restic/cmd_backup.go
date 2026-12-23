@@ -1040,6 +1040,9 @@ func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, te
 						old,e:=apfs.CreateOrResumeSnapshot(ctx,apfs.SnapshotConfig{VolumePath:apfsHandle.VolumePath,ExistingName:base.APFSSnapshotName,ExistingUUID:base.APFSSnapshotUUID, BorrowExisting:true})
 						if e==nil {
 							entries,diffErr:=apfs.CompareSnapshotViews(ctx,apfs.NewSnapshotFS(fs.NewLocal(),old),targetFS,targets,opts.WithAtime,archiver.CombineRejectByNames(rejectByNameFuncs))
+							if diffErr == nil {
+								diffErr = old.ValidateSource(ctx)
+							}
 							if closeErr:=old.Cleanup();closeErr!=nil {printer.E("warning: old APFS snapshot unmount: %v",closeErr)}
 							if diffErr==nil && fsevents.ValidateSourceCoverage(snapshotDiffTargets)==nil {
 								fseventsDirtyIndex=fsevents.NewDirtyPathIndex(entries)
@@ -1179,6 +1182,9 @@ func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, te
 		ProgramVersion:  "restic " + global.Version,
 		SkipIfUnchanged: opts.SkipIfUnchanged,
 	}
+	if apfsHandle != nil {
+		snapshotOpts.ValidateSource = apfsHandle.ValidateSource
+	}
 
 	if !gopts.JSON {
 		printer.V("start backup on %v", ui.QuoteSlice(targets))
@@ -1194,7 +1200,7 @@ func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, te
 	// return original error (APFS snapshot and resume WAL stay pinned for next --resume run)
 	if err != nil {
 		if runtime.GOOS == "darwin" && opts.Notify {
-			_ = macos.SendNotification("restic backup interrupted", fmt.Sprintf("Snapshot pinned for --resume: %v", err))
+			_ = macos.SendNotification("restic backup interrupted", fmt.Sprintf("Verify the retained snapshot before resuming: %v", err))
 		}
 		return errors.Fatalf("unable to save snapshot: %v", err)
 	}

@@ -1019,6 +1019,9 @@ type SnapshotOptions struct {
 	ProgramVersion string
 	// SkipIfUnchanged omits the snapshot creation if it is identical to the parent snapshot.
 	SkipIfUnchanged bool
+	// ValidateSource checks the immutable source after all reads and before
+	// either publication or a successful unchanged result.
+	ValidateSource func(context.Context) error
 }
 
 // loadParentTree loads a tree referenced by snapshot id. If id is null, nil is returned.
@@ -1134,6 +1137,12 @@ func (arch *Archiver) Snapshot(ctx context.Context, targets []string, opts Snaps
 	if j := arch.Options.ResumeJournal; j.HasDirectoryCheckpoints() {
 		if err := j.directories.sync(); err != nil {
 			return nil, restic.ID{}, nil, fmt.Errorf("commit directory checkpoints: %w", err)
+		}
+	}
+
+	if opts.ValidateSource != nil {
+		if err := opts.ValidateSource(ctx); err != nil {
+			return nil, restic.ID{}, nil, fmt.Errorf("source validation before publication: %w", err)
 		}
 	}
 

@@ -2,7 +2,10 @@
 
 package apfs
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestPersistentSnapshotIdentity(t *testing.T) {
 	const id = "AABBCCDD-1234-4567-89AB-0123456789AB"
@@ -15,5 +18,24 @@ func TestPersistentSnapshotIdentity(t *testing.T) {
 	}
 	for _,bad:=range []string{`{}`,`{"Snapshots":null}`,`{"Snapshots":[{"SnapshotName":"a","SnapshotUUID":"wrong"}]}`,`{"Snapshots":[{"SnapshotName":"a","SnapshotUUID":"AABBCCDD-1234-4567-89AB-0123456789AB"},{"SnapshotName":"b","SnapshotUUID":"AABBCCDD-1234-4567-89AB-0123456789AB"}]}`} {
 		if _,err:=parseSnapshotUUIDs([]byte(bad));err==nil {t.Fatalf("invalid list accepted: %s",bad)}
+	}
+}
+
+func TestPersistentSnapshotLossDiagnostics(t *testing.T) {
+	const want = "AABBCCDD-1234-4567-89AB-0123456789AB"
+	const other = "BBBBCCCC-1234-4567-89AB-0123456789AB"
+	for _, tc := range []struct {
+		inventory map[string]string
+		reason    string
+	}{
+		{map[string]string{}, "missing from inventory"},
+		{map[string]string{"original": other}, "UUID mismatch"},
+		{map[string]string{"different": want}, "renamed"},
+		{map[string]string{"different": want, "original": other}, "renamed"},
+	} {
+		err := verifyPersistentSnapshot(tc.inventory, "original", strings.ToLower(want))
+		if err == nil || !strings.Contains(err.Error(), tc.reason) {
+			t.Errorf("expected %q, got %v", tc.reason, err)
+		}
 	}
 }

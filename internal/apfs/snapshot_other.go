@@ -33,6 +33,10 @@ func CreateOrResumeSnapshot(_ context.Context, _ SnapshotConfig) (*SnapshotHandl
 	return nil, errors.New("apfs snapshots are only supported on macOS (darwin)")
 }
 
+func (h *SnapshotHandle) ValidateSource(context.Context) error {
+	return errors.New("apfs snapshots are only supported on macOS")
+}
+
 func (h *SnapshotHandle) DeviceID() uint64 { return 0 }
 func (h *SnapshotHandle) MarkCompleted()   {}
 func (h *SnapshotHandle) Cleanup() error   { return nil }

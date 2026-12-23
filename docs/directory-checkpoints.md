@@ -36,13 +36,30 @@ It can remove older snapshots as they age or space runs low. Turning off
 automatic backups can itself cause snapshots to be removed. Leave macOS
 storage management and Time Machine services enabled.
 
-[Apple documents that mounted snapshots cannot be deleted but can be
-renamed](https://github.com/apple-oss-distributions/xnu/blob/main/bsd/man/man2/fs_snapshot_create.2).
+Mounting provides best-effort retention. The kernel refuses
+[direct deletion of a mounted snapshot](https://github.com/apple-oss-distributions/xnu/blob/main/bsd/man/man2/fs_snapshot_create.2).
+A [forced unmount](https://github.com/apple-oss-distributions/xnu/blob/main/bsd/man/man2/mount.2)
+can invalidate an open descriptor and permit subsequent deletion.
 The active backup holds a directory descriptor and a lock. Interruption
-normally leaves the verified read-only mount in place after releasing
-both. A separate comparison that borrows this mount leaves it in place.
-A reboot, an unmount or a rename can still break the next lookup.
-Never accept a replacement snapshot with the same timestamp.
+normally leaves the read-only mount in place after releasing both.
+A comparison that borrows this mount leaves it in place. A reboot, an
+unmount or a rename can still prevent resume.
+
+Restic checks the current volume, persistent snapshot identity, original
+descriptor and mount path after source reads, before publishing a snapshot
+or accepting an unchanged result. Failed validation stops the backup and
+prevents a baseline refresh. Preserve the journal and its sidecar. A
+required resume can proceed only if the original identity can be verified
+again. Never substitute a different view. If only the previous comparison
+source fails validation, restic discards the comparison and rereads the
+current source in full.
+
+In a [130-minute observation on one hosted macOS 26.7.3 runner](https://github.com/sclsj/restic/actions/runs/51288549442),
+one of two released snapshots disappeared between 70 and 75 minutes of
+age with about 95 GiB free. The loss preceded the next snapshot request.
+Both mounted views and both mounted views with open descriptors stayed
+readable through that request. The experiment cannot establish the
+thinning policy, the effect of low space, or a guarantee for other Macs.
 
 Retention holds blocks displaced by subsequent writes. Free disk space
 can fall substantially while a backup is paused. Avoid blanket retention

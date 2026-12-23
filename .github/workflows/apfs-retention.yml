@@ -1,0 +1,66 @@
+name: APFS source loss and retention
+on:
+  push:
+    branches: [test/apfs-retention-safety]
+    paths:
+      - .github/workflows/apfs-retention.yml
+      - internal/apfs/**
+      - internal/archiver/**
+      - cmd/restic/**
+      - packaging/macos/retention/**
+  workflow_dispatch:
+permissions:
+  contents: read
+
+jobs:
+  safety:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-26]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "12.0"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Check repository publication and unchanged refresh under source loss
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/evidence"
+          sw_vers | tee "$RUNNER_TEMP/evidence/os.log"
+          go test -count=1 -race -v -run '^Test(SourceLossBlocksPublication|PersistentSnapshot.*|RepositoryCommitBoundaryFailures|SnapshotDiffPublicationID.*)$' ./internal/archiver ./internal/apfs ./cmd/restic 2>&1 | tee "$RUNNER_TEMP/evidence/race.log"
+          grep -q 'PASS: TestSourceLossBlocksPublication' "$RUNNER_TEMP/evidence/race.log"
+          grep -q 'PASS: TestPersistentSnapshotLossDiagnostics' "$RUNNER_TEMP/evidence/race.log"
+      - name: Verify a mounted snapshot and a substituted mount path on this runner
+        if: "!cancelled()"
+        run: |
+          set -euo pipefail
+          go test -c -o "$RUNNER_TEMP/apfs.test" ./internal/apfs
+          service=system/com.apple.backupd
+          sudo -n launchctl enable "$service"
+          if ! sudo -n launchctl print "$service" >/dev/null; then
+            sudo -n launchctl bootstrap system /System/Library/LaunchDaemons/com.apple.backupd.plist
+          fi
+          sudo -n launchctl kickstart "$service"
+          sudo -n env GITHUB_ACTIONS=true RESTIC_EPHEMERAL_MAC=1 "$RUNNER_TEMP/apfs.test" -test.v -test.run '^TestPrivilegedSourceValidation$' 2>&1 | tee "$RUNNER_TEMP/evidence/mount.log"
+          grep -q 'PASS: TestPrivilegedSourceValidation' "$RUNNER_TEMP/evidence/mount.log"
+      - name: Inject inventory loss after reads in a test-only CLI
+        if: "!cancelled()"
+        run: |
+          set -euo pipefail
+          python3 packaging/macos/retention/inject.py
+          go build -overlay="$RUNNER_TEMP/retention.json" -o "$RUNNER_TEMP/retention-cli" ./cmd/restic
+          sudo -n env GITHUB_ACTIONS=true RESTIC_EPHEMERAL_MAC=1 "$(command -v python3)" -u packaging/macos/retention/check.py "$RUNNER_TEMP/retention-cli" 2>&1 | tee "$RUNNER_TEMP/evidence/cli.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: source-loss-${{ matrix.os }}
+          path: ${{ runner.temp }}/evidence
+          retention-days: 14
+          if-no-files-found: warn
