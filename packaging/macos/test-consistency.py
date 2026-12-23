@@ -129,6 +129,29 @@ for cli in (old, new):
     verify(cli, forced, want, [(123,)])
     run(cli, "check", "--read-data")
     print("CHECK", cli.name, "all packs verified")
+if os.getenv("RESTIC_NATIVE_TEST") == "1":
+    import re
+    (src/"cold").write_bytes(b"quiet")
+    (src/"fanout").mkdir()
+    for i in range(1100):
+        (src/"fanout"/str(i)).write_bytes(b"A")
+    seed, first = backup(new, "--apfs-native-diff")
+    assert "apfs [native]: full read required" in first.stdout, first.stdout
+    for i in range(1100):
+        (src/"fanout"/str(i)).write_bytes(b"B")
+    hot[5:6] = b"Z"
+    db.execute("insert into t values(456)")
+    db.commit()
+    expected = manifest(src)
+    second, result = backup(new, "--apfs-native-diff")
+    assert snapshots()[second]["parent"] == seed
+    m = re.search(r"apfs \[native\]: full directory walk, (\d+) changed IDs in (\d+) pages", result.stdout)
+    assert m and int(m[1]) >= 1100 and int(m[2]) >= 2, (result.stdout, result.stderr)
+    print("NATIVE_PAGES", m.groups())
+    for cli in (old, new):
+        verify(cli, second, expected, [(123,), (456,)])
+        run(cli, "check", "--read-data")
+    print("PASS native multi-page CLI with live mmap and two-way compatibility")
 hot.close()
 log.close()
 db.close()

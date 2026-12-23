@@ -257,13 +257,19 @@ func CreateOrResumeSnapshot(ctx context.Context, cfg SnapshotConfig) (*SnapshotH
 // diskutil emits a plist; use Apple's plutil to decode it without relying
 // on human-readable output formatting. Unrecognized formats fail closed.
 func listSnapshotUUIDs(ctx context.Context, volume string) (map[string]string, error) {
+	out, err := snapshotInventory(ctx, volume)
+	if err != nil { return nil, err }
+	return parseSnapshotUUIDs(out)
+}
+
+func snapshotInventory(ctx context.Context, volume string) ([]byte, error) {
 	raw, err := exec.CommandContext(ctx, "/usr/sbin/diskutil", "apfs", "listSnapshots", "-plist", volume).Output()
 	if err != nil { return nil, fmt.Errorf("apfs: list snapshot UUIDs: %w", err) }
 	cmd := exec.CommandContext(ctx, "/usr/bin/plutil", "-convert", "json", "-o", "-", "-")
 	cmd.Stdin = bytes.NewReader(raw)
 	out, err := cmd.Output()
 	if err != nil { return nil, fmt.Errorf("apfs: decode snapshot plist: %w", err) }
-	return parseSnapshotUUIDs(out)
+	return out, nil
 }
 
 var snapshotUUIDPattern = regexp.MustCompile(`^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$`)
@@ -580,6 +586,7 @@ func (s *SnapshotFS) resolveChecked(name string, noFollow bool) (string, error) 
 
 type snapshotFile struct {
 	fs.File
+	frozenPath string
 	deviceID uint64
 	archiveDeviceID uint64
 }
@@ -651,7 +658,7 @@ func (s *SnapshotFS) OpenFile(name string, flag int, metadataOnly bool) (fs.File
 	if err != nil {
 		return nil, err
 	}
-	checked := &snapshotFile{File:file, deviceID:s.Handle.deviceID, archiveDeviceID:s.Handle.sourceDeviceID}
+	checked := &snapshotFile{File:file, frozenPath:resolved, deviceID:s.Handle.deviceID, archiveDeviceID:s.Handle.sourceDeviceID}
 	if _, err := checked.Stat(); err != nil {
 		_ = file.Close()
 		return nil, err

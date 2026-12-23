@@ -175,6 +175,9 @@ type Options struct {
 	// FSEventsDirtyIndex allows skipping clean directory subtrees during macOS incremental backups.
 	FSEventsDirtyIndex *fsevents.DirtyPathIndex
 
+	// NativeChanges vetoes parent reuse by object ID. Always visit every directory in this mode.
+	NativeChanges *apfs.NativeChanges
+
 	// ForceReadFiles rebuilds an uncertified baseline without trusting any
 	// parent file stat information, while preserving ancestry and statistics.
 	ForceReadFiles bool
@@ -610,13 +613,17 @@ func (arch *Archiver) save(ctx context.Context, snPath, target string, previous 
 		// in an event-accelerated traversal.
 		index := arch.Options.FSEventsDirtyIndex
 		eventClean := index == nil || (fi.Links == 1 && shouldSkipDirCanonical(index, abstarget))
+		if changes := arch.Options.NativeChanges; changes != nil {
+			_, dirty := changes.IDs[fi.Inode]
+			eventClean = index == nil && changes.IDs != nil && !dirty && canReuseParentFile(fi, previous, arch.ChangeIgnoreFlags)
+		}
 		if arch.Options.BootstrapParent {
-			eventClean = index == nil && canReuseParentFile(fi, previous, arch.ChangeIgnoreFlags)
+			eventClean = eventClean && index == nil && canReuseParentFile(fi, previous, arch.ChangeIgnoreFlags)
 			if veto := arch.Options.BootstrapInvalidations; veto != nil && eventClean {
 				eventClean = shouldSkipDirCanonical(veto, abstarget)
 			}
 		}
-		if previous != nil && !arch.Options.ForceReadFiles && eventClean && !fileChanged(fi, previous, arch.ChangeIgnoreFlags) {
+		if previous != nil && !arch.Options.ForceReadFiles && eventClean && !fileChanged(fi, previous, arch.ChangeIgnoreFlags) && !vetoParentReuse(meta, abstarget, fi.Inode) {
 			if arch.allBlobsPresent(previous) {
 				if arch.Options.BootstrapParent {
 					arch.bootstrapFiles.Add(1)
@@ -723,7 +730,7 @@ func (arch *Archiver) save(ctx context.Context, snPath, target string, previous 
 		// macOS FSEvents fast-path: if no FSEvents mutations occurred inside this directory
 		// subtree since the parent snapshot's cursor and the previous tree blob exists in the
 		// repo index, reuse previous.Subtree directly without reading or descending on disk.
-		if !arch.Options.BootstrapParent && !arch.Options.ForceReadFiles && arch.Options.FSEventsDirtyIndex != nil &&
+		if arch.Options.NativeChanges == nil && !arch.Options.BootstrapParent && !arch.Options.ForceReadFiles && arch.Options.FSEventsDirtyIndex != nil &&
 			previous != nil && previous.Type == data.NodeTypeDir && previous.Subtree != nil &&
 			shouldSkipDirCanonical(arch.Options.FSEventsDirtyIndex, abstarget) {
 			if _, ok := arch.Repo.LookupBlobSize(restic.BlobHandle{Type: restic.TreeBlob, ID: *previous.Subtree}); ok && arch.accountSkippedSubtree(ctx, *previous.Subtree) {
@@ -799,6 +806,12 @@ func shouldSkipDirCanonical(idx *fsevents.DirtyPathIndex, abstarget string) bool
 }
 
 func (arch *Archiver) BootstrapFiles() uint64 { return arch.bootstrapFiles.Load() }
+
+// A snapshot may veto a metadata match. It cannot override an existing reason to read.
+func vetoParentReuse(file fs.File, path string, inode uint64) bool {
+	guard, ok := file.(interface{ VetoParentReuse(string, uint64) bool })
+	return ok && guard.VetoParentReuse(path, inode)
+}
 
 func canReuseParentFile(fi *fs.ExtendedFileInfo, previous *data.Node, ignore uint) bool {
 	return ignore == 0 && previous != nil && previous.Error == "" && fi.Links == 1 && previous.Links == 1 &&

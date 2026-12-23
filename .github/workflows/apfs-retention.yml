@@ -57,6 +57,7 @@ jobs:
           python3 packaging/macos/retention/inject.py
           go build -overlay="$RUNNER_TEMP/retention.json" -o "$RUNNER_TEMP/retention-cli" ./cmd/restic
           sudo -n env GITHUB_ACTIONS=true RESTIC_EPHEMERAL_MAC=1 "$(command -v python3)" -u packaging/macos/retention/check.py "$RUNNER_TEMP/retention-cli" 2>&1 | tee "$RUNNER_TEMP/evidence/cli.log"
+          sudo -n env GITHUB_ACTIONS=true RESTIC_EPHEMERAL_MAC=1 "$(command -v python3)" -u packaging/macos/retention/check.py "$RUNNER_TEMP/retention-cli" native 2>&1 | tee "$RUNNER_TEMP/evidence/native.log"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

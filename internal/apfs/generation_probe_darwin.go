@@ -29,6 +29,28 @@ static uint32_t file_generation(const char *p) {
 #endif
 }
 
+// Request the identity and generation together. Failed or partial reads veto reuse.
+static uint32_t checked_generation(const char *p, uint64_t device, uint64_t inode) {
+#if defined(ATTR_CMN_GEN_COUNT) && defined(FSOPT_NOFOLLOW_ANY)
+    struct attrlist a = {0};
+    struct __attribute__((packed,aligned(4))) {
+        uint32_t length;
+        attribute_set_t returned;
+        dev_t device;
+        uint32_t generation;
+        uint64_t inode;
+    } b = {0};
+    a.bitmapcount = ATTR_BIT_MAP_COUNT;
+    a.commonattr = ATTR_CMN_RETURNED_ATTRS | ATTR_CMN_DEVID | ATTR_CMN_GEN_COUNT | ATTR_CMN_FILEID;
+    if (getattrlist(p, &a, &b, sizeof(b), FSOPT_NOFOLLOW_ANY | FSOPT_NOFOLLOW | FSOPT_ATTR_CMN_EXTENDED) != 0 ||
+        b.length != sizeof(b) || (b.returned.commonattr & a.commonattr) != a.commonattr ||
+        (uint64_t)b.device != device || b.inode != inode) return 0;
+    return b.generation;
+#else
+    return 0;
+#endif
+}
+
 static uint64_t directory_generation(const char *p) {
 #ifdef ATTR_CMNEXT_RECURSIVE_GENCOUNT
     struct attrlist a = {0};
@@ -52,10 +74,18 @@ import "C"
 import "unsafe"
 
 // Probe only; equality is deliberately not used to authorize content reuse.
-func snapshotGenerationProbe(s *SnapshotFS,name string)(uint32,uint64){
-	p,err:=s.MetadataPath(name)
-	if err!=nil{return 0,0}
-	cp:=C.CString(p)
+func snapshotGenerationProbe(s *SnapshotFS, name string) (uint32, uint64) {
+	p, err := s.MetadataPath(name)
+	if err != nil {
+		return 0, 0
+	}
+	cp := C.CString(p)
 	defer C.free(unsafe.Pointer(cp))
-	return uint32(C.file_generation(cp)),uint64(C.directory_generation(cp))
+	return uint32(C.file_generation(cp)), uint64(C.directory_generation(cp))
+}
+
+func checkedGeneration(path string, device, inode uint64) uint32 {
+	p := C.CString(path)
+	defer C.free(unsafe.Pointer(p))
+	return uint32(C.checked_generation(p, C.uint64_t(device), C.uint64_t(inode)))
 }

@@ -14,6 +14,9 @@ if not (__debug__ and sys.platform == "darwin" and os.geteuid() == 0
         and os.environ.get("RESTIC_EPHEMERAL_MAC") == "1"):
     raise SystemExit("disposable hosted Mac required")
 binary = Path(sys.argv[1]).resolve()
+native = sys.argv[2:] == ["native"]
+policy = ["--apfs-native-diff", "--one-file-system"] if native else ["--apfs-snapshot-diff"]
+used = "apfs [native]: full directory walk" if native else "apfs [snapshot-diff]"
 root = Path(tempfile.mkdtemp(dir="/private/tmp"))
 os.chdir(root)
 env = dict(PATH=os.environ["PATH"], HOME=str(root), RESTIC_PASSWORD="synthetic-fixture",
@@ -35,12 +38,12 @@ def snapshots():
 
 def backup(*extra, **kw):
     time.sleep(2)
-    return cli("backup", "--no-scan", "--use-fs-snapshot", "--apfs-snapshot-diff",
+    return cli("backup", "--no-scan", "--use-fs-snapshot", *policy,
                "--exclude-tm-excluded=false", "--resume-journal", "test.wal", *extra, "src", **kw)
 
 
 def cert():
-    path, = Path("cache").glob("restic-apfs-diff-*.enc")
+    path, = Path("cache").glob("restic-native-*.enc" if native else "restic-apfs-diff-*.enc")
     return hashlib.sha256(path.read_bytes()).digest()
 
 
@@ -55,7 +58,7 @@ first, = snapshots()
 edit.write_bytes(b"updated")
 fallback = backup(loss=name)
 assert "INJECTED inventory loss" in fallback and "missing from inventory" in fallback
-assert "full read required" in fallback and "apfs [snapshot-diff]" not in fallback
+assert "full read required" in fallback and used not in fallback
 assert sorted(re.findall(r"^SOURCE_READ (.+)$", fallback, re.M)) == ["edit", "quiet"]
 second, = snapshots().keys() - {first}
 cli("restore", second, "--target", "fallback", "--verify")
@@ -67,7 +70,7 @@ edit.write_bytes(b"captured before loss")
 published, baseline = snapshots(), cert()
 failure = backup(loss="active", fail=True)
 assert failure.count("INJECTED inventory loss") == 1
-assert "apfs [snapshot-diff]" in failure and "full read required" not in failure
+assert used in failure and "full read required" not in failure
 assert "SOURCE_READ edit" in failure and "SOURCE_READ quiet" not in failure
 assert "source validation before publication" in failure and "missing from inventory" in failure
 assert snapshots() == published and cert() == baseline
