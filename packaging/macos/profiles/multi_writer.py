@@ -188,5 +188,5 @@ if sys.argv[1]=="child":
     child(int(sys.argv[2]))
 else:
     count=int(sys.argv[1])
-    assert count in (10000,2000000)
+    assert count in (10000,100000,2000000)
     test(count)

@@ -111,13 +111,25 @@ func TestMultiWriterScale(t *testing.T) {
 	var reference *data.Snapshot
 	var equal bool
 	var combined, census *data.Snapshot
+	var pairedRoots []*data.Snapshot
 	for _, trial := range []struct {
 		name string
 		o    Options
-	}{{"writers", all}, {"fd", fd}, {"unsafe-drop", dropped}, {"native-sweep", swept}, {"replay", opts}, {"native", nativeOption(false, false)}, {"native-writers", nativeOption(true, false)}, {"native-writers-events", nativeOption(true, true)}, {"forced", Options{ForceReadFiles: true}}} {
+	}{{"writers", all}, {"fd", fd}, {"unsafe-drop", dropped}, {"native-sweep", swept}, {"walk", Options{}}, {"walk-live", Options{}}, {"walk-paired", Options{}}, {"walk-paired-repeat", Options{}}, {"walk-repeat", Options{}}, {"replay", opts}, {"native", nativeOption(false, false)}, {"native-writers", nativeOption(true, false)}, {"native-writers-events", nativeOption(true, true)}, {"forced", Options{ForceReadFiles: true}}} {
 		r, store := growthFork(t, base)
+		var finish func(string)
+		switch trial.name {
+		case "walk-live", "walk-paired", "walk-paired-repeat":
+			trial.o, finish = probeInlineGuard(t, b, trial.name != "walk-live")
+		}
 		trial.o.APFSSparse = true
 		snap, sum := measuredRun(t, r, store, parent, trial.o, trial.name, phase, apfs.NewSnapshotFS(fs.NewLocal(), b))
+		if finish != nil {
+			finish(trial.name)
+		}
+		if trial.name == "walk-paired" || trial.name == "walk-paired-repeat" {
+			pairedRoots = append(pairedRoots, snap)
+		}
 		if int(sum.Files.New+sum.Files.Changed+sum.Files.Unchanged) != n+count*8 {
 			t.Fatal("wrong file count")
 		}
@@ -153,6 +165,7 @@ func TestMultiWriterScale(t *testing.T) {
 				t.Fatal("invalid reread oracle")
 			}
 			equal = *reference.Tree == *snap.Tree
+			fmt.Printf("MODE paired_tree_equal=%t\n", len(pairedRoots) == 2 && *pairedRoots[0].Tree == *snap.Tree && *pairedRoots[1].Tree == *snap.Tree)
 			fmt.Printf("MODE sweep_tree_equal=%t\n", *census.Tree == *snap.Tree)
 			fmt.Printf("MODE combined_tree_equal=%t\n", *combined.Tree == *snap.Tree)
 		}

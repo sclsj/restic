@@ -7,6 +7,8 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -96,4 +98,57 @@ func probeGenerationSweep(t *testing.T, b *apfs.SnapshotHandle, plan *apfs.Nativ
 	}
 	fmt.Printf("MODE sweep_ms=%.3f files=%d reasons=%v walk=%t\n", float64(time.Since(start))/1e6, files, reasons, opts.NativeWalkIDs != nil)
 	return opts
+}
+
+// A second control checks only files the ordinary parent walk would reuse.
+// It receives no prior APFS mount, event history, native diff or PID inventory.
+func probeInlineGuard(t *testing.T, b *apfs.SnapshotHandle, paired bool) (Options, func(string)) {
+	t.Helper()
+	root, err := filepath.Abs("src")
+	workloadOK(t, err)
+	frozen := b.ResolveSnapshotPath(root)
+	var st syscall.Stat_t
+	workloadOK(t, syscall.Lstat(root, &st))
+	liveDev := uint32(st.Dev)
+	frozenDev := uint32(b.DeviceID())
+	var same, zero, advanced, unknown atomic.Uint64
+	reuse := func(live string, inode uint64) bool {
+		if !strings.HasPrefix(live, root+"/") {
+			unknown.Add(1)
+			return false
+		}
+		dev, id, gen, ok := apfs.ProbeIdentity(live)
+		if !ok || dev != liveDev || id != inode {
+			unknown.Add(1)
+			return false
+		}
+		if gen == 0 {
+			zero.Add(1)
+			return false
+		}
+		if paired {
+			fd, fi, fg, valid := apfs.ProbeIdentity(frozen + live[len(root):])
+			if !valid || fd != frozenDev || fi != inode {
+				unknown.Add(1)
+				return false
+			}
+			if fg == 0 {
+				zero.Add(1)
+				return false
+			}
+			if fg != gen {
+				advanced.Add(1)
+				return false
+			}
+		}
+		same.Add(1)
+		return true
+	}
+	finish := func(mode string) {
+		fmt.Printf("MODE inline=%s same=%d zero=%d advanced=%d unknown=%d\n", mode, same.Load(), zero.Load(), advanced.Load(), unknown.Load())
+		if same.Load() == 0 || unknown.Load() != 0 {
+			t.Fatal("inline check did not validate fixture identities")
+		}
+	}
+	return Options{ProbeReuse: reuse}, finish
 }

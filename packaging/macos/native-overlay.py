@@ -70,6 +70,12 @@ arch=Path('internal/archiver/archiver.go').resolve()
 source=arch.read_text()
 key="eventClean = index == nil && !changed && canReuseParentFile"
 assert source.count(key)==1
+# An optional guard can veto an ordinary file reuse. No guard can make a dirty file clean.
+point="type Options struct {"
+reuse="if previous != nil && !arch.Options.ForceReadFiles && eventClean && !fileChanged(fi, previous, arch.ChangeIgnoreFlags) {"
+assert source.count(point)==source.count(reuse)==1
+source=source.replace(point,point+"\n    ProbeReuse func(string,uint64) bool")
+source=source.replace(reuse,reuse[:-2]+" && (arch.Options.ProbeReuse == nil || arch.Options.ProbeReuse(abstarget,fi.Inode)) {")
 variant=out/"mixed_walk.go"
 variant.write_text(source.replace(key,"eventClean = eventClean && !changed && canReuseParentFile"))
 (out/"native_overlay.json").write_text(json.dumps({"Replace":{str(src):str(overlay),str(hist):str(capture),str(arch):str(variant)}}))

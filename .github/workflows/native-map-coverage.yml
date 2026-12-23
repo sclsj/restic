@@ -44,8 +44,9 @@ jobs:
             sudo -n launchctl bootstrap system /System/Library/LaunchDaemons/com.apple.backupd.plist
           fi
           sudo -n launchctl kickstart system/com.apple.backupd
-          sudo -n env RESTIC_EPHEMERAL_MAC=1 GITHUB_ACTIONS=true RUNNER_TEMP="$RUNNER_TEMP" "$(command -v python3)" -u packaging/macos/profiles/multi_writer.py 10000 | tee "$RUNNER_TEMP/probe.log"
+          sudo -n env RESTIC_EPHEMERAL_MAC=1 GITHUB_ACTIONS=true RUNNER_TEMP="$RUNNER_TEMP" "$(command -v python3)" -u packaging/macos/profiles/multi_writer.py 100000 | tee "$RUNNER_TEMP/probe.log"
           grep -q '^ORACLE .* guarded_tree_equal=true accepted_replay=true' "$RUNNER_TEMP/probe.log"
+          grep -q '^MODE paired_tree_equal=true' "$RUNNER_TEMP/probe.log"
           grep -q '^MODE combined_tree_equal=true' "$RUNNER_TEMP/probe.log"
           grep -q '^MODE sweep_tree_equal=true' "$RUNNER_TEMP/probe.log"
           grep -q '^CONTROLS ' "$RUNNER_TEMP/probe.log"
