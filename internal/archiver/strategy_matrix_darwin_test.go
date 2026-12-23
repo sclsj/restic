@@ -1,0 +1,343 @@
+//go:build darwin && arm64 && cgo
+
+package archiver
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"reflect"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/restic/restic/internal/apfs"
+	"github.com/restic/restic/internal/backend/cache"
+	"github.com/restic/restic/internal/data"
+	"github.com/restic/restic/internal/fs"
+	"github.com/restic/restic/internal/fsevents"
+	"github.com/restic/restic/internal/repository"
+	"github.com/restic/restic/internal/restic"
+	testenv "github.com/restic/restic/internal/test"
+)
+
+func nativeCIOnly(t *testing.T) {
+	t.Helper()
+	if os.Getenv("GITHUB_ACTIONS") != "true" || os.Getenv("RESTIC_EPHEMERAL_MAC") != "1" || os.Getuid() != 0 || os.Getenv("NATIVE_PHASE") == "" {
+		t.Skip("disposable hosted synthetic source only")
+	}
+	root, err := os.Getwd()
+	workloadOK(t, err)
+	if filepath.Dir(root) != "/private/tmp" || !filepath.IsAbs(root) {
+		t.Fatalf("invalid test directory %s", root)
+	}
+}
+
+func TestNativeMixedStep(t *testing.T) {
+	nativeCIOnly(t)
+	phase := os.Getenv("NATIVE_PHASE")
+	if phase == "initial" {
+		mixedSource(t)
+		return
+	}
+	editWorkload(t, phase)
+}
+
+type matrixSource struct {
+	*apfs.SnapshotFS
+	raw bool
+}
+
+func (s matrixSource) ValidateSource(ctx context.Context) error { return s.Handle.ValidateSource(ctx) }
+
+type unguardedFile struct {
+	fs.File
+	dev uint64
+}
+
+func (f unguardedFile) ArchiveDeviceID() uint64 { return f.dev }
+func (f unguardedFile) OSFile() *os.File        { return f.File.(interface{ OSFile() *os.File }).OSFile() }
+func (s matrixSource) OpenFile(name string, flag int, metadataOnly bool) (fs.File, error) {
+	f, e := s.SnapshotFS.OpenFile(name, flag, metadataOnly)
+	if e != nil || !s.raw {
+		return f, e
+	}
+	return unguardedFile{f, f.(interface{ ArchiveDeviceID() uint64 }).ArchiveDeviceID()}, nil
+}
+
+// Keep diagnostics outside the measured region. Only the forced and candidate archive trees are used here.
+func matrixNodes(t *testing.T, r *repository.Repository, s *data.Snapshot) map[string]*data.Node {
+	m := make(map[string]*data.Node)
+	collectTreeFiles(t, r, *s.Tree, "", m)
+	for _, n := range m {
+		n.Subtree = nil
+	}
+	return m
+}
+
+func matrixRestore(t *testing.T, root string, s *data.Snapshot, b *apfs.SnapshotHandle, mode string) {
+	dir := t.TempDir()
+	tool := filepath.Join(os.Getenv("RUNNER_TEMP"), "matrix-cli")
+	cmd := exec.CommandContext(t.Context(), tool, "--no-cache", "-r", filepath.Join(root, "repo"), "restore", s.ID().String(), "--target", dir, "--verify")
+	cmd.Env = append(os.Environ(), "RESTIC_PASSWORD="+testenv.TestPassword)
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("restore %s: %s: %v", mode, out, err)
+	}
+	src, err := filepath.Abs("src")
+	workloadOK(t, err)
+	cmp := exec.CommandContext(t.Context(), os.Getenv("MATRIX_PYTHON"), os.Getenv("MATRIX_VERIFY"), b.ResolveSnapshotPath(src), filepath.Join(dir, "src"), mode)
+	cmp.Stdout = os.Stdout
+	cmp.Stderr = os.Stderr
+	workloadOK(t, cmp.Run())
+}
+
+func TestNativeTimedPair(t *testing.T) {
+	nativeCIOnly(t)
+	ctx := t.Context()
+	phase := os.Getenv("NATIVE_PHASE")
+	suite := os.Getenv("STRATEGIES")
+	mutation := strings.HasPrefix(phase, "mutation") || strings.HasPrefix(phase, "writers")
+	mount := func(label string) *apfs.SnapshotHandle {
+		name, id := os.Getenv(label+"_NAME"), os.Getenv(label+"_UUID")
+		if name == "" || id == "" {
+			t.Fatal("missing immutable endpoint")
+		}
+		h, err := apfs.CreateOrResumeSnapshot(ctx, apfs.SnapshotConfig{ExistingName: name, ExistingUUID: id, BorrowExisting: true, MountBaseDir: os.Getenv("MATRIX_MOUNTS")})
+		workloadOK(t, err)
+		t.Cleanup(func() { workloadOK(t, h.Cleanup()) })
+		return h
+	}
+	a, b := mount("OLD"), mount("NEW")
+	old, frozen := apfs.NewSnapshotFS(fs.NewLocal(), a), apfs.NewSnapshotFS(fs.NewLocal(), b)
+	src, err := filepath.Abs("src")
+	workloadOK(t, err)
+	uuid, err := fsevents.GetVolumeUUID(apfs.DefaultDataVolume)
+	workloadOK(t, err)
+	parse := func(k string) uint64 { n, e := strconv.ParseUint(os.Getenv(k), 10, 64); workloadOK(t, e); return n }
+	base := parse("BASELINE")
+	host := parse("HOST_ID")
+	liveClient := fsevents.NewClient(os.Getenv("MATRIX_SOCKET"))
+	histories := make(map[string]*fsevents.DirtyPathIndex)
+	var deviceEvents []fsevents.DirtyEntry
+	for _, method := range []string{"live", "disk", "device"} {
+		timer := time.Now()
+		var resp *fsevents.IPCResponse
+		var e error
+		switch method {
+		case "live":
+			resp, e = liveClient.QueryDirtyPathsWithUUID(ctx, host, uuid)
+		case "disk":
+			resp, e = fsevents.ReplayFromDisk(ctx, []string{src}, host, uuid)
+		case "device":
+			if base > 0 {
+				resp, e = fsevents.ReplayDataVolume(ctx, []string{apfs.DefaultDataVolume}, base, uuid)
+			}
+		}
+		ok := e == nil && resp != nil && resp.HistoryDone && !resp.FullScanRequired && resp.VolumeUUID == uuid
+		if ok {
+			histories[method] = fsevents.NewDirtyPathIndex(resp.DirtyPaths)
+			if method == "device" {
+				deviceEvents = resp.DirtyPaths
+			}
+		}
+		reason := ""
+		if resp != nil {
+			reason = resp.CoverageFailure
+		}
+		fmt.Printf("HISTORY phase=%s method=%s accepted=%t entries=%d ms=%.3f reason=%q err=%v\n", phase, method, ok, histories[method].EntryCount(), float64(time.Since(timer))/1e6, reason, e)
+	}
+	var sampled []string
+	if raw := os.Getenv("OBSERVED_PATHS"); raw != "" {
+		workloadOK(t, json.Unmarshal([]byte(raw), &sampled))
+	}
+	start := time.Now()
+	native, ne := apfs.CompareNative(ctx, a, b)
+	fmt.Printf("NATIVE phase=%s ms=%.3f accepted=%t err=%v\n", phase, float64(time.Since(start))/1e6, ne == nil, ne)
+	if ne == nil {
+		fmt.Printf("RAW phase=%s pages=%d added=%d modified=%d removed=%d\n", phase, native.Pages, native.Added, native.Modified, native.Deleted)
+	}
+	if ne != nil && !strings.Contains(ne.Error(), "exceeds limits") {
+		t.Errorf("native query failed: %v", ne)
+	}
+	var precise, coarse *fsevents.DirtyPathIndex
+	if suite == "all" || suite == "exact" {
+		start = time.Now()
+		entries, e := apfs.CompareSnapshotViews(ctx, old, frozen, []string{"src"}, false)
+		if e == nil {
+			precise = fsevents.NewDirtyPathIndex(entries)
+			parents := map[string]bool{}
+			var broad []fsevents.DirtyEntry
+			for _, v := range entries {
+				p := filepath.Dir(v.Path)
+				if !parents[p] {
+					parents[p] = true
+					broad = append(broad, fsevents.DirtyEntry{Path: p, MustScanSubDirs: true})
+				}
+			}
+			coarse = fsevents.NewDirtyPathIndex(broad)
+		}
+		fmt.Printf("EXACT phase=%s accepted=%t entries=%d ms=%.3f err=%v\n", phase, precise != nil, len(entries), float64(time.Since(start))/1e6, e)
+	}
+	workloadOK(t, a.ValidateSource(ctx))
+	workloadOK(t, b.ValidateSource(ctx))
+	r, backend := workloadRepo(t)
+	parent, _ := measuredRun(t, r, backend, nil, Options{ForceReadFiles: true, APFSSparse: true}, "seed", phase, matrixSource{old, false})
+	modes := []string{"forced"}
+	if suite == "all" || suite == "walk" {
+		modes = append(modes, "native", "native-raw", "walk", "legacy-stat", "bootstrap", "historical-bootstrap", "clone")
+	}
+	if suite == "all" || suite == "events" {
+		modes = append(modes, "live", "disk", "device", "events-writers", "native-events-writers", "ordinary", "metadata", "cached")
+	}
+	if suite == "all" || suite == "exact" {
+		modes = append(modes, "snapshot-diff", "precise", "coarse", "summaries")
+	}
+	if len(modes) == 1 {
+		t.Fatal("invalid strategy group")
+	}
+	var oracle restic.ID
+	var wanted map[string]*data.Node
+	for _, mode := range modes {
+		if !t.Run(mode, func(t *testing.T) {
+			fork, storage := growthFork(t, backend)
+			o := Options{APFSSparse: true}
+			raw := false
+			fallback := false
+			use := func(idx *fsevents.DirtyPathIndex) {
+				if idx == nil {
+					fallback = true
+					o.ForceReadFiles = true
+				} else {
+					o.FSEventsDirtyIndex = idx
+				}
+			}
+			switch mode {
+			case "forced":
+				o.ForceReadFiles = true
+			case "walk", "clone":
+			case "legacy-stat":
+				raw = true
+			case "native", "native-raw":
+				if native != nil {
+					o.NativeChanges = native
+				} else {
+					fallback = true
+					o.ForceReadFiles = true
+				}
+				raw = mode == "native-raw"
+			case "bootstrap":
+				o.BootstrapParent = true
+			case "historical-bootstrap":
+				if histories["device"] != nil {
+					o.BootstrapParent = true
+					o.BootstrapInvalidations = histories["device"]
+				} else {
+					fallback = true
+					o.ForceReadFiles = true
+				}
+			case "live", "disk", "device":
+				use(histories[mode])
+			case "events-writers", "native-events-writers":
+				if histories["device"] == nil || (mode == "native-events-writers" && native == nil) {
+					use(nil)
+					break
+				}
+				entries := slices.Clone(deviceEvents)
+				for _, p := range sampled {
+					entries = append(entries, fsevents.DirtyEntry{Path: p})
+				}
+				if mode == "native-events-writers" {
+					// Every name must be visited to check IDs. Events and sampled writers add path vetoes.
+					o.BootstrapParent = true
+					o.NativeChanges = native
+					o.BootstrapInvalidations = fsevents.NewDirtyPathIndex(entries)
+				} else {
+					use(fsevents.NewDirtyPathIndex(entries))
+				}
+			case "ordinary", "metadata", "cached":
+				use(histories["device"])
+			case "snapshot-diff", "precise", "summaries":
+				use(precise)
+			case "coarse":
+				use(coarse)
+			default:
+				t.Fatal("unknown mode")
+			}
+			if mode == "clone" || mode == "ordinary" || mode == "metadata" || mode == "cached" || mode == "summaries" || mode == "precise" || mode == "coarse" {
+				o.APFSCloneCache = apfs.NewCloneExtentCache()
+				o.APFSCloneCache.SnapshotDevice = b.DeviceID()
+			}
+			if mode == "ordinary" || mode == "metadata" || mode == "cached" || mode == "summaries" {
+				base := filepath.Join(storage.root, "cache")
+				c, e := cache.New(fork.Config().ID.String(), base)
+				workloadOK(t, e)
+				fork.UseCache(c, t.Logf)
+				if mode != "ordinary" {
+					workloadOK(t, fork.EnableBackupTreeCache())
+					defer fork.CloseBackupTreeCache()
+				}
+				if mode == "cached" || mode == "summaries" {
+					o.ReferenceCache, e = OpenReferenceCache(base, fork.Config(), fork.Key(), fork)
+					workloadOK(t, e)
+					if o.ReferenceCache == nil {
+						t.Fatal("missing reference cache")
+					}
+					defer o.ReferenceCache.Close()
+				}
+			}
+			snap, _ := measuredRun(t, fork, storage, parent, o, mode, phase, matrixSource{frozen, raw})
+			if mode == "forced" {
+				oracle = *snap.Tree
+				if mutation {
+					wanted = matrixNodes(t, fork, snap)
+				}
+			}
+			if oracle.IsNull() {
+				t.Fatal("missing forced control")
+			}
+			equal := *snap.Tree == oracle
+			var bad []string
+			if mutation {
+				got := matrixNodes(t, fork, snap)
+				for p, n := range wanted {
+					if !reflect.DeepEqual(n, got[p]) {
+						bad = append(bad, p)
+					}
+				}
+				for p := range got {
+					if wanted[p] == nil {
+						bad = append(bad, p)
+					}
+				}
+				slices.Sort(bad)
+				if mode == "forced" && native != nil {
+					for p, n := range got {
+						_, flagged := native.IDs[n.Inode]
+						fmt.Printf("OBJECT %q native=%t\n", p, flagged)
+					}
+				}
+			}
+			fmt.Printf("RESULT phase=%s mode=%s equal=%t fallback=%t tree=%s diff=%q\n", phase, mode, equal, fallback, snap.Tree.String(), bad)
+			if mutation && (mode == "forced" || mode == "native" || mode == "walk" || mode == "events-writers" || mode == "snapshot-diff" || mode == "bootstrap" || mode == "native-events-writers") {
+				matrixRestore(t, storage.root, snap, b, mode)
+			}
+			if !equal && (mode == "native" || mode == "walk" || mode == "bootstrap" || mode == "historical-bootstrap" || mode == "snapshot-diff" || mode == "clone" || mode == "native-events-writers") {
+				t.Errorf("candidate mismatch %s", mode)
+			}
+			if mode == "native" && mutation {
+				repository.TestCheckRepo(t, fork)
+			}
+		}) && mode == "forced" {
+			t.Fatal("forced oracle failed")
+		}
+	}
+	workloadOK(t, a.ValidateSource(ctx))
+	workloadOK(t, b.ValidateSource(ctx))
+	fmt.Printf("FINISHED phase=%s modes=%d failed=%v\n", phase, len(modes), t.Failed())
+}

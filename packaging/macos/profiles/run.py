@@ -34,7 +34,7 @@ if large:
         assert os.geteuid() == 0 and os.getenv("RESTIC_EPHEMERAL_MAC") == "1"
     else:
         assert os.geteuid() != 0
-os.chdir(tempfile.mkdtemp(dir="/private/tmp" if large else runner, prefix="measured-"))
+os.chdir(tempfile.mkdtemp(dir="/private/tmp" if large or os.getenv("NATIVE_RUN")=="1" else runner, prefix="measured-"))
 if shutil.disk_usage(".").free < 10 << 30:
     raise SystemExit("insufficient runner space")
 
@@ -266,7 +266,16 @@ if scale == "volume":
     payload.adapt = job.adapt
     forest = seed(job.guard)
     payload.adapt = None
+    if os.getenv("NATIVE_RUN")=="1":
+        from native_matrix import full
+        full(variant,lambda:mutate(check=job.guard),validate)
+        sys.exit(0)
     job.compare(forest, payload.stats(), lambda: mutate(check=job.guard), validate)
+    sys.exit(0)
+
+if os.getenv("NATIVE_RUN")=="1":
+    from native_matrix import measured
+    measured(variant,seed,mutate,short)
     sys.exit(0)
 
 def event_files(omit_wide):

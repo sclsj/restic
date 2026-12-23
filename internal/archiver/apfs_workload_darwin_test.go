@@ -126,7 +126,12 @@ func workloadCPU(t *testing.T) int64 {
 
 func workloadRun(t *testing.T, r *repository.Repository, b *workloadBackend, parent *data.Snapshot, opt Options, mode, phase string) (*data.Snapshot, *Summary) {
 	t.Helper()
-	counted := &countingFS{FS: fs.NewLocal()}
+	return measuredRun(t,r,b,parent,opt,mode,phase,fs.NewLocal())
+}
+
+func measuredRun(t *testing.T, r *repository.Repository, b *workloadBackend, parent *data.Snapshot, opt Options, mode, phase string, source fs.FS) (*data.Snapshot, *Summary) {
+	t.Helper()
+	counted := &countingFS{FS: source}
 	arch := New(r, counted, opt)
 	var reads atomic.Uint64
 	arch.StartFile = func(string) { reads.Add(1) }
@@ -139,7 +144,9 @@ func workloadRun(t *testing.T, r *repository.Repository, b *workloadBackend, par
 	runtime.ReadMemStats(&before)
 	cpu := workloadCPU(t)
 	start := time.Now()
-	snap, id, sum, err := arch.Snapshot(t.Context(), []string{"src"}, SnapshotOptions{ParentSnapshot: parent, Time: time.Now()})
+	so:=SnapshotOptions{ParentSnapshot:parent,Time:time.Now()}
+    if pinned,ok:=source.(interface{ValidateSource(context.Context)error});ok{so.ValidateSource=pinned.ValidateSource}
+    snap, id, sum, err := arch.Snapshot(t.Context(), []string{"src"}, so)
 	elapsed := time.Since(start)
 	cpu = workloadCPU(t) - cpu
 	runtime.ReadMemStats(&after)
