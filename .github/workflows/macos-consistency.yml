@@ -1,0 +1,58 @@
+name: macOS stable repository compatibility and forced reread
+on:
+  push:
+    branches: [test/macos-2-consistency]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-26]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 4a5f3af859ce950fa1249ec2d5679e392a3a2729
+          path: prior
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Build both CLIs from source on this disposable Mac
+        env:
+          MACOSX_DEPLOYMENT_TARGET: "12.0"
+        run: |
+          mkdir "$RUNNER_TEMP/evidence"
+          sw_vers | tee "$RUNNER_TEMP/evidence/os.log"
+          go build -o "$RUNNER_TEMP/candidate" ./cmd/restic
+          (cd prior && go build -o "$RUNNER_TEMP/stable1" ./cmd/restic)
+      - name: Verify published snapshots, restored files, open mappings and SQLite recovery
+        run: |
+          set -euo pipefail
+          service=system/com.apple.backupd
+          sudo -n launchctl enable "$service"
+          if ! sudo -n launchctl print "$service" >/dev/null; then
+            sudo -n launchctl bootstrap system /System/Library/LaunchDaemons/com.apple.backupd.plist
+          fi
+          sudo -n launchctl kickstart "$service"
+          sudo -n env GITHUB_ACTIONS=true RESTIC_EPHEMERAL_MAC=1 "$(command -v python3)" -u \
+            packaging/macos/test-consistency.py "$RUNNER_TEMP" 2>&1 | tee "$RUNNER_TEMP/evidence/verify.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: consistency-${{ matrix.os }}
+          path: ${{ runner.temp }}/evidence/
+          if-no-files-found: warn
+          retention-days: 14
