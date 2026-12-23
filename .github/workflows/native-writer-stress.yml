@@ -1,0 +1,91 @@
+name: Native writer integrity and stress
+on:
+  push:
+    branches: [test/native-writer-stress-20261223]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+jobs:
+  native:
+    name: Native ${{ matrix.scenario }}
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        scenario: ["writers-15","writers-26","smoke","locality","mixed","legacy-pilot","short","short-single","long","growth-short","growth-long","2tib","scale-100000","scale-500000","legacy-large","legacy-append","legacy-metadata","legacy-mixed","legacy-minimal","scale-10000000","scale-10000000-paced","volume-short","volume-long"]
+    runs-on: ${{ matrix.scenario == 'writers-15' && 'macos-15' || 'macos-26' }}
+    timeout-minutes: 350
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "12.0"
+      SCENARIO: ${{ matrix.scenario }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Prepare disposable Mac
+        run: |
+          sw_vers
+          uname -mrs
+          df -h /private/tmp
+          sudo -n launchctl enable system/com.apple.backupd
+          if ! sudo -n launchctl print system/com.apple.backupd >/dev/null; then
+            sudo -n launchctl bootstrap system /System/Library/LaunchDaemons/com.apple.backupd.plist
+          fi
+          sudo -n launchctl kickstart system/com.apple.backupd
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-python@v5
+        if: startsWith(matrix.scenario, 'writers-')
+        with:
+          python-version: '3.13'
+      - name: Build instrumented test binary only
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/native-results"
+          python3 packaging/macos/native-overlay.py
+          if [[ "$SCENARIO" == writers-* ]]; then
+            python3 - <<'PY'
+          from pathlib import Path
+          import os
+          p=Path(os.environ["RUNNER_TEMP"])/"native_host_darwin.go"
+          s=p.read_text()
+          key="total[r.kind]++"
+          assert s.count(key)==1
+          s=s.replace('import ("time";"os")','import ("time";"os"; writerstrings "strings")')
+          p.write_text(s.replace(key,key+r'''
+                      if writerstrings.Contains(","+os.Getenv("EXPECT_IDS")+",",fmt.Sprintf(",%d,",r.id)) {
+                          fmt.Printf("RAW %d kind=%d\n",r.id,r.kind)
+                      }'''))
+          PY
+          fi
+          go test -overlay="$RUNNER_TEMP/native_overlay.json" -c -o "$RUNNER_TEMP/native.test" ./internal/archiver
+      - name: Benchmark the immutable source pair
+        run: |
+          set -euo pipefail
+          if [[ "$SCENARIO" == writers-* ]]; then
+            log="$RUNNER_TEMP/native-results/$SCENARIO.log"
+            rc=0
+            sudo -n env RESTIC_EPHEMERAL_MAC=1 GITHUB_ACTIONS=true RUNNER_TEMP="$RUNNER_TEMP" GOMEMLIMIT=3GiB "$(command -v python3)" -u packaging/macos/profiles/native_writers.py 2>&1 | tee "$log" || rc=$?
+            grep -E '^(COVERAGE|BYTE_DIFF|SQL|ACQUIRE|DECLINED|FAILED_CASES)' "$log" >> "$GITHUB_STEP_SUMMARY"
+            grep -q '^KERNEL ' "$log"
+            exit "$rc"
+          fi
+          program=packaging/macos/profiles/native_matrix.py
+          scale=control
+          profile="$SCENARIO"
+          case "$SCENARIO" in
+            short|short-single|long) program=packaging/macos/profiles/run.py ;;
+            volume-*) program=packaging/macos/profiles/run.py; scale=volume; profile=${SCENARIO#volume-} ;;
+          esac
+          sudo -n env RESTIC_EPHEMERAL_MAC=1 GITHUB_ACTIONS=true RUNNER_TEMP="$RUNNER_TEMP" GOMEMLIMIT=3GiB MEASURED_SCALE="$scale" NATIVE_RUN=1 MEASURED_MINUTES=326 "$(command -v python3)" -u "$program" "$profile" 2>&1 | tee "$RUNNER_TEMP/native-results/$SCENARIO.log"
+          grep -q '^KERNEL ' "$RUNNER_TEMP/native-results/$SCENARIO.log"
+          grep -E '^(KERNEL|ACQUIRE|PLAN|DECLINED|MATCH|PAIR|MOUNTS)' "$RUNNER_TEMP/native-results/$SCENARIO.log" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: native-${{ matrix.scenario }}
+          path: ${{ runner.temp }}/native-results
+          retention-days: 14
+          if-no-files-found: ignore
