@@ -2,6 +2,7 @@ name: Guarded APFS strategy matrix
 on:
   push:
     branches: [test/macos-2-native-matrix]
+    paths: [packaging/macos/profiles/mutations.py]
   workflow_dispatch:
     inputs:
       cases:

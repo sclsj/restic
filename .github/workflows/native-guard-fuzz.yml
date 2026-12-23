@@ -1,0 +1,32 @@
+name: Native input validation, fuzzing and build coverage
+on:
+  push:
+    branches: [test/macos-2-native-matrix]
+    paths: [.github/workflows/native-guard-fuzz.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Verify native input rejection and baseline checks
+        run: go test -race -count=1 -v -run '^(TestNative|TestBootstrap|TestAuthenticatedAPFSDiffBaseline|FuzzNativePage)' ./internal/apfs ./internal/archiver ./internal/repository ./cmd/restic
+      - name: Fuzz the change page parser
+        if: "!cancelled()"
+        run: go test -run='^$' -fuzz='^FuzzNativePage$' -fuzztime=90s -parallel=2 ./internal/apfs
+      - name: Build without cgo for Monterey and Linux
+        if: "!cancelled()"
+        run: |
+          set -euo pipefail
+          for arch in arm64 amd64; do
+            GOOS=darwin GOARCH="$arch" CGO_ENABLED=0 go build -o "$RUNNER_TEMP/restic-macos-$arch" ./cmd/restic
+          done
+          CGO_ENABLED=0 go build -o "$RUNNER_TEMP/restic" ./cmd/restic
