@@ -4,12 +4,12 @@ package archiver
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -202,10 +202,15 @@ func TestNativeTimedPair(t *testing.T) {
 		t.Fatal("invalid strategy group")
 	}
 	var oracle restic.ID
-	var wanted map[string]*data.Node
+	var oracleRepo *repository.Repository
+	outer := t
 	for _, mode := range modes {
 		if !t.Run(mode, func(t *testing.T) {
-			fork, storage := growthFork(t, backend)
+			owner := t
+			if mode == "forced" {
+				owner = outer
+			}
+			fork, storage := growthFork(owner, backend)
 			o := Options{APFSSparse: true}
 			raw := false
 			fallback := false
@@ -294,37 +299,23 @@ func TestNativeTimedPair(t *testing.T) {
 			snap, _ := measuredRun(t, fork, storage, parent, o, mode, phase, matrixSource{frozen, raw})
 			if mode == "forced" {
 				oracle = *snap.Tree
+				oracleRepo = fork
 				if mutation {
-					wanted = matrixNodes(t, fork, snap)
+					for p, n := range matrixNodes(t, fork, snap) {
+						if native != nil {
+							_, flagged := native.IDs[n.Inode]
+							fmt.Printf("OBJECT %q native=%t\n", p, flagged)
+						}
+					}
 				}
 			}
 			if oracle.IsNull() {
 				t.Fatal("missing forced control")
 			}
-			equal := *snap.Tree == oracle
-			var bad []string
+			bad, diff, layout := compareMatrixTrees(t, oracleRepo, fork, oracle, *snap.Tree)
+			equal := diff == 0
+			fmt.Printf("RESULT phase=%s mode=%s equal=%t fallback=%t tree_equal=%t rechunked=%d differences=%d tree=%s diff=%q\n", phase, mode, equal, fallback, *snap.Tree == oracle, layout, diff, snap.Tree.String(), bad)
 			if mutation {
-				got := matrixNodes(t, fork, snap)
-				for p, n := range wanted {
-					if !reflect.DeepEqual(n, got[p]) {
-						bad = append(bad, p)
-					}
-				}
-				for p := range got {
-					if wanted[p] == nil {
-						bad = append(bad, p)
-					}
-				}
-				slices.Sort(bad)
-				if mode == "forced" && native != nil {
-					for p, n := range got {
-						_, flagged := native.IDs[n.Inode]
-						fmt.Printf("OBJECT %q native=%t\n", p, flagged)
-					}
-				}
-			}
-			fmt.Printf("RESULT phase=%s mode=%s equal=%t fallback=%t tree=%s diff=%q\n", phase, mode, equal, fallback, snap.Tree.String(), bad)
-			if mutation && (mode == "forced" || mode == "native" || mode == "walk" || mode == "events-writers" || mode == "snapshot-diff" || mode == "bootstrap" || mode == "native-events-writers") {
 				matrixRestore(t, storage.root, snap, b, mode)
 			}
 			if !equal && (mode == "native" || mode == "walk" || mode == "bootstrap" || mode == "historical-bootstrap" || mode == "snapshot-diff" || mode == "clone" || mode == "native-events-writers") {
@@ -340,4 +331,81 @@ func TestNativeTimedPair(t *testing.T) {
 	workloadOK(t, a.ValidateSource(ctx))
 	workloadOK(t, b.ValidateSource(ctx))
 	fmt.Printf("FINISHED phase=%s modes=%d failed=%v\n", phase, len(modes), t.Failed())
+}
+
+// Extent chunking can encode the same file using different blob boundaries.
+// Only load mismatching trees. Reassemble the divergent streams independently and compare metadata too.
+func compareMatrixTrees(t *testing.T, left, right *repository.Repository, a, b restic.ID) ([]string, int, int) {
+	var examples []string
+	different, rechunked := 0, 0
+	report := func(p string) {
+		different++
+		if len(examples) < 512 {
+			examples = append(examples, p)
+		}
+	}
+	digest := func(r *repository.Repository, n *data.Node) string {
+		hash := sha256.New()
+		var length uint64
+		for _, id := range n.Content {
+			raw, e := r.LoadBlob(t.Context(), restic.BlobHandle{Type: restic.DataBlob, ID: id}, nil)
+			workloadOK(t, e)
+			if restic.Hash(raw) != id {
+				t.Fatal("incorrect data ID")
+			}
+			hash.Write(raw)
+			length += uint64(len(raw))
+		}
+		if length != n.Size {
+			t.Fatalf("content length %d expected %d", length, n.Size)
+		}
+		return string(hash.Sum(nil))
+	}
+	var visit func(string, restic.ID, restic.ID)
+	visit = func(prefix string, x, y restic.ID) {
+		if x == y {
+			return
+		}
+		prior := map[string]*data.Node{}
+		first, e := data.LoadTree(t.Context(), left, x)
+		workloadOK(t, e)
+		for item := range first {
+			workloadOK(t, item.Error)
+			prior[item.Node.Name] = item.Node
+		}
+		second, e := data.LoadTree(t.Context(), right, y)
+		workloadOK(t, e)
+		for item := range second {
+			workloadOK(t, item.Error)
+			n := item.Node
+			p := prefix + "/" + n.Name
+			o := prior[n.Name]
+			delete(prior, n.Name)
+			if o == nil {
+				report(p)
+				continue
+			}
+			if o.Subtree != nil && n.Subtree != nil {
+				visit(p, *o.Subtree, *n.Subtree)
+				o.Subtree = nil
+				n.Subtree = nil
+			}
+			if o.Type == data.NodeTypeFile && n.Type == o.Type && o.Size == n.Size && !slices.Equal(o.Content, n.Content) {
+				if digest(left, o) == digest(right, n) {
+					rechunked++
+					o.Content = nil
+					n.Content = nil
+				}
+			}
+			if !o.Equals(*n) || o.Error != n.Error {
+				report(p)
+			}
+		}
+		for name := range prior {
+			report(prefix + "/" + name)
+		}
+	}
+	visit("", a, b)
+	slices.Sort(examples)
+	return examples, different, rechunked
 }
