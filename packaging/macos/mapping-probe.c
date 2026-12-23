@@ -21,7 +21,14 @@ uint64_t fixture_start(int pid) {
     return (uint64_t)b.pbi_start_tvsec * 1000000 + b.pbi_start_tvusec;
 }
 
+uint32_t generation(const char *p);
 static int maximum_mode;
+static int examined, ignored, unknown, zeros;
+void map_counters(void) {
+    printf("MODE policy=%d checked=%d nonzero=%d unknown=%d zeros=%d\n",maximum_mode,examined,ignored,unknown,zeros);
+    fflush(stdout);
+    examined=ignored=unknown=zeros=0;
+}
 void use_maximum(int enabled) { maximum_mode = enabled; }
 
 static int read_regions(int pid, uint32_t dev, uint64_t *ids, int capacity) {
@@ -38,7 +45,24 @@ static int read_regions(int pid, uint32_t dev, uint64_t *ids, int capacity) {
         if (!info.pri_size || next <= address) return -EOVERFLOW;
         address = next;
         const struct vinfo_stat *s = &region.prp_vip.vip_vi.vi_stat;
-        if ((((maximum_mode ? info.pri_max_protection : 0) | info.pri_protection) & VM_PROT_WRITE) && (uint32_t)s->vst_dev == dev && s->vst_ino && S_ISREG(s->vst_mode)) {
+        if ((uint32_t)s->vst_dev == dev && s->vst_ino && S_ISREG(s->vst_mode)) {
+            int writable = (info.pri_protection | (maximum_mode == 1 ? info.pri_max_protection : 0)) & VM_PROT_WRITE;
+            if (!writable && maximum_mode < 2) continue;
+            if (!writable && maximum_mode == 3) {
+                examined++;
+                const char *p = region.prp_vip.vip_path;
+                struct stat a,b;
+                if (p[0] == '/' && memchr(p,0,sizeof(region.prp_vip.vip_path)) && !lstat(p,&a) && S_ISREG(a.st_mode) && (uint32_t)a.st_dev == dev && a.st_ino == s->vst_ino) {
+                    uint32_t value = generation(p);
+                    if (!lstat(p,&b) && b.st_dev == a.st_dev && b.st_ino == a.st_ino && value) {
+                        ignored++;
+                        continue;
+                    }
+                    zeros++;
+                } else {
+                    unknown++;
+                }
+            }
             if (count >= capacity) return -ENOSPC;
             ids[count++] = s->vst_ino;
         }

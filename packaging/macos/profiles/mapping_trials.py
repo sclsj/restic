@@ -39,7 +39,7 @@ def trial(phase):
             d.mkdir(parents=True)
             for j in range(100):
                 (d/f"{j:02d}").write_bytes(b"K"*4096)
-    probe.use_maximum(int(phase=="maximum"))
+    probe.use_maximum({"current":0,"maximum":1,"all":2,"selective":3}[phase])
     mapped = ['hot-protected','hot-reader','hot-same','fresh','fresh-sync','fresh-closedfd','fresh-closedfd-sync','hot','hot-sync','hot-fd','hot-fd-sync','hot-unmap','hot-alias','hot-idle','hot-large','hot-transient','hot-gap']
     ordinary = ['append','overwrite','restored','closed','quiet']
     def target(key):
@@ -99,6 +99,8 @@ def trial(phase):
     assert baseline>marker
     with open(target('hot-reader'),'rb') as f:
         reader=mmap.mmap(f.fileno(),0,access=mmap.ACCESS_READ,trackfd=False)
+    with open(target('quiet'),'rb') as f:
+        quiet_reader=mmap.mmap(f.fileno(),0,access=mmap.ACCESS_READ,trackfd=False)
     old=snapshot()
     for key in ('append','overwrite','restored'):
         f=handles[key]
@@ -158,13 +160,13 @@ def trial(phase):
     if gap is not None:
         gap.close()
     after,fd_after=sample()
+    probe.map_counters()
     livegen=live()
     subprocess.run([runner/"guard-cost","signal",*(src/key for key in ('hot','hot-idle','hot-reader','hot-same','hot-protected','hot-gap','quiet'))],check=True)
     ids=before|after
-    # Restrict to fixture IDs, without providing any path to the new planner.
-    allowed={p.stat().st_ino for p in files.values() if p.exists()}
-    fd_ids=sorted((fd_before|fd_after)&allowed)
-    map_ids=sorted(ids&allowed)
+    # Resolve all same-device IDs. Only the subsequent diagnostics use the fixture inventory.
+    fd_ids=sorted(fd_before|fd_after)
+    map_ids=sorted(ids)
     sampled=sorted(k for k,p in files.items() if p.exists() and p.stat().st_ino in ids)
     print("SAMPLED",phase,json.dumps(sampled),flush=True)
     try:
@@ -173,6 +175,7 @@ def trial(phase):
         if phase!='closed':
             close()
         reader.close()
+        quiet_reader.close()
 
-for phase in ('current','maximum'):
+for phase in ('all','selective'):
     trial(phase)
