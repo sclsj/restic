@@ -16,6 +16,7 @@ type SnapshotConfig struct {
 	MountBaseDir    string
 	ExistingUUID    string // required when resuming a snapshot
 	ExistingName    string
+	BorrowExisting  bool // Comparison only. Leave a pre-existing mount with its owner.
 	KeepOnInterrupt bool
 	MessageHandler  func(msg string, args ...any)
 }

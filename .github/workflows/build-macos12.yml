@@ -2,7 +2,7 @@ name: Build and Test macOS 12 Universal Binary
 
 on:
   push:
-    branches: [main, master, feature/directory-checkpoints]
+    branches: [main, master, feature/directory-checkpoints, integration/macos-2-review]
   pull_request:
   workflow_dispatch:
     inputs:

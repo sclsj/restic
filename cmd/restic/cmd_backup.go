@@ -1002,8 +1002,13 @@ func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, te
 
 		if !gopts.JSON {
 			printer.P("fsevents [%s]: %s\n", fseventsPlan.Mode, fseventsPlan.Reason)
-			if fseventsDirtyIndex != nil {
-				printer.P("FSEvents may report changes to open or memory-mapped files late. For a full directory walk use --use-fsevents=false --apfs-snapshot-diff=false. Use --force for a full content reread.\n")
+		}
+		if fseventsDirtyIndex != nil || bootstrapParent {
+			const warning = "Open or memory-mapped files may have stale contents even after successful FSEvents replay or a metadata scan. For a directory walk disable --use-fsevents, --apfs-snapshot-diff and bootstrap options. For a full content reread start a new backup with --force --resume=false and no bootstrap options."
+			if gopts.JSON {
+				term.Error(ui.ToJSONString(map[string]string{"message_type": "warning", "message": warning}))
+			} else {
+				printer.E("warning: %s\n", warning)
 			}
 		}
 
@@ -1032,7 +1037,7 @@ func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, te
 					var base fsevents.CursorState
 					if err:=json.Unmarshal(repo.LoadAPFSDiffBaseline(snapshotDiffPath,snapshotDiffSelection),&base);err!=nil {base=fsevents.CursorState{}}
 					if apfs.SnapshotDiffBaselineMatches(base,parentSnapshot.ID().String(),snapshotDiffSelection,snapshotDiffVolume) && base.APFSSnapshotUUID!=apfsHandle.UUID {
-						old,e:=apfs.CreateOrResumeSnapshot(ctx,apfs.SnapshotConfig{VolumePath:apfsHandle.VolumePath,ExistingName:base.APFSSnapshotName,ExistingUUID:base.APFSSnapshotUUID})
+						old,e:=apfs.CreateOrResumeSnapshot(ctx,apfs.SnapshotConfig{VolumePath:apfsHandle.VolumePath,ExistingName:base.APFSSnapshotName,ExistingUUID:base.APFSSnapshotUUID, BorrowExisting:true})
 						if e==nil {
 							entries,diffErr:=apfs.CompareSnapshotViews(ctx,apfs.NewSnapshotFS(fs.NewLocal(),old),targetFS,targets,opts.WithAtime,archiver.CombineRejectByNames(rejectByNameFuncs))
 							if closeErr:=old.Cleanup();closeErr!=nil {printer.E("warning: old APFS snapshot unmount: %v",closeErr)}

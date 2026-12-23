@@ -31,7 +31,8 @@ backup() {
 backup legacy --use-fsevents=false
 printf 'change' >"$src/edit/file"
 backup first --use-fsevents --fsevents-bootstrap
-grep -F 'fsevents [parent-scan]' "$root/first.log"
+grep -F 'Open or memory-mapped files may have stale contents' "$root/first.log"
+grep -F 'fsevents [parent-scan]'  "$root/first.log"
 grep -Eq 'fsevents bootstrap: [1-9][0-9]* files reused' "$root/first.log"
 find "$root/cache" -name 'restic-data-events-*.enc' -print | grep -q .
 "$bin" restore latest --target "$root/before" --verify
@@ -46,6 +47,7 @@ xattr -d "$attr" "$src/tm/file"
 backup second --use-fsevents
 grep -Eq 'apfs tree cache: [1-9][0-9]* hits' "$root/second.log"
 grep -F 'fsevents [disk-history]' "$root/second.log"
+grep -F -- '--force --resume=false' "$root/second.log"
 "$bin" restore latest --target "$root/after" --verify
 for file in clean/sub/file edit/file tagged/file tm/file; do
   cmp "$src/$file" "$root/after$src/$file"

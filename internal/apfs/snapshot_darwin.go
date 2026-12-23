@@ -57,11 +57,12 @@ type SnapshotConfig struct {
 	MountBaseDir    string
 	ExistingUUID    string // required when resuming a snapshot
 	ExistingName    string // Optional: re-mount an existing snapshot when resuming an interrupted backup
+	BorrowExisting  bool // Comparison only. Leave a pre-existing mount with its owner.
 	KeepOnInterrupt bool   // Preserve snapshot on SIGINT/network drop so backup remains resumable
 	MessageHandler  func(msg string, args ...any)
 }
 
-// SnapshotHandle represents a live, mounted, prune-protected macOS 12 APFS local snapshot.
+// SnapshotHandle represents a live, mounted, read-only macOS 12 APFS local snapshot.
 type SnapshotHandle struct {
 	UUID       string // persistent APFS snapshot identity
 	Name       string // e.g. com.apple.TimeMachine.2026-12-09-191502.local
@@ -75,16 +76,17 @@ type SnapshotHandle struct {
 	sourceDeviceID uint64
 	sourceMount    sourceMountIdentity
 	mountLock   *os.File
-	pinFD       int // Open O_RDONLY|O_DIRECTORY fd on MountPoint prevents apfs_vfsop_unmount & tmutil pruning
+	pinFD       int // Read-only mount reference held during traversal
 	closed      bool
 	keepOnClose bool
+	borrowed    bool
 	msgf        func(msg string, args ...any)
 }
 
 // CreateOrResumeSnapshot creates a fresh APFS local snapshot via
 // `tmutil localsnapshot` (or attaches to ExistingName on resume),
-// mounts it read-only via `mount_apfs -s`, and holds a kernel-level directory pin
-// so macOS diskspaced / tmutil thinlocalsnapshots cannot purge it mid-backup.
+// mounts it read-only via `mount_apfs -s`, and keeps a directory descriptor open.
+// A busy mount helps resist unmounts. macOS controls snapshot retention.
 func CreateOrResumeSnapshot(ctx context.Context, cfg SnapshotConfig) (*SnapshotHandle, error) {
 	if cfg.VolumePath == "" {
 		cfg.VolumePath = DefaultDataVolume
@@ -189,9 +191,8 @@ func CreateOrResumeSnapshot(ctx context.Context, cfg SnapshotConfig) (*SnapshotH
 		mountedByUs = true
 	}
 
-	// Open a read-only directory FD on the mount root. On macOS 12 APFS, a mounted
-	// snapshot with an open VFS vnode reference returns EBUSY to both `diskspaced`
-	// low-space thinning and `tmutil thinlocalsnapshots`, preventing automatic pruning.
+	// Hold the verified mount while reading. A descriptor does not guarantee
+	// that the UUID will still be listed when the next process starts.
 	pinFD, err := syscall.Open(mountPoint, syscall.O_RDONLY|syscall.O_DIRECTORY|syscall.O_CLOEXEC|syscall.O_NOFOLLOW, 0)
 	if err != nil {
 		if mountedByUs { _ = unmountSnapshot(mountPoint) }
@@ -244,6 +245,7 @@ func CreateOrResumeSnapshot(ctx context.Context, cfg SnapshotConfig) (*SnapshotH
 		CreatedAt:   time.Now(),
 		pinFD:       pinFD,
 		keepOnClose: cfg.KeepOnInterrupt,
+		borrowed:    cfg.BorrowExisting && !mountedByUs,
 		msgf:        msgf,
 	}
 
@@ -358,19 +360,18 @@ func (h *SnapshotHandle) Cleanup() error {
 	h.closed = true
 	pinFD := h.pinFD
 	h.pinFD = -1
-	keep := h.keepOnClose
+	keep := h.keepOnClose || h.borrowed
 	mountLock := h.mountLock
 	h.mountLock = nil
 	h.mu.Unlock()
 	if mountLock != nil { defer mountLock.Close() }
 
 	if keep {
-		// Retain both the APFS snapshot and the read-only mount so macOS cannot prune
-		// the snapshot before the user resumes the interrupted backup.
+		// Leave the mount in place. Always verify persistent identity on reuse.
 		if pinFD >= 0 {
 			_ = syscall.Close(pinFD)
 		}
-		h.msgf("apfs: retaining snapshot %s mounted at %s for resumable backup\n", h.Name, h.MountPoint)
+		h.msgf("apfs: leaving snapshot %s mounted at %s\n", h.Name, h.MountPoint)
 		return nil
 	}
 

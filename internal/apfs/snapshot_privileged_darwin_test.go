@@ -71,6 +71,21 @@ func TestPrivilegedSnapshotMountAndResume(t *testing.T) {
 	cfg.ExistingUUID="00000000-0000-0000-0000-000000000000"
 	if wrong,err:=CreateOrResumeSnapshot(ctx,cfg);err==nil {wrong.Cleanup();t.Fatal("wrong UUID accepted")}
 	cfg.ExistingUUID=uuid
+	// Simulate an interrupted owner. A comparison must release the lock and
+	// descriptor but leave the mount for that owner's next resume.
+	retained := cfg
+	retained.KeepOnInterrupt = true
+	owner, err := CreateOrResumeSnapshot(ctx, retained)
+	if err != nil { t.Fatal(err) }
+	if err := owner.Cleanup(); err != nil { t.Fatal(err) }
+	borrow := cfg
+	borrow.BorrowExisting = true
+	reader, err := CreateOrResumeSnapshot(ctx, borrow)
+	if err != nil { t.Fatal(err) }
+	check(reader)
+	reader.MarkCompleted()
+	if err := reader.Cleanup(); err != nil { t.Fatal(err) }
+	if !isMounted(owner.MountPoint) { t.Fatal("comparison unmounted another backup's source") }
 	resumed,err:=CreateOrResumeSnapshot(ctx,cfg)
 	if err!=nil {t.Fatal(err)}
 	defer resumed.Cleanup()

@@ -1,7 +1,7 @@
 name: Historical APFS migration and offline audit
 on:
   push:
-    branches: [feature/historical-events-audit]
+    branches: [feature/historical-events-audit, integration/macos-2-review]
 permissions:
   contents: read
 jobs:
