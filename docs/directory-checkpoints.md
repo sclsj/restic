@@ -29,6 +29,29 @@ and database. An interrupted or incomplete run retains recovery state.
 A checkpoint does not establish snapshot publication. Check the exit
 status, reported read errors and the saved snapshot ID in the repository.
 
+## Snapshot retention
+
+[Time Machine manages local snapshots](https://support.apple.com/en-us/102154).
+It can remove older snapshots as they age or space runs low. Turning off
+automatic backups can itself cause snapshots to be removed. Leave macOS
+storage management and Time Machine services enabled.
+
+[Apple documents that mounted snapshots cannot be deleted but can be
+renamed](https://github.com/apple-oss-distributions/xnu/blob/main/bsd/man/man2/fs_snapshot_create.2).
+The active backup holds a directory descriptor and a lock. Interruption
+normally leaves the verified read-only mount in place after releasing
+both. A separate comparison that borrows this mount leaves it in place.
+A reboot, an unmount or a rename can still break the next lookup.
+Never accept a replacement snapshot with the same timestamp.
+
+Retention holds blocks displaced by subsequent writes. Free disk space
+can fall substantially while a backup is paused. Avoid blanket retention
+or disabling storage services. Ordinary completed runs release their
+mounts. The routine Data history path only needs a published parent and
+its matching local certificate. An optional two-snapshot comparison
+falls back to rereading files if the older view has disappeared.
+Do not run `apfs-snapshots cleanup` while relying on a retained mount.
+
 ## Compatibility
 
 A pre-existing v4 per-file WAL continues through its existing decoder

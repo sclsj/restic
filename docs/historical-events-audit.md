@@ -46,6 +46,11 @@ published tree require separate checks.
 
 ## First incremental backup with retained history
 
+Read [Choosing a consistency check](data-volume-incrementals.md#choosing-a-consistency-check)
+before enabling metadata reuse. Historical events add reasons to read
+files. Missing notifications and unchanged metadata can still hide
+modified bytes.
+
 Use an explicitly identified, independently confirmed parent. The legacy
 WAL does not contain the published parent ID. The following is a **backup**
 command, separate from the read-only audit. Add the normal repository,

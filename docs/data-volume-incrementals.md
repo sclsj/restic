@@ -7,6 +7,36 @@ changes and all referenced repository objects pass the index checks.
 The old APFS snapshot can be gone. The published restic parent and a
 matching local baseline are required for this shortcut.
 
+## Choosing a consistency check
+
+Use FSEvents for routine eligible backups. **A successful replay can still
+miss writes.** macOS can defer a notification until an application closes
+a file or releases a writable mapping. A snapshot can already contain
+the new bytes. An incremental restore can then return older content, even
+though all repository integrity checks pass.
+
+In a [synthetic experiment on macOS 15 and 26](https://github.com/sclsj/restic/actions/runs/51217021363),
+replaying device events with writers open missed seven files, including
+a SQLite transaction log with a committed row. Walking all directories
+still missed two files whose timestamps, sizes and inodes matched their
+parent. Closing writers and replaying against the same frozen view
+matched the forced restore in that experiment. This does not establish
+how often missed writes occur in other workloads.
+
+For a new backup, keep the same source and exclusion policy and omit
+both bootstrap options. Choose the check before creating the snapshot.
+
+* For a full directory walk, set `--use-fsevents=false --apfs-snapshot-diff=false`.
+  This still permits reuse of individual files based on metadata.
+* For a full content reread, use `--force --resume=false`. This starts
+  a separate backup. Do not substitute it for a required resume.
+  Prefer to quiesce applications or use consistent application exports
+  when the state of multiple files must agree.
+
+A later full reread verifies the new source. It cannot recover an earlier
+version that was missed and has since changed. Repository checks establish
+the integrity of stored data, independently of what the source contained.
+
 ## When it applies
 
 The opt-in combination is `--use-fsevents --use-fs-snapshot --one-file-system`
