@@ -26,7 +26,7 @@ if sys.argv[1] != "child":
 
 def child(number):
     root = Path("src") / f"writer-{number:02d}"
-    for name in ["open", "mapped", "alias", "closed", "gap", "quiet"]:
+    for name in ["open", "mapped", "alias", "closed", "gap", "quiet", "protected", "reader"]:
         d = root / name
         d.mkdir(parents=True)
         if name == "alias":
@@ -36,6 +36,15 @@ def child(number):
     def mapping(name):
         with open(root/name/"data", "r+b", buffering=0) as f:
             return mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_WRITE, trackfd=False)
+    with open(root/"reader"/"data","rb") as f:
+        reader=mmap.mmap(f.fileno(),0,access=mmap.ACCESS_READ,trackfd=False)
+    with open(root/"quiet"/"data","rb") as f:
+        quiet=mmap.mmap(f.fileno(),0,access=mmap.ACCESS_READ,trackfd=False)
+    protected=mapping("protected")
+    detached=mapping("reader")
+    for region in (protected,detached):
+        region[:]=b"H"*4096
+        region.flush()
     m = mapping("mapped")
     m[:] = b"H"*4096
     m.flush()
@@ -44,6 +53,12 @@ def child(number):
         assert input()=="change"
         writer.write(b"B"*4096)
         os.fsync(writer.fileno())
+        protected[:]=b"P"*4096
+        address=c.addressof(c.c_char.from_buffer(protected))
+        assert c.CDLL(None).mprotect(c.c_void_p(address),c.c_size_t(4096),mmap.PROT_READ)==0
+        detached[:]=b"R"*4096
+        detached.close()
+        assert reader[0]==ord("R")
         m[:] = b"M"*4096
         (root/"closed"/"data").write_bytes(b"C"*4096)
         print("changed", flush=True)
@@ -56,10 +71,15 @@ def child(number):
         print("released", flush=True)
         assert input()=="done"
     m.close()
+    protected.close()
+    reader.close()
+    quiet.close()
 
 def test(background):
     os.chdir(tempfile.mkdtemp(dir="/private/tmp",prefix="multi-writer-"))
     dev = os.stat(".").st_dev
+    probe.region_query(1)
+    probe.use_maximum(3)
     children = []
     def exchange(command,expected):
         for p,_ in children:
@@ -103,6 +123,7 @@ def test(background):
         for count in (1,8,32):
             samples=[sample(count)[1] for _ in range(5)]
             print("PROCESS count=%d median_ms=%.3f min_ms=%.3f max_ms=%.3f"%(count,statistics.median(samples),min(samples),max(samples)),flush=True)
+        probe.map_counters()
         marker=probe.anchor(("barrier-"+secrets.token_hex(8)).encode())
         assert marker
         cs=c.CDLL('/System/Library/Frameworks/CoreServices.framework/CoreServices')
@@ -127,6 +148,7 @@ def test(background):
         new=snapshot()
         exchange("release-gap","released")
         after,post=sample(workers)
+        probe.map_counters()
         fds=before[0]|after[0]
         maps=before[1]|after[1]
         print("SAMPLING pre_ms=%.3f post_ms=%.3f fds=%d maps=%d"%(pre,post,len(fds),len(maps)),flush=True)

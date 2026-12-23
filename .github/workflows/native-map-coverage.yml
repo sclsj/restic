@@ -44,7 +44,16 @@ jobs:
             sudo -n launchctl bootstrap system /System/Library/LaunchDaemons/com.apple.backupd.plist
           fi
           sudo -n launchctl kickstart system/com.apple.backupd
-          sudo -n env RESTIC_EPHEMERAL_MAC=1 GITHUB_ACTIONS=true RUNNER_TEMP="$RUNNER_TEMP" "$(command -v python3)" -u packaging/macos/profiles/mapping_trials.py | tee "$RUNNER_TEMP/probe.log"
+          sudo -n env RESTIC_EPHEMERAL_MAC=1 GITHUB_ACTIONS=true RUNNER_TEMP="$RUNNER_TEMP" "$(command -v python3)" -u packaging/macos/profiles/multi_writer.py 10000 | tee "$RUNNER_TEMP/probe.log"
+          grep -q '^ORACLE .* guarded_tree_equal=true accepted_replay=true' "$RUNNER_TEMP/probe.log"
+          grep -q '^MODE combined_tree_equal=true' "$RUNNER_TEMP/probe.log"
+          grep -q '^CONTROLS ' "$RUNNER_TEMP/probe.log"
+          grep -E '^(MODE|PLAN|CHECK|SAMPLING|PROCESS|ORACLE)' "$RUNNER_TEMP/probe.log" >> "$GITHUB_STEP_SUMMARY"
+      - name: Recheck individual archive controls on manual dispatch
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          set -euo pipefail
+          sudo -n env RESTIC_EPHEMERAL_MAC=1 GITHUB_ACTIONS=true RUNNER_TEMP="$RUNNER_TEMP" "$(command -v python3)" -u packaging/macos/profiles/mapping_trials.py | tee -a "$RUNNER_TEMP/probe.log"
           test "$(grep -c '^RESULT .* forced mismatches=0' "$RUNNER_TEMP/probe.log")" = 2
           grep -E '^(MODE|SIGNAL|LAYOUT|TIMES|SAMPLE|RESULT|OBS .* (hot/data|sql/db-shm))' "$RUNNER_TEMP/probe.log" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
