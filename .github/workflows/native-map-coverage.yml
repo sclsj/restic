@@ -1,7 +1,7 @@
-name: Frozen APFS mapping coverage
+name: APFS generation and protection evidence
 on:
   push:
-    branches: [test/native-map-coverage]
+    branches: [test/native-generation-evidence]
   workflow_dispatch:
 permissions:
   contents: read
@@ -30,6 +30,7 @@ jobs:
           python3 packaging/macos/native-overlay.py
           sed -i '' 's/total\[r.kind\]++/total[r.kind]++; ProbeIDs[r.id]=true/' "$RUNNER_TEMP/native_host_darwin.go"
           grep -Fq 'ProbeIDs[r.id]=true' "$RUNNER_TEMP/native_host_darwin.go"
+          clang -O2 -Wall packaging/macos/guard-cost.c -o "$RUNNER_TEMP/guard-cost"
           clang -dynamiclib -framework CoreServices -framework CoreFoundation packaging/macos/mapping-probe.c -o "$RUNNER_TEMP/mapping.dylib"
           go test -tags mapcoverage -overlay="$RUNNER_TEMP/native_overlay.json" -c -o "$RUNNER_TEMP/native.test" ./internal/archiver
       - name: Compare frozen bytes, metadata, native diff and history
@@ -41,8 +42,8 @@ jobs:
           fi
           sudo -n launchctl kickstart system/com.apple.backupd
           sudo -n env RESTIC_EPHEMERAL_MAC=1 GITHUB_ACTIONS=true RUNNER_TEMP="$RUNNER_TEMP" "$(command -v python3)" -u packaging/macos/profiles/mapping_trials.py | tee "$RUNNER_TEMP/probe.log"
-          test "$(grep -c '^RESULT .* forced mismatches=0' "$RUNNER_TEMP/probe.log")" = 4
-          grep -E '^(TIMES|SAMPLE|RESULT|OBS .* (hot/data|sql/db-shm))' "$RUNNER_TEMP/probe.log" >> "$GITHUB_STEP_SUMMARY"
+          test "$(grep -c '^RESULT .* forced mismatches=0' "$RUNNER_TEMP/probe.log")" = 2
+          grep -E '^(SIGNAL|LAYOUT|TIMES|SAMPLE|RESULT|OBS .* (hot/data|sql/db-shm))' "$RUNNER_TEMP/probe.log" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

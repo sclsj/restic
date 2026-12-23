@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import secrets
 import sqlite3
+import subprocess
 import tempfile
 import time
 
@@ -32,7 +33,14 @@ def sample():
 def trial(phase):
     os.chdir(tempfile.mkdtemp(dir="/private/tmp",prefix="mapping-"))
     src = Path('src')
-    mapped = ['fresh','fresh-sync','fresh-closedfd','fresh-closedfd-sync','hot','hot-sync','hot-fd','hot-fd-sync','hot-unmap','hot-alias','hot-idle','hot-large','hot-transient','hot-gap']
+    if phase=="current":
+        for i in range(500):
+            d=Path("cost")/f"{i:03d}"
+            d.mkdir(parents=True)
+            for j in range(100):
+                (d/f"{j:02d}").write_bytes(b"K"*4096)
+    probe.use_maximum(int(phase=="maximum"))
+    mapped = ['hot-protected','hot-reader','hot-same','fresh','fresh-sync','fresh-closedfd','fresh-closedfd-sync','hot','hot-sync','hot-fd','hot-fd-sync','hot-unmap','hot-alias','hot-idle','hot-large','hot-transient','hot-gap']
     ordinary = ['append','overwrite','restored','closed','quiet']
     def target(key):
         return src/key/'data'
@@ -88,6 +96,9 @@ def trial(phase):
             break
     print("BOUNDARY",phase,marker,baseline,"past setup",baseline>marker,flush=True)
     assert baseline>1
+    assert baseline>marker
+    with open(target('hot-reader'),'rb') as f:
+        reader=mmap.mmap(f.fileno(),0,access=mmap.ACCESS_READ,trackfd=False)
     old=snapshot()
     for key in ('append','overwrite','restored'):
         f=handles[key]
@@ -102,13 +113,19 @@ def trial(phase):
     for key,m in maps.items():
         if key=='hot-idle':
             continue
-        if key=='hot-large':
+        if key=='hot-same':
+            m[:]=b'H'*len(m)
+        elif key=='hot-large':
             m[131072:135168]=b'X'*4096
         else:
             m[:]=b'M'*len(m)
         if key.endswith('-sync'):
             m.flush()
     maps.pop('hot-unmap').close()
+    maps.pop('hot-reader').close()
+    assert reader[0]==ord('M')
+    address=c.addressof(c.c_char.from_buffer(maps['hot-protected']))
+    assert c.CDLL(None).mprotect(c.c_void_p(address),c.c_size_t(4096),mmap.PROT_READ)==0
     db.execute('insert into t values (123)')
     db.commit()
     if phase=='settled':
@@ -142,6 +159,7 @@ def trial(phase):
         gap.close()
     after,fd_after=sample()
     livegen=live()
+    subprocess.run([runner/"guard-cost","signal",*(src/key for key in ('hot','hot-idle','hot-reader','hot-same','hot-protected','hot-gap','quiet'))],check=True)
     ids=before|after
     # Restrict to fixture IDs, without providing any path to the new planner.
     allowed={p.stat().st_ino for p in files.values() if p.exists()}
@@ -154,6 +172,7 @@ def trial(phase):
     finally:
         if phase!='closed':
             close()
+        reader.close()
 
-for phase in ('open','settled','burst','closed'):
+for phase in ('current','maximum'):
     trial(phase)

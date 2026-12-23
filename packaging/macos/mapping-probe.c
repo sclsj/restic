@@ -21,6 +21,9 @@ uint64_t fixture_start(int pid) {
     return (uint64_t)b.pbi_start_tvsec * 1000000 + b.pbi_start_tvusec;
 }
 
+static int maximum_mode;
+void use_maximum(int enabled) { maximum_mode = enabled; }
+
 static int read_regions(int pid, uint32_t dev, uint64_t *ids, int capacity) {
     int count = 0;
     uint64_t address = 0;
@@ -35,7 +38,7 @@ static int read_regions(int pid, uint32_t dev, uint64_t *ids, int capacity) {
         if (!info.pri_size || next <= address) return -EOVERFLOW;
         address = next;
         const struct vinfo_stat *s = &region.prp_vip.vip_vi.vi_stat;
-        if ((info.pri_protection & VM_PROT_WRITE) && (uint32_t)s->vst_dev == dev && s->vst_ino && S_ISREG(s->vst_mode)) {
+        if ((((maximum_mode ? info.pri_max_protection : 0) | info.pri_protection) & VM_PROT_WRITE) && (uint32_t)s->vst_dev == dev && s->vst_ino && S_ISREG(s->vst_mode)) {
             if (count >= capacity) return -ENOSPC;
             ids[count++] = s->vst_ino;
         }

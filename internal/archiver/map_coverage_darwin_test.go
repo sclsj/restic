@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -142,6 +143,13 @@ func TestMapCoverage(t *testing.T) {
 	}
 	nativeMS := float64(time.Since(start)) / 1e6
 	fmt.Printf("TIMES %s replay_ms=%.3f native_ms=%.3f unresolved=%d events=%d\n", phase, eventMS, nativeMS, plan.Stats.Unresolved, eventIndex.EntryCount())
+	if phase == "current" {
+		cost, e := filepath.Abs("cost")
+		workloadOK(t, e)
+		out, e := exec.CommandContext(ctx, filepath.Join(os.Getenv("RUNNER_TEMP"), "guard-cost"), "cost", cost, old.ResolveSnapshotPath(cost), cur.ResolveSnapshotPath(cost)).CombinedOutput()
+		fmt.Print(string(out))
+		workloadOK(t, e)
+	}
 	var names []string
 	frozen := cur.ResolveSnapshotPath(root)
 	workloadOK(t, filepath.WalkDir(frozen, func(p string, d os.DirEntry, e error) error {
