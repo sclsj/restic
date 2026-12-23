@@ -297,7 +297,7 @@ func verifyPersistentSnapshot(snapshots map[string]string, name, expectedUUID st
 	if strings.EqualFold(snapshots[name], expectedUUID) {
 		return nil
 	}
-	for other, id := range snapshots {
+	for _, id := range snapshots {
 		if strings.EqualFold(id, expectedUUID) {
 			return fmt.Errorf("apfs: snapshot %q renamed: expected UUID now listed under a different name", name)
 		}
