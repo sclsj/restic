@@ -59,7 +59,7 @@ def manifest(folder):
             row += [groups.setdefault((st.st_dev, st.st_ino), rel), st.st_nlink,
                     hashlib.sha256(f.read_bytes()).hexdigest()]
         if rel == "log":
-            row.append(os.getxattr(f, "org.restic.test"))
+            row.append(subprocess.check_output(["/usr/bin/xattr", "-p", "org.restic.test", f]))
         result[rel] = row
     return result
 
@@ -70,6 +70,8 @@ def verify(binary, sid, expected, rows):
     folder, = dest.rglob(src.name)
     got = manifest(folder)
     diff = sorted(k for k in expected.keys() | got.keys() if expected.get(k) != got.get(k))
+    for name in diff:
+        print("DIFF", name, expected.get(name), got.get(name))
     assert not diff, (binary.name, sid, diff)
     for rebuild in (False, True):
         copy = Path(tempfile.mkdtemp(dir=root)) / "sql"
@@ -94,7 +96,7 @@ hot.flush()
 log = (src/"log").open("w+b", buffering=0)
 log.write(b"first")
 os.link(src/"log", src/"links/alias")
-os.setxattr(src/"log", "org.restic.test", b"original")
+subprocess.run(["/usr/bin/xattr", "-w", "org.restic.test", "original", src/"log"], check=True)
 db = sqlite3.connect(src/"sql/db")
 assert db.execute("pragma journal_mode=wal").fetchone() == ("wal",)
 db.execute("pragma wal_autocheckpoint=0")
@@ -114,7 +116,7 @@ hot[1:2] = b"X"
 hot.flush()
 log.write(b"-second")
 os.fsync(log.fileno())
-os.setxattr(src/"log", "org.restic.test", b"changed")
+subprocess.run(["/usr/bin/xattr", "-w", "org.restic.test", "changed", src/"log"], check=True)
 db.execute("insert into t values(123)")
 db.commit()
 want = manifest(src)
