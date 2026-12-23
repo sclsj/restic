@@ -226,7 +226,30 @@ if probe == 'controlled':
                 print('CONTROL', case,kind,'MISSED' if result[1]=='PASS' else 'REJECTED')
 
 run(old,'init')
-if probe == 'native':
+if probe == 'settled':
+    # A timestamp lookup can lag actual event delivery by minutes. Require
+    # quiet replay from both real candidate boundaries, without discarding
+    # older events or seeding the backup with a hand-picked cursor.
+    for attempt in range(24):
+        if attempt % 4 == 0:
+            # Closed synthetic names outside the selection encourage the
+            # device journal to advance on an otherwise idle hosted Mac.
+            anchors = root/f'anchors-{attempt}'
+            anchors.mkdir()
+            for n in range(8000):
+                (anchors/str(n)).touch()
+        time.sleep(20)
+        check = sp.run([new],env=dict(env,PROBE_WINDOW='1'),stdout=sp.PIPE,
+                       stderr=sp.STDOUT,text=True,timeout=50)
+        print('PREFLIGHT',attempt,check.returncode,
+              [line for line in check.stdout.splitlines() if line.startswith('WINDOW')])
+        if check.returncode == 0 and check.stdout.count('fixture quiet true') == 2:
+            break
+        if check.returncode not in (2,3):
+            raise RuntimeError(check.stdout[-500:])
+    else:
+        raise RuntimeError('setup events did not age out of both replay windows')
+elif probe == 'native':
     # Get creation events outside the 60 s historical rewind and the
     # device journal's overlap batch. Keep every writer open throughout.
     print('AGE setup for 100 s with unrelated closed-file anchors')
@@ -275,7 +298,7 @@ for label,parent,opts in [('ordinary',legacy,[]),('strict',legacy,bootstrap),
                           ('closed',cert,['--use-fsevents'])]:
     try:
         if label == 'closed':
-            if probe != 'native':
+            if probe not in ('native','settled'):
                 continue
             # Same frozen endpoint. Only the event stream can gain close/unmap
             # invalidations. SQLite close may remove the *live* WAL.
@@ -297,6 +320,9 @@ for label,parent,opts in [('ordinary',legacy,[]),('strict',legacy,bootstrap),
         if label == 'certified' and probe == 'controlled':
             if 'overwrite' in listed or not {'sibling','recheck'} <= listed or 'CONTROLLED' not in log:
                 errors.append((label,'silent or positive control traversal unexpected'))
+        if label == 'certified' and probe == 'settled':
+            if 'overwrite' in listed or 'NATIVE replay true false' not in log:
+                errors.append((label,'silent traversal precondition not established'))
         same_tree = snapshots()[sid]['tree'] == force_tree
         print('ROOT EQUAL',label,same_tree)
         if not same_tree:

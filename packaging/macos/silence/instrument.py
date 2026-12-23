@@ -61,3 +61,27 @@ edit("cmd/restic/cmd_backup.go",key,key + r'''
                     if _,err:=fmt.Sscan(value,&preSnapCursor);err!=nil {panic(err)}
                 }
                 fmt.Println("BOUNDARY",preSnapCursor)''')
+
+# Observe the unfiltered device history before starting the old backup. This
+# command neither advances a saved cursor nor changes the replay implementation.
+with Path(hist).open("a") as f:
+    f.write(r'''
+func init() {
+    if os.Getenv("PROBE_WINDOW") != "1" { return }
+    root := os.Getenv("FIXTURE")
+    uuid,err:=GetVolumeUUID(apfsDataVolumePrefix)
+    if err!=nil || root=="" { panic("missing synthetic volume") }
+    for _,offset:=range []time.Duration{SnapshotTimeSafetyMargin,0} {
+        since:=dataEventIDAt(time.Now().Add(-offset))
+        resp,err:=ReplayDataVolume(context.Background(),[]string{apfsDataVolumePrefix},since,uuid)
+        if err!=nil || resp==nil || resp.FullScanRequired || !resp.HistoryDone {
+            fmt.Println("WINDOW unavailable",offset,since,err)
+            os.Exit(2)
+        }
+        clean:=NewDirtyPathIndex(resp.DirtyPaths).ShouldSkipDir(root)
+        fmt.Println("WINDOW",offset,since,"fixture quiet",clean,"paths",len(resp.DirtyPaths))
+        if !clean { os.Exit(3) }
+    }
+    os.Exit(0)
+}
+''')

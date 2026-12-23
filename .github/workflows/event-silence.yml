@@ -10,7 +10,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [macos-15, macos-26]
-        probe: ${{ fromJSON(contains(github.event.head_commit.message, '[comparisons]') && '["controlled","native"]' || '["controlled","native","enumeration"]') }}
+        probe: ${{ fromJSON(contains(github.event.head_commit.message, '[settled]') && '["settled"]' || contains(github.event.head_commit.message, '[comparisons]') && '["controlled","native"]' || '["controlled","native","enumeration"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 35
     env:
