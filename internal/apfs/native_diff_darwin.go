@@ -53,14 +53,18 @@ import (
 	"unsafe"
 )
 
-// These are private operations. Only enable them on the OS build on which
-// their layouts, pagination and path semantics were independently checked.
+// NativeSupported is the backup gate. Inspection-only builds cannot
+// authorize content or directory reuse through this entry point.
 func NativeSupported() error {
+	return checkNativeBuild(false)
+}
+
+func checkNativeBuild(inspectOnly bool) error {
 	build, err := syscall.Sysctl("kern.osversion")
 	if err != nil {
 		return err
 	}
-	if build != "21G651" {
+	if !nativeBuildAllowed(build, inspectOnly) {
 		return fmt.Errorf("untested native APFS ABI on build %q", build)
 	}
 	return nil
@@ -179,6 +183,12 @@ func CompareNative(ctx context.Context, old, new *SnapshotHandle, a, b uint64, m
 	if err := NativeSupported(); err != nil {
 		return nil, err
 	}
+	return compareNativeViews(ctx, old, new, a, b, markers)
+}
+
+// Both callers gate the ABI before entering. InspectNative returns only
+// aggregate statistics and never exports the internal plan for a backup.
+func compareNativeViews(ctx context.Context, old, new *SnapshotHandle, a, b uint64, markers bool) (*NativePlan, error) {
 	if old.sourceMount != new.sourceMount || old.DeviceID() == new.DeviceID() {
 		return nil, fmt.Errorf("invalid native snapshot mounts")
 	}
@@ -250,7 +260,7 @@ func CompareNative(ctx context.Context, old, new *SnapshotHandle, a, b uint64, m
 // on these handles, since it would unmount a snapshot owned by another caller.
 func InspectNative(ctx context.Context, older, newer string) (NativeDiffStats, error) {
 	var empty NativeDiffStats
-	if err := NativeSupported(); err != nil {
+	if err := checkNativeBuild(true); err != nil {
 		return empty, err
 	}
 	var live syscall.Statfs_t
@@ -298,7 +308,7 @@ func InspectNative(ctx context.Context, older, newer string) (NativeDiffStats, e
 	if err != nil {
 		return empty, err
 	}
-	result, err := CompareNative(ctx, views[0], views[1], a, b, false)
+	result, err := compareNativeViews(ctx, views[0], views[1], a, b, false)
 	if err != nil {
 		return empty, err
 	}

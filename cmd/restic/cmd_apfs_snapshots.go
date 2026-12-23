@@ -77,7 +77,7 @@ restic (--use-fs-snapshot), including pinned snapshots retained on interruption
 
 	diffCmd := &cobra.Command{
 		Use:               "diff OLD_MOUNT NEW_MOUNT",
-		Short:             "Inspect two existing read-only Data snapshot mounts using the experimental native APFS diff",
+		Short:             "Inspect native changes between read-only Data snapshots (may omit memory-mapped writes)",
 		Args:              cobra.ExactArgs(2),
 		DisableAutoGenTag: true,
 		RunE: func(cmd *cobra.Command, args []string) error {

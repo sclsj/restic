@@ -9,7 +9,11 @@ permissions:
 
 jobs:
   test:
-    runs-on: macos-15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-26]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     env:
       MACOSX_DEPLOYMENT_TARGET: "12.0"
@@ -37,8 +41,23 @@ jobs:
             echo "Unexpected native operation on unverified OS"
             exit 1
           fi
-          grep -E 'untested native APFS ABI|native APFS diff requires a supported' "$RUNNER_TEMP/rejected"
+          grep -E 'not an existing Data snapshot|untested native APFS ABI|native APFS diff requires a supported' "$RUNNER_TEMP/rejected"
+          if "$cli" backup --apfs-native-diff --use-fs-snapshot --one-file-system --dry-run -r "$RUNNER_TEMP/nonexistent" /System/Volumes/Data > "$RUNNER_TEMP/backup-gate" 2>&1; then
+            exit 1
+          fi
+          grep 'untested native APFS ABI' "$RUNNER_TEMP/backup-gate"
+      - name: Compare CLI diagnostics with a second paginated reader on disposable mounts
+        run: |
+          set -euo pipefail
+          sw_vers
+          sudo -n launchctl enable system/com.apple.backupd
+          if ! sudo -n launchctl print system/com.apple.backupd >/dev/null; then
+            sudo -n launchctl bootstrap system /System/Library/LaunchDaemons/com.apple.backupd.plist
+          fi
+          sudo -n launchctl kickstart system/com.apple.backupd
+          sudo -n env RESTIC_EPHEMERAL_MAC=1 GITHUB_ACTIONS=true /usr/bin/python3 packaging/macos/test-native-inspection.py ./dist-macos12/restic-macos
       - uses: actions/upload-artifact@v4
+        if: matrix.os == 'macos-15'
         with:
           name: restic-native-apfs-macos
           path: dist-macos12/restic-macos

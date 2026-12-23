@@ -238,3 +238,16 @@ func nativeAliases(ctx context.Context, primary nativeName, count uint64, next f
 	}
 	return names, nil
 }
+
+// Private request layouts are version-specific. A successful diagnostic
+// validates the ABI on that build, not the completeness of the change set.
+func nativeBuildAllowed(build string, inspectOnly bool) bool {
+	switch build {
+	case "21G651":
+		return true
+	case "24H241", "25G342":
+		return inspectOnly
+	default:
+		return false
+	}
+}

@@ -172,3 +172,17 @@ func TestNativeLinkEnumeration(t *testing.T) {
 		}
 	}
 }
+
+func TestNativeBuildScope(t *testing.T) {
+	for _, tc := range []struct {
+		build           string
+		inspect, backup bool
+	}{
+		{"21G651", true, true}, {"24H241", true, false}, {"25G342", true, false},
+		{"24H242", false, false}, {"", false, false}, {"25G342-extra", false, false},
+	} {
+		if nativeBuildAllowed(tc.build, true) != tc.inspect || nativeBuildAllowed(tc.build, false) != tc.backup {
+			t.Fatalf("unexpected native policy for %q", tc.build)
+		}
+	}
+}

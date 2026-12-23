@@ -180,7 +180,7 @@ func (opts *BackupOptions) AddFlags(f *pflag.FlagSet) {
 		f.BoolVar(&opts.FSEventsAutoStart, "fsevents-autostart", true, "automatically start a detached restic fseventsd background daemon if not running when --use-fsevents is enabled")
 		f.BoolVar(&opts.APFSSparse, "apfs-sparse", true, "skip APFS sparse zero holes via SEEK_DATA/SEEK_HOLE without hashing or uploading zeros")
 		f.BoolVar(&opts.APFSCloneDedupe, "apfs-clone-dedupe", true, "reuse chunk IDs for APFS clone extents after logical SHA-256 verification")
-		f.BoolVar(&opts.APFSNativeDiff, "apfs-native-diff", false, "use experimental native snapshot changes for a one-file-system APFS Data backup")
+		f.BoolVar(&opts.APFSNativeDiff, "apfs-native-diff", false, "experimental Data-volume comparison, may miss unflushed memory-mapped writes (use --force to reread)")
 		f.BoolVar(&opts.APFSSnapshotDiff,"apfs-snapshot-diff",false,"compare prior and current APFS snapshots locally when event history cannot certify changes; cache authenticated repository trees locally")
 		f.BoolVar(&opts.ExcludeTMExcluded, "exclude-tm-excluded", true, "honor macOS Time Machine exclusion xattrs (com.apple.metadata:com_apple_backup_excludeItem)")
 		f.BoolVar(&opts.PreventSleep, "prevent-sleep", true, "acquire IOKit IOPMAssertion to prevent macOS idle sleep during backup")
@@ -1006,6 +1006,9 @@ func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, te
 			printer.E("apfs [native]: full read required (%v)\n", err)
 		} else {
 			fseventsDirtyIndex, nativeWalkIDs = native.index, native.walk
+			if fseventsDirtyIndex != nil || nativeWalkIDs != nil {
+				printer.E("warning: native APFS comparison may miss unflushed memory-mapped writes. Use --force for a full reread.\n")
+			}
 			if !gopts.JSON {
 				printer.P("apfs [native]: %s\n", native.description)
 			}
