@@ -58,12 +58,15 @@ func readMapEndpoint(t *testing.T, h *apfs.SnapshotHandle, p string) mapEndpoint
 
 func replayMatched(t *testing.T,ctx context.Context) (*fsevents.DirtyPathIndex, float64) {
     t.Helper()
-    id,err:=strconv.ParseUint(os.Getenv("MARKER"),10,64);workloadOK(t,err)
+    id,err:=strconv.ParseUint(os.Getenv("BASELINE"),10,64);workloadOK(t,err)
     volume:=apfs.DefaultDataVolume
     uuid,err:=fsevents.GetVolumeUUID(volume);workloadOK(t,err)
     start:=time.Now()
     resp,err:=fsevents.ReplayDataVolume(ctx,[]string{volume},id,uuid)
-    if err!=nil||resp==nil||resp.FullScanRequired||!resp.HistoryDone{t.Fatalf("uncertified replay %v",err)}
+    if err!=nil||resp==nil||resp.FullScanRequired||!resp.HistoryDone{
+        fmt.Printf("REJECTED replay %v\n",err)
+        return nil,float64(time.Since(start))/1e6
+    }
     idx:=fsevents.NewDirtyPathIndex(resp.DirtyPaths)
     return idx,float64(time.Since(start))/1e6
 }
@@ -87,7 +90,9 @@ func TestMapCoverage(t *testing.T){
     old,cur:=mount("OLD"),mount("NEW")
     a,err:=apfs.NativeXID(ctx,old);workloadOK(t,err)
     b,err:=apfs.NativeXID(ctx,cur);workloadOK(t,err)
+    fsevents.ProbeAnchor,err=strconv.ParseUint(os.Getenv("MARKER"),10,64);workloadOK(t,err)
     eventIndex,eventMS:=replayMatched(t,ctx)
+    postIndex:=fsevents.NewDirtyPathIndex(fsevents.ProbeEvents)
     start:=time.Now()
     plan,err:=apfs.CompareNative(ctx,old,cur,a,b,false);workloadOK(t,err)
     native:=Options{NativeWalkIDs:plan.WalkIDs}
@@ -115,7 +120,7 @@ func TestMapCoverage(t *testing.T){
         if marked{sampledIDs[y.Inode]=struct{}{};extra=append(extra,fsevents.DirtyEntry{Path:abs})}
         px:="unknown"
         if x.ValidPhysical&&y.ValidPhysical{px=strconv.FormatBool(!slices.Equal(x.Layout,y.Layout))}
-        fmt.Printf("OBS %s %s bytes=%t stat=%t gen=%d,%d live=%d clone=%d,%d ext=%s native=%t replay=%t mapped=%t inode=%t mtime=%t ctime=%t size=%t\n",phase,name,x.Hash!=y.Hash,x.Modified!=y.Modified||x.Changed!=y.Changed||x.Size!=y.Size||x.Inode!=y.Inode,x.Generation,y.Generation,live[name],x.Clone,y.Clone,px,apfs.ProbeIDs[y.Inode],!eventIndex.ShouldSkipDir(abs),marked,x.Inode!=y.Inode,x.Modified!=y.Modified,x.Changed!=y.Changed,x.Size!=y.Size)
+        fmt.Printf("OBS %s %s bytes=%t stat=%t gen=%d,%d live=%d clone=%d,%d ext=%s native=%t replay=%t after_marker=%t mapped=%t inode=%t mtime=%t ctime=%t size=%t\n",phase,name,x.Hash!=y.Hash,x.Modified!=y.Modified||x.Changed!=y.Changed||x.Size!=y.Size||x.Inode!=y.Inode,x.Generation,y.Generation,live[name],x.Clone,y.Clone,px,apfs.ProbeIDs[y.Inode],eventIndex!=nil&&!eventIndex.ShouldSkipDir(abs),!postIndex.ShouldSkipDir(abs),marked,x.Inode!=y.Inode,x.Modified!=y.Modified,x.Changed!=y.Changed,x.Size!=y.Size)
     }
     augmented:=Options{}
     if plan.WalkIDs!=nil{
@@ -128,7 +133,7 @@ func TestMapCoverage(t *testing.T){
     parent,_:=measuredRun(t,repo,base,nil,Options{ForceReadFiles:true,APFSSparse:true},"seed",phase,apfs.NewSnapshotFS(fs.NewLocal(),old))
     var full *data.Snapshot
     for _,trial:=range []struct{name string;opts Options}{
-        {"forced",Options{ForceReadFiles:true}},{"native",native},{"replay",Options{FSEventsDirtyIndex:eventIndex}},{"mapped-native",augmented},{"walk",Options{}},
+        {"forced",Options{ForceReadFiles:true}},{"native",native},{"replay",Options{FSEventsDirtyIndex:eventIndex,ForceReadFiles:eventIndex==nil}},{"after-marker",Options{FSEventsDirtyIndex:postIndex}},{"mapped-native",augmented},{"walk",Options{}},
     }{
         r,storage:=growthFork(t,base)
         trial.opts.APFSSparse=true

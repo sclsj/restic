@@ -27,7 +27,7 @@ def sample():
 def trial(phase):
     os.chdir(tempfile.mkdtemp(dir="/private/tmp",prefix="mapping-"))
     src = Path('src')
-    mapped = ['fresh','fresh-sync','fresh-closedfd','fresh-closedfd-sync','hot','hot-sync','hot-fd','hot-fd-sync','hot-unmap','hot-alias','hot-idle','hot-large','hot-transient']
+    mapped = ['fresh','fresh-sync','fresh-closedfd','fresh-closedfd-sync','hot','hot-sync','hot-fd','hot-fd-sync','hot-unmap','hot-alias','hot-idle','hot-large','hot-transient','hot-gap']
     ordinary = ['append','overwrite','restored','closed','quiet']
     def target(key):
         return src/key/'data'
@@ -37,7 +37,7 @@ def trial(phase):
         p = target(key)
         p.parent.mkdir(parents=True)
         p.write_bytes(b'A'*(262144 if key=='hot-large' else 4096))
-        if key in ('closed','quiet','hot-transient'):
+        if key in ('closed','quiet','hot-transient','hot-gap'):
             continue
         f = open(p,'r+b',buffering=0)
         handles[key] = f
@@ -63,6 +63,13 @@ def trial(phase):
         return {k:probe.generation(os.fsencode(p)) for k,p in files.items() if p.exists()}
     marker=probe.anchor(('marker-'+secrets.token_hex(8)).encode())
     assert marker
+    # Use the same conservative clock lookup as the restic Data-volume path.
+    cs=c.CDLL('/System/Library/Frameworks/CoreServices.framework/CoreServices')
+    boundary=cs.FSEventsGetLastEventIdForDeviceBeforeTime
+    boundary.argtypes=[c.c_int,c.c_double]
+    boundary.restype=c.c_uint64
+    baseline=boundary(os.stat('.').st_dev,int(time.time()))
+    assert baseline>1
     old=snapshot()
     for key in ('append','overwrite','restored'):
         f=handles[key]
@@ -106,14 +113,22 @@ def trial(phase):
     with open(target('hot-transient'),'r+b',buffering=0) as f:
         with mmap.mmap(f.fileno(),0,access=mmap.ACCESS_WRITE,trackfd=False) as m:
             m[:]=b'Z'*4096
+    # A mapping spanning the snapshot but missed by *both* writer samples.
+    gap=None
+    if phase!='closed':
+        with open(target('hot-gap'),'r+b',buffering=0) as f:
+            gap=mmap.mmap(f.fileno(),0,access=mmap.ACCESS_WRITE,trackfd=False)
+        gap[:]=b'G'*4096
     new=snapshot()
+    if gap is not None:
+        gap.close()
     after=sample()
     livegen=live()
     ids=before|after
     sampled=sorted(k for k,p in files.items() if p.exists() and p.stat().st_ino in ids)
     print("SAMPLED",phase,json.dumps(sampled),flush=True)
     try:
-        invoke("TestMapCoverage",phase,OLD_NAME=old['SnapshotName'],OLD_UUID=old['SnapshotUUID'],NEW_NAME=new['SnapshotName'],NEW_UUID=new['SnapshotUUID'],MARKER=str(marker),MAPPED=json.dumps(sampled),LIVEGEN=json.dumps(livegen))
+        invoke("TestMapCoverage",phase,OLD_NAME=old['SnapshotName'],OLD_UUID=old['SnapshotUUID'],NEW_NAME=new['SnapshotName'],NEW_UUID=new['SnapshotUUID'],MARKER=str(marker),BASELINE=str(baseline),MAPPED=json.dumps(sampled),LIVEGEN=json.dumps(livegen))
     finally:
         if phase!='closed':
             close()

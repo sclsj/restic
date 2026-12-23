@@ -44,3 +44,21 @@ s=s.replace(before,"""
 overlay=out/"native_host_darwin.go"
 overlay.write_text(s)
 (out/"native_overlay.json").write_text(json.dumps({"Replace":{str(src):str(overlay)}}))
+
+# Annotate paths whose event IDs actually postdate the fixture-setup barrier.
+# Never narrow the real restic replay. This is an independent diagnostic control.
+hist = Path('internal/fsevents/history_darwin.go').resolve()
+h = hist.read_text()
+key = "hc.collectEvent(id, fl, p)"
+assert h.count(key)==1
+h = h.replace(key, key + """
+        if id > ProbeAnchor && fl & FlagHistoryDone == 0 && p != "" {
+            ProbeEvents = append(ProbeEvents, DirtyEntry{Path: "/System/Volumes/Data/"+p, MustScanSubDirs:true})
+        }""")
+h += """
+var ProbeAnchor uint64
+var ProbeEvents []DirtyEntry
+"""
+capture=out/"native_history_darwin.go"
+capture.write_text(h)
+(out/"native_overlay.json").write_text(json.dumps({"Replace":{str(src):str(overlay),str(hist):str(capture)}}))
