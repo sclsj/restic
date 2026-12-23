@@ -68,7 +68,20 @@ def trial(phase):
     boundary=cs.FSEventsGetLastEventIdForDeviceBeforeTime
     boundary.argtypes=[c.c_int,c.c_double]
     boundary.restype=c.c_uint64
-    baseline=boundary(os.stat('.').st_dev,int(time.time()))
+    # Force separate on-disk event segments for fixture creation and edits.
+    # The churn happens in a sibling tree, never in the measured source.
+    noise=Path("age")
+    noise.mkdir()
+    for batch in range(5):
+        d=noise/str(batch)
+        d.mkdir()
+        for j in range(9000):
+            (d/f"{j:05d}-synthetic-directory-history-padding").touch()
+        time.sleep(2)
+        baseline=boundary(os.stat('.').st_dev,int(time.time()))
+        if batch>=1 and baseline>marker:
+            break
+    print("BOUNDARY",phase,marker,baseline,"past setup",baseline>marker,flush=True)
     assert baseline>1
     old=snapshot()
     for key in ('append','overwrite','restored'):

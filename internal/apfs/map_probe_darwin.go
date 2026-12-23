@@ -33,13 +33,13 @@ import "unsafe"
 var ProbeIDs = make(map[uint64]bool)
 
 func ProbeClone(p string) uint64 {
-   cp:=C.CString(p)
-   defer C.free(unsafe.Pointer(cp))
-   return uint64(C.clone_number(cp))
+	cp := C.CString(p)
+	defer C.free(unsafe.Pointer(cp))
+	return uint64(C.clone_number(cp))
 }
 
 func ProbeGen(p string) uint32 {
-   cp:=C.CString(p)
-   defer C.free(unsafe.Pointer(cp))
-   return uint32(C.map_generation(cp))
+	cp := C.CString(p)
+	defer C.free(unsafe.Pointer(cp))
+	return uint32(C.map_generation(cp))
 }
