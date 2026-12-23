@@ -65,7 +65,7 @@ func readMapEndpoint(t *testing.T, h *apfs.SnapshotHandle, p string) mapEndpoint
 	return e
 }
 
-func replayMatched(t *testing.T, ctx context.Context) (*fsevents.DirtyPathIndex, float64) {
+func replayMatched(t *testing.T, ctx context.Context) (*fsevents.DirtyPathIndex, []fsevents.DirtyEntry, float64) {
 	t.Helper()
 	id, err := strconv.ParseUint(os.Getenv("BASELINE"), 10, 64)
 	workloadOK(t, err)
@@ -76,10 +76,10 @@ func replayMatched(t *testing.T, ctx context.Context) (*fsevents.DirtyPathIndex,
 	resp, err := fsevents.ReplayDataVolume(ctx, []string{volume}, id, uuid)
 	if err != nil || resp == nil || resp.FullScanRequired || !resp.HistoryDone {
 		fmt.Printf("REJECTED replay %v\n", err)
-		return nil, float64(time.Since(start)) / 1e6
+		return nil, nil, float64(time.Since(start)) / 1e6
 	}
 	idx := fsevents.NewDirtyPathIndex(resp.DirtyPaths)
-	return idx, float64(time.Since(start)) / 1e6
+	return idx, resp.DirtyPaths, float64(time.Since(start)) / 1e6
 }
 
 func TestMapCoverage(t *testing.T) {
@@ -109,7 +109,29 @@ func TestMapCoverage(t *testing.T) {
 	workloadOK(t, err)
 	fsevents.ProbeAnchor, err = strconv.ParseUint(os.Getenv("MARKER"), 10, 64)
 	workloadOK(t, err)
-	eventIndex, eventMS := replayMatched(t, ctx)
+	eventIndex, events, eventMS := replayMatched(t, ctx)
+	// Construct independent replay-based plans before native comparison and
+	// before any inventory of source names, generations or payloads.
+	writerOption := func(withMaps bool) Options {
+		if eventIndex == nil {
+			return Options{ForceReadFiles: true}
+		}
+		var descriptors, regions []uint64
+		workloadOK(t, json.Unmarshal([]byte(os.Getenv("FD_IDS")), &descriptors))
+		workloadOK(t, json.Unmarshal([]byte(os.Getenv("MAP_IDS")), &regions))
+		if withMaps {
+			descriptors = append(descriptors, regions...)
+		}
+		slices.Sort(descriptors)
+		ids := slices.Compact(descriptors)
+		started := time.Now()
+		extra, e := apfs.ProbeResolve(ctx, cur, ids)
+		workloadOK(t, e)
+		idx := fsevents.NewDirtyPathIndex(append(slices.Clone(events), extra...))
+		fmt.Printf("WRITER_PLAN phase=%s maps=%t ids=%d names=%d resolve_index_ms=%.3f\n", phase, withMaps, len(ids), len(extra), float64(time.Since(started))/1e6)
+		return Options{FSEventsDirtyIndex: idx}
+	}
+	fdOnly, allWriters := writerOption(false), writerOption(true)
 	postIndex := fsevents.NewDirtyPathIndex(fsevents.ProbeEvents)
 	start := time.Now()
 	plan, err := apfs.CompareNative(ctx, old, cur, a, b, false)
@@ -199,7 +221,7 @@ func TestMapCoverage(t *testing.T) {
 		opts Options
 	}{
 		{"forced", Options{ForceReadFiles: true}}, {"native", native}, {"replay", Options{FSEventsDirtyIndex: eventIndex, ForceReadFiles: eventIndex == nil}}, {"after-marker", Options{FSEventsDirtyIndex: postIndex}}, {"mapped-native", augmented}, {"walk", Options{}},
-		{"live-gen-native", merged(liveAdds)}, {"extent-native", merged(extentAdds)}, {"maps-events-native", merged(hybridAdds)},
+		{"fd-replay", fdOnly}, {"writers-replay", allWriters}, {"live-gen-native", merged(liveAdds)}, {"extent-native", merged(extentAdds)}, {"maps-events-native", merged(hybridAdds)},
 	} {
 		r, storage := growthFork(t, base)
 		trial.opts.APFSSparse = true

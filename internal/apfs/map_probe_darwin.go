@@ -27,7 +27,12 @@ static uint64_t clone_number(const char *p) {
 */
 import "C"
 
-import "unsafe"
+import (
+	"context"
+	"fmt"
+	"github.com/restic/restic/internal/fsevents"
+	"unsafe"
+)
 
 // One pair per test process. Populated only by the instrumentation overlay.
 var ProbeIDs = make(map[uint64]bool)
@@ -42,4 +47,26 @@ func ProbeGen(p string) uint32 {
 	cp := C.CString(p)
 	defer C.free(unsafe.Pointer(cp))
 	return uint32(C.map_generation(cp))
+}
+
+// Resolve observed IDs independently of the native diff and the fixture walk.
+func ProbeResolve(ctx context.Context, h *SnapshotHandle, ids []uint64) ([]fsevents.DirtyEntry, error) {
+	fs, err := nativeView(h)
+	if err != nil {
+		return nil, err
+	}
+	var result []fsevents.DirtyEntry
+	for _, id := range ids {
+		names, e := lookupNative(ctx, fs, h, id)
+		if e != nil {
+			return nil, e
+		}
+		if len(names) == 0 {
+			return nil, fmt.Errorf("writer without a visible name")
+		}
+		for _, name := range names {
+			result = append(result, fsevents.DirtyEntry{Path: name.path})
+		}
+	}
+	return result, nil
 }

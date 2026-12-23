@@ -79,3 +79,22 @@ uint64_t anchor(const char *filename) {
     dispatch_release(queue);
     return watermark;
 }
+
+// Reject incomplete descriptor observations. Resolve aliases in the frozen view.
+int writable_fds(uint32_t dev, uint64_t *ids, int capacity) {
+    struct proc_fdinfo fds[2048];
+    int size = proc_pidinfo(getpid(), PROC_PIDLISTFDS, 0, fds, sizeof(fds));
+    if (size <= 0 || size >= sizeof(fds) || size % sizeof(fds[0])) return -EIO;
+    int count = 0;
+    for (int i = 0; i < size / sizeof(fds[0]); ++i) {
+        if (fds[i].proc_fdtype != PROX_FDTYPE_VNODE) continue;
+        struct vnode_fdinfo fd;
+        if (proc_pidfdinfo(getpid(), fds[i].proc_fd, PROC_PIDFDVNODEINFO, &fd, sizeof(fd)) != sizeof(fd)) return -EIO;
+        const struct vinfo_stat *s = &fd.pvi.vi_stat;
+        if ((fd.pfi.fi_openflags & FWRITE) && (uint32_t)s->vst_dev == dev && s->vst_ino && S_ISREG(s->vst_mode)) {
+            if (count >= capacity) return -ENOSPC;
+            ids[count++] = s->vst_ino;
+        }
+    }
+    return count;
+}

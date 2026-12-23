@@ -12,6 +12,7 @@ import time
 
 probe = c.CDLL(str(runner / "mapping.dylib"))
 probe.regions.argtypes = [c.c_uint32, c.POINTER(c.c_uint64), c.c_int]
+probe.writable_fds.argtypes = probe.regions.argtypes
 probe.generation.argtypes = [c.c_char_p]
 probe.generation.restype = c.c_uint32
 probe.anchor.argtypes = [c.c_char_p]
@@ -21,8 +22,12 @@ def sample():
     buf = (c.c_uint64 * 4096)()
     started = time.monotonic()
     n = probe.regions(os.stat(".").st_dev, buf, len(buf))
-    print("SAMPLE regions=%d ms=%.3f" % (n, 1000*(time.monotonic()-started)), flush=True)
-    return set(buf[:max(n, 0)])
+    if n < 0: raise RuntimeError("incomplete mapping sample %d" % n)
+    maps = set(buf[:n])
+    k = probe.writable_fds(os.stat(".").st_dev, buf, len(buf))
+    if k < 0: raise RuntimeError("incomplete FD sample %d" % k)
+    print("SAMPLE regions=%d writable=%d ms=%.3f" % (n, k, 1000*(time.monotonic()-started)), flush=True)
+    return maps, set(buf[:k])
 
 def trial(phase):
     os.chdir(tempfile.mkdtemp(dir="/private/tmp",prefix="mapping-"))
@@ -121,7 +126,7 @@ def trial(phase):
         db.close()
     if phase=='closed':
         close()
-    before=sample()
+    before,fd_before=sample()
     # A mapping that exists wholly between samples is a deliberate negative control.
     with open(target('hot-transient'),'r+b',buffering=0) as f:
         with mmap.mmap(f.fileno(),0,access=mmap.ACCESS_WRITE,trackfd=False) as m:
@@ -135,13 +140,17 @@ def trial(phase):
     new=snapshot()
     if gap is not None:
         gap.close()
-    after=sample()
+    after,fd_after=sample()
     livegen=live()
     ids=before|after
+    # Restrict to fixture IDs, without providing any path to the new planner.
+    allowed={p.stat().st_ino for p in files.values() if p.exists()}
+    fd_ids=sorted((fd_before|fd_after)&allowed)
+    map_ids=sorted(ids&allowed)
     sampled=sorted(k for k,p in files.items() if p.exists() and p.stat().st_ino in ids)
     print("SAMPLED",phase,json.dumps(sampled),flush=True)
     try:
-        invoke("TestMapCoverage",phase,OLD_NAME=old['SnapshotName'],OLD_UUID=old['SnapshotUUID'],NEW_NAME=new['SnapshotName'],NEW_UUID=new['SnapshotUUID'],MARKER=str(marker),BASELINE=str(baseline),MAPPED=json.dumps(sampled),LIVEGEN=json.dumps(livegen))
+        invoke("TestMapCoverage",phase,OLD_NAME=old['SnapshotName'],OLD_UUID=old['SnapshotUUID'],NEW_NAME=new['SnapshotName'],NEW_UUID=new['SnapshotUUID'],MARKER=str(marker),BASELINE=str(baseline),FD_IDS=json.dumps(fd_ids),MAP_IDS=json.dumps(map_ids),MAPPED=json.dumps(sampled),LIVEGEN=json.dumps(livegen))
     finally:
         if phase!='closed':
             close()
