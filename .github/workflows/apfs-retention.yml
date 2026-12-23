@@ -38,6 +38,7 @@ jobs:
           grep -q 'PASS: TestSourceLossBlocksPublication' "$RUNNER_TEMP/evidence/race.log"
           grep -q 'PASS: TestPersistentSnapshotLossDiagnostics' "$RUNNER_TEMP/evidence/race.log"
       - name: Verify a mounted snapshot and a substituted mount path on this runner
+        if: "!cancelled()"
         run: |
           set -euo pipefail
           go test -c -o "$RUNNER_TEMP/apfs.test" ./internal/apfs
@@ -50,6 +51,7 @@ jobs:
           sudo -n env GITHUB_ACTIONS=true RESTIC_EPHEMERAL_MAC=1 "$RUNNER_TEMP/apfs.test" -test.v -test.run '^TestPrivilegedSourceValidation$' 2>&1 | tee "$RUNNER_TEMP/evidence/mount.log"
           grep -q 'PASS: TestPrivilegedSourceValidation' "$RUNNER_TEMP/evidence/mount.log"
       - name: Inject inventory loss after reads in a test-only CLI
+        if: "!cancelled()"
         run: |
           set -euo pipefail
           python3 packaging/macos/retention/inject.py

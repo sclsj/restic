@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"os"
-	"path/filepath"
 	"testing"
 	"time"
 
@@ -15,20 +14,22 @@ import (
 
 func TestSourceLossBlocksPublication(t *testing.T) {
 	ctx := t.Context()
-	dir := t.TempDir()
+	// Only the file belongs to the control. The hosted runner changes
+	// metadata on shared ancestors of an absolute temporary path.
+	t.Chdir(t.TempDir())
 	repo := repository.TestRepository(t)
-	file := filepath.Join(dir, "file")
+	file := "file"
 	if err := os.WriteFile(file, []byte("seed"), 0600); err != nil {
 		t.Fatal(err)
 	}
 	opts := SnapshotOptions{Time: time.Now()}
-	seed, first, _, err := New(repo, fs.NewLocal(), Options{}).Snapshot(ctx, []string{dir}, opts)
+	seed, first, _, err := New(repo, fs.NewLocal(), Options{}).Snapshot(ctx, []string{file}, opts)
 	if err != nil || first.IsNull() {
 		t.Fatalf("seed: %v", err)
 	}
 	opts.ParentSnapshot = seed
 	opts.SkipIfUnchanged = true
-	_, id, summary, err := New(repo, fs.NewLocal(), Options{}).Snapshot(ctx, []string{dir}, opts)
+	_, id, summary, err := New(repo, fs.NewLocal(), Options{}).Snapshot(ctx, []string{file}, opts)
 	if err != nil || !id.IsNull() || summary == nil {
 		t.Fatalf("unchanged control: %v %v", id, err)
 	}
@@ -44,7 +45,7 @@ func TestSourceLossBlocksPublication(t *testing.T) {
 			checks++
 			return lost
 		}
-		snap, id, summary, err := New(repo, fs.NewLocal(), Options{}).Snapshot(ctx, []string{dir}, opts)
+		snap, id, summary, err := New(repo, fs.NewLocal(), Options{}).Snapshot(ctx, []string{file}, opts)
 		if checks != 1 || !errors.Is(err, lost) || snap != nil || !id.IsNull() || summary != nil {
 			t.Fatalf("changed=%t checks=%d id=%v err=%v", changed, checks, id, err)
 		}
