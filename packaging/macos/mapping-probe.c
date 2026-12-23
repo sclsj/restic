@@ -24,7 +24,19 @@ uint64_t fixture_start(int pid) {
 uint32_t generation(const char *p);
 static int maximum_mode;
 static int region_flavor=PROC_PIDREGIONPATHINFO;
-void region_query(int file_only) { region_flavor=file_only ? 22 : PROC_PIDREGIONPATHINFO; }
+// Query 22 returns EINVAL both at the end and on some vnode lookup failures.
+// Mode 2 resumes from that exact address with the ordinary VM iterator.
+static int check_tail, fault_at=-1, fault_errno, tails, tail_rows, tail_files;
+void region_query(int mode) {
+    region_flavor=mode ? 22 : PROC_PIDREGIONPATHINFO;
+    check_tail=mode==2;
+}
+void inject_region_error(int row, int code) { fault_at=row; fault_errno=code; }
+void report_tails(void) {
+    printf("MODE tails=%d extra_rows=%d extra_files=%d\n",tails,tail_rows,tail_files);
+    fflush(stdout);
+    tails=tail_rows=tail_files=0;
+}
 static int examined, ignored, unknown, zeros;
 void map_counters(void) {
     printf("MODE policy=%d checked=%d nonzero=%d unknown=%d zeros=%d\n",maximum_mode,examined,ignored,unknown,zeros);
@@ -36,18 +48,39 @@ void use_maximum(int enabled) { maximum_mode = enabled; }
 static int read_regions(int pid, uint32_t dev, uint64_t *ids, int capacity) {
     int count = 0;
     uint64_t address = 0;
+    int flavor=region_flavor;
+    int checking=0;
     for (int i = 0; i < 65536; ++i) {
         struct proc_regionwithpathinfo region = {0};
         errno = 0;
-        int size = proc_pidinfo(pid, region_flavor, address, &region, sizeof(region));
-        if (size <= 0) return (errno == EINVAL || errno == ESRCH || errno == ENOENT || errno == 0) ? count : -errno;
+        int size;
+        if (i == fault_at) {
+            errno=fault_errno;
+            size=0;
+            fault_at=-1;
+        } else {
+            size=proc_pidinfo(pid,flavor,address,&region,sizeof(region));
+        }
+        if (size <= 0) {
+            if (errno != EINVAL) return errno ? -errno : -EIO;
+            if (check_tail && flavor == 22) {
+                flavor=PROC_PIDREGIONPATHINFO;
+                checking=1;
+                tails++;
+                continue;
+            }
+            return address ? count : -EIO;
+        }
+        if (checking) tail_rows++;
         if (size != sizeof(region)) return -EIO;
         struct proc_regioninfo info = region.prp_prinfo;
         uint64_t next = info.pri_address + info.pri_size;
         if (!info.pri_size || next <= address) return -EOVERFLOW;
         address = next;
         const struct vinfo_stat *s = &region.prp_vip.vip_vi.vi_stat;
+        if (flavor == 22 && (!s->vst_ino || !s->vst_mode)) return -EIO;
         if ((uint32_t)s->vst_dev == dev && s->vst_ino && S_ISREG(s->vst_mode)) {
+            if (checking) tail_files++;
             int writable = (info.pri_protection | (maximum_mode == 1 ? info.pri_max_protection : 0)) & VM_PROT_WRITE;
             if (!writable && maximum_mode < 2) continue;
             if (!writable && maximum_mode == 3) {

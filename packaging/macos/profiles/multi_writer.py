@@ -78,7 +78,7 @@ def child(number):
 def test(background):
     os.chdir(tempfile.mkdtemp(dir="/private/tmp",prefix="multi-writer-"))
     dev = os.stat(".").st_dev
-    probe.region_query(1)
+    probe.region_query(2)
     probe.use_maximum(3)
     children = []
     def exchange(command,expected):
@@ -89,7 +89,7 @@ def test(background):
             assert p.stdout.readline().strip()==expected, (p.pid,expected)
     def sample(count):
         start = time.monotonic()
-        by_kind = [set(),set()]
+        by_kind = [set(),set(),set()]
         ids=(c.c_uint64*8192)()
         for p,stamp in children[:count]:
             for k in [0,1]:
@@ -97,6 +97,8 @@ def test(background):
                 if n<0:
                     raise RuntimeError(("incomplete sample",p.pid,k,n))
                 by_kind[k].update(ids[:n])
+                if p != children[0][0]:
+                    by_kind[2].update(ids[:n])
         return by_kind,(time.monotonic()-start)*1000
     try:
         for i in range(workers):
@@ -124,6 +126,11 @@ def test(background):
             samples=[sample(count)[1] for _ in range(5)]
             print("PROCESS count=%d median_ms=%.3f min_ms=%.3f max_ms=%.3f"%(count,statistics.median(samples),min(samples),max(samples)),flush=True)
         probe.map_counters()
+        probe.report_tails()
+        checks=Path("identity")
+        checks.mkdir()
+        for key in ["unchanged","deleted","renamed","replaced","overwritten"]:
+            (checks/key).write_bytes(b"A"*4096)
         marker=probe.anchor(("barrier-"+secrets.token_hex(8)).encode())
         assert marker
         cs=c.CDLL('/System/Library/Frameworks/CoreServices.framework/CoreServices')
@@ -149,12 +156,19 @@ def test(background):
         exchange("release-gap","released")
         after,post=sample(workers)
         probe.map_counters()
+        probe.report_tails()
+        # Outside the archive root. Exercise live drift against the pinned B view.
+        (checks/"deleted").unlink()
+        (checks/"renamed").rename(checks/"moved")
+        (checks/"temp").write_bytes(b"C"*4096)
+        (checks/"temp").replace(checks/"replaced")
+        (checks/"overwritten").write_bytes(b"B"*4096)
         fds=before[0]|after[0]
         maps=before[1]|after[1]
         print("SAMPLING pre_ms=%.3f post_ms=%.3f fds=%d maps=%d"%(pre,post,len(fds),len(maps)),flush=True)
         # Baseline and writer information only. The expected file list is used
         # separately in the test to check contents after the plans are built.
-        invoke("TestMultiWriterScale",str(background),OLD_NAME=old["SnapshotName"],OLD_UUID=old["SnapshotUUID"],NEW_NAME=new["SnapshotName"],NEW_UUID=new["SnapshotUUID"],MARKER=str(marker),BASELINE=str(baseline),FD_IDS=json.dumps(sorted(fds)),MAP_IDS=json.dumps(sorted(maps)),WORKERS=str(workers))
+        invoke("TestMultiWriterScale",str(background),OLD_NAME=old["SnapshotName"],OLD_UUID=old["SnapshotUUID"],NEW_NAME=new["SnapshotName"],NEW_UUID=new["SnapshotUUID"],MARKER=str(marker),BASELINE=str(baseline),FD_IDS=json.dumps(sorted(fds)),MAP_IDS=json.dumps(sorted(maps)),WORKERS=str(workers),PARTIAL_IDS=json.dumps(sorted(before[2]|after[2])))
         for p,_ in children:
             print("done",file=p.stdin,flush=True)
         for p,stamp in children:

@@ -42,7 +42,7 @@ func TestMultiWriterScale(t *testing.T) {
 	workloadOK(t, err)
 	index, events, ms := replayMatched(t, ctx)
 	fmt.Printf("REPLAY phase=%s ms=%.3f events=%d accepted=%t\n", phase, ms, index.EntryCount(), index != nil)
-	var fds, maps []uint64
+	var fds, maps, partial []uint64
 	var writerPaths []fsevents.DirtyEntry
 	workloadOK(t, json.Unmarshal([]byte(os.Getenv("FD_IDS")), &fds))
 	workloadOK(t, json.Unmarshal([]byte(os.Getenv("MAP_IDS")), &maps))
@@ -64,6 +64,9 @@ func TestMultiWriterScale(t *testing.T) {
 	}
 	all := build("writers", append(slices.Clone(fds), maps...))
 	fd := build("fd", slices.Clone(fds))
+	workloadOK(t, json.Unmarshal([]byte(os.Getenv("PARTIAL_IDS")), &partial))
+	// The deliberately unsafe control omits a worker in both samples. A known incomplete inventory must not be used to authorize pruning.
+	dropped := build("unsafe-drop", partial)
 	opts := Options{FSEventsDirtyIndex: index, ForceReadFiles: index == nil}
 	ax, err := apfs.NativeXID(ctx, a)
 	workloadOK(t, err)
@@ -102,15 +105,16 @@ func TestMultiWriterScale(t *testing.T) {
 	}
 	// Start from an independent frozen full backup. The fast paths above have
 	// no access to the fixture's expected writes or its directory structure.
+	swept := probeGenerationSweep(t, b, plan)
 	repo, base := workloadRepo(t)
 	parent, _ := measuredRun(t, repo, base, nil, Options{APFSSparse: true, ForceReadFiles: true}, "seed", phase, apfs.NewSnapshotFS(fs.NewLocal(), a))
 	var reference *data.Snapshot
 	var equal bool
-	var combined *data.Snapshot
+	var combined, census *data.Snapshot
 	for _, trial := range []struct {
 		name string
 		o    Options
-	}{{"writers", all}, {"fd", fd}, {"replay", opts}, {"native", nativeOption(false, false)}, {"native-writers", nativeOption(true, false)}, {"native-writers-events", nativeOption(true, true)}, {"forced", Options{ForceReadFiles: true}}} {
+	}{{"writers", all}, {"fd", fd}, {"unsafe-drop", dropped}, {"native-sweep", swept}, {"replay", opts}, {"native", nativeOption(false, false)}, {"native-writers", nativeOption(true, false)}, {"native-writers-events", nativeOption(true, true)}, {"forced", Options{ForceReadFiles: true}}} {
 		r, store := growthFork(t, base)
 		trial.o.APFSSparse = true
 		snap, sum := measuredRun(t, r, store, parent, trial.o, trial.name, phase, apfs.NewSnapshotFS(fs.NewLocal(), b))
@@ -119,6 +123,9 @@ func TestMultiWriterScale(t *testing.T) {
 		}
 		if trial.name == "writers" {
 			reference = snap
+		}
+		if trial.name == "native-sweep" {
+			census = snap
 		}
 		if trial.name == "native-writers-events" {
 			combined = snap
@@ -146,6 +153,7 @@ func TestMultiWriterScale(t *testing.T) {
 				t.Fatal("invalid reread oracle")
 			}
 			equal = *reference.Tree == *snap.Tree
+			fmt.Printf("MODE sweep_tree_equal=%t\n", *census.Tree == *snap.Tree)
 			fmt.Printf("MODE combined_tree_equal=%t\n", *combined.Tree == *snap.Tree)
 		}
 	}

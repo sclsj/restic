@@ -2,6 +2,7 @@
 from native_matrix import runner
 import ctypes as c
 import os
+import errno
 from pathlib import Path
 import statistics
 import subprocess
@@ -49,7 +50,7 @@ try:
     expected={kind:{os.stat(f"{i}-{kind}").st_ino for i in range(32)} for kind in ("writable","protected","reader","quiet")}
     for policy in [0,2,3]:
         probe.use_maximum(policy)
-        for file_only in [0,1]:
+        for file_only in [0,1,2]:
             probe.region_query(file_only)
             times=[]
             for _ in range(3):
@@ -62,6 +63,27 @@ try:
                     else: result.update(ids[:n])
                 times.append(1000*(time.monotonic()-begin))
             print("MODE region policy=%d file_only=%d median_ms=%.3f ids=%d errors=%d"%(policy,file_only,statistics.median(times),len(result),errors),{k:len(v&result) for k,v in expected.items()},flush=True)
+            if policy==3:
+                assert not errors and all(v <= result for k,v in expected.items() if k!="quiet") and not (expected["quiet"] & result)
+            probe.report_tails()
+    p,start=children[0]
+    def query(mode,at=-1,code=0):
+        probe.region_query(mode)
+        probe.inject_region_error(at,code)
+        n=probe.child_objects(p.pid,start,1,dev,ids,len(ids))
+        return n,set(ids[:max(n,0)])
+    n,reference=query(0)
+    assert n>0
+    for pos in [0,1,3]:
+        raw,partial=query(1,pos,errno.EINVAL)
+        fixed,recovered=query(2,pos,errno.EINVAL)
+        print("MODE injected_einval row=%d raw=%d raw_missing=%d checked=%d missing=%d"%(pos,raw,len(reference-partial),fixed,len(reference-recovered)),flush=True)
+        assert fixed>0 and reference==recovered
+    for code in [errno.EPERM,errno.ESRCH,errno.ENOENT,errno.EIO,0]:
+        n,_=query(2,1,code)
+        assert n<0,(code,n)
+    print("MODE denied=reject exited=reject missing=reject io=reject empty_errno=reject",flush=True)
+    probe.report_tails()
 finally:
     for p,start in children:p.stdin.close()
     for p,start in children:p.wait(timeout=20)

@@ -48,6 +48,8 @@ jobs:
           sudo -n launchctl kickstart system/com.apple.backupd
           sudo -n env RESTIC_EPHEMERAL_MAC=1 GITHUB_ACTIONS=true GOMEMLIMIT=3GiB RUNNER_TEMP="$RUNNER_TEMP" "$(command -v python3)" -u packaging/macos/profiles/multi_writer.py "$BACKGROUND" | tee "$RUNNER_TEMP/probe.log"
           grep -q '^ORACLE .* guarded_tree_equal=true accepted_replay=true' "$RUNNER_TEMP/probe.log"
+          grep -q '^MODE combined_tree_equal=true' "$RUNNER_TEMP/probe.log"
+          grep -q '^MODE sweep_tree_equal=true' "$RUNNER_TEMP/probe.log"
           grep -q '^CONTROLS ' "$RUNNER_TEMP/probe.log"
           grep -E '^(PROCESS|SAMPLING|REPLAY|PLAN|CHECK|ORACLE|CONTROLS)' "$RUNNER_TEMP/probe.log" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
