@@ -102,6 +102,8 @@ func TestNativeTimedPair(t *testing.T) {
 	ctx := t.Context()
 	phase := os.Getenv("NATIVE_PHASE")
 	suite := os.Getenv("STRATEGIES")
+	stage := strings.TrimPrefix(suite, "warm-")
+	suite = stage
 	mutation := strings.HasPrefix(phase, "mutation") || strings.HasPrefix(phase, "writers")
 	mount := func(label string) *apfs.SnapshotHandle {
 		name, id := os.Getenv(label+"_NAME"), os.Getenv(label+"_UUID")
@@ -152,6 +154,8 @@ func TestNativeTimedPair(t *testing.T) {
 		}
 		fmt.Printf("HISTORY phase=%s method=%s accepted=%t entries=%d ms=%.3f reason=%q err=%v\n", phase, method, ok, histories[method].EntryCount(), float64(time.Since(timer))/1e6, reason, e)
 	}
+	history, he := fsevents.HistoricalInvalidations(ctx, time.Unix(int64(parse("OLD_STARTED")), 0), uuid, parse("NEW_BOUND"))
+	fmt.Printf("HISTORICAL phase=%s accepted=%t paths=%d err=%v\n", phase, he == nil && history != nil, history.EntryCount(), he)
 	var sampled []string
 	if raw := os.Getenv("OBSERVED_PATHS"); raw != "" {
 		workloadOK(t, json.Unmarshal([]byte(raw), &sampled))
@@ -239,9 +243,9 @@ func TestNativeTimedPair(t *testing.T) {
 			case "bootstrap":
 				o.BootstrapParent = true
 			case "historical-bootstrap":
-				if histories["device"] != nil {
+				if he == nil && history != nil {
 					o.BootstrapParent = true
-					o.BootstrapInvalidations = histories["device"]
+					o.BootstrapInvalidations = history
 				} else {
 					fallback = true
 					o.ForceReadFiles = true

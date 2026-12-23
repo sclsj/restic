@@ -7,7 +7,7 @@ on:
       cases:
         description: JSON array of scenario, strategy group and runner
         required: true
-        default: '[{"scenario":"mutation","group":"all","os":"macos-26"},{"scenario":"mutation","group":"all","os":"macos-15"}]'
+        default: '[{"scenario":"mutation-fuzz-571","group":"all","os":"macos-26"}]'
 permissions:
   contents: read
 jobs:
@@ -16,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(inputs.cases || '[{"scenario":"mutation","group":"all","os":"macos-26"},{"scenario":"mutation","group":"all","os":"macos-15"}]') }}
+        include: ${{ fromJSON(inputs.cases || '[{"scenario":"mutation-fuzz-571","group":"all","os":"macos-26"}]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 355
     env:
@@ -54,10 +54,11 @@ jobs:
           driver=packaging/macos/profiles/native_matrix.py
           case "$profile" in
             short|short-single|long) driver=packaging/macos/profiles/run.py ;;
-            volume-*) driver=packaging/macos/profiles/run.py; scale=volume; profile=${profile#volume-} ;;
+            volume-*) driver=packaging/macos/profiles/run.py; scale=volume; profile=${profile#volume-}; profile=${profile%-warm} ;;
+            parallel-*) driver=packaging/macos/profiles/multi_writer.py; profile=${profile#parallel-} ;;
           esac
           log="$RUNNER_TEMP/native-results/result.log"
-          sudo -n env RESTIC_EPHEMERAL_MAC=1 GITHUB_ACTIONS=true RUNNER_TEMP="$RUNNER_TEMP" STRATEGIES="$STRATEGIES" GOMEMLIMIT=3GiB MEASURED_SCALE="$scale" NATIVE_RUN=1 MEASURED_MINUTES=330 MATRIX_PYTHON="$(command -v python3)" MATRIX_VERIFY="$PWD/packaging/macos/profiles/verify_mutations.py" "$(command -v python3)" -u "$driver" "$profile" 2>&1 | tee "$log"
+          sudo -n env RESTIC_EPHEMERAL_MAC=1 GITHUB_ACTIONS=true RUNNER_TEMP="$RUNNER_TEMP" STRATEGIES="$STRATEGIES" GOMEMLIMIT=3GiB SCENARIO="$SCENARIO" MEASURED_SCALE="$scale" NATIVE_RUN=1 MEASURED_MINUTES=330 MATRIX_PYTHON="$(command -v python3)" MATRIX_VERIFY="$PWD/packaging/macos/profiles/verify_mutations.py" "$(command -v python3)" -u "$driver" "$profile" 2>&1 | tee "$log"
           grep -q '^FINISHED ' "$log"
       - name: Summarize actual outcomes
         if: always()

@@ -90,6 +90,7 @@ def snapshot():
     guard()
     assert os.stat(".").st_dev==os.stat("/System/Volumes/Data").st_dev
     host,base=history()
+    started=int(time.time())
     before=inventory()
     start=time.monotonic()
     subprocess.run(["/usr/bin/tmutil","localsnapshot"],check=True)
@@ -97,6 +98,7 @@ def snapshot():
     uid,=after.keys()-before.keys()
     print("SNAPSHOT",after[uid]["SnapshotXID"],"seconds",round(time.monotonic()-start,3),flush=True)
     item=after[uid]
+    item["started"]=started
     item["host"]=host
     item["base"]=base
     stamp=item["SnapshotName"].removeprefix("com.apple.TimeMachine.").removesuffix(".local")
@@ -120,7 +122,7 @@ def pair(phase,a,b,archive=True,sparse=False):
     print("PAIR",phase,"archive",archive,"free_GiB",round(shutil.disk_usage(".").free/GiB,2),flush=True)
     assert a["SnapshotUUID"] in inventory() and b["SnapshotUUID"] in inventory()
     print("PINNED",phase,"verified",len(pins),flush=True)
-    invoke("TestNativeTimedPair",phase,MATRIX_MOUNTS=str(mounts),MATRIX_SOCKET=str(sock),HOST_ID=a["host"],BASELINE=a["base"],OLD_NAME=a["SnapshotName"],OLD_UUID=a["SnapshotUUID"],NEW_NAME=b["SnapshotName"],NEW_UUID=b["SnapshotUUID"],NATIVE_CALIBRATE=str(int(archive)),NATIVE_WALK_FIRST=str(iteration%2),NATIVE_SPARSE=str(int(sparse)))
+    invoke("TestNativeTimedPair",phase,OLD_STARTED=str(a["started"]),NEW_BOUND=str(b["base"]),MATRIX_MOUNTS=str(mounts),MATRIX_SOCKET=str(sock),HOST_ID=a["host"],BASELINE=a["base"],OLD_NAME=a["SnapshotName"],OLD_UUID=a["SnapshotUUID"],NEW_NAME=b["SnapshotName"],NEW_UUID=b["SnapshotUUID"],NATIVE_CALIBRATE=str(int(archive)),NATIVE_WALK_FIRST=str(iteration%2),NATIVE_SPARSE=str(int(sparse)))
     if phase.startswith(("locality-","mixed-","2tib-")):release(a["SnapshotUUID"])
     iteration+=1
     guard()
@@ -209,8 +211,11 @@ def full(variant,mutate,validate):
     mutate()
     validate()
     b=snapshot()
-    pair("volume-"+variant,a,b,False)
-    pair("volume-"+variant+"-warm",b,snapshot(),False)
+    if os.getenv("SCENARIO","").endswith("-warm"):
+        release(a["SnapshotUUID"])
+        pair("volume-"+variant+"-warm",b,snapshot(),False)
+    else:
+        pair("volume-"+variant,a,b,False)
 
 def legacy(case):
     from native_legacy import run
