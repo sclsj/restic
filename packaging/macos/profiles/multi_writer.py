@@ -1,5 +1,4 @@
 """Synthetic child writers on a disposable GitHub Mac. No login or service data."""
-from native_matrix import guard, invoke, runner, snapshot
 from pathlib import Path
 import ctypes as c
 import hashlib
@@ -15,12 +14,15 @@ import time
 
 workers = 32
 script = Path(__file__).resolve()
-probe = c.CDLL(str(runner / "mapping.dylib"))
-probe.fixture_start.argtypes = [c.c_int]
-probe.fixture_start.restype = c.c_uint64
-probe.child_objects.argtypes = [c.c_int, c.c_uint64, c.c_int, c.c_uint32, c.POINTER(c.c_uint64), c.c_int]
-probe.anchor.argtypes = [c.c_char_p]
-probe.anchor.restype = c.c_uint64
+if sys.argv[1] != "child":
+    from native_matrix import guard, invoke, runner, snapshot
+
+    probe = c.CDLL(str(runner / "mapping.dylib"))
+    probe.fixture_start.argtypes = [c.c_int]
+    probe.fixture_start.restype = c.c_uint64
+    probe.child_objects.argtypes = [c.c_int, c.c_uint64, c.c_int, c.c_uint32, c.POINTER(c.c_uint64), c.c_int]
+    probe.anchor.argtypes = [c.c_char_p]
+    probe.anchor.restype = c.c_uint64
 
 def child(number):
     root = Path("src") / f"writer-{number:02d}"
