@@ -43,8 +43,8 @@ def isolated():
             require(b"[Excluded]" in command(tm, "isexcluded", p), "other eligible volume")
 
 
-def inventory():
-    info = plistlib.loads(command("diskutil", "apfs", "listSnapshots", "-plist", source))
+def inventory(volume=source):
+    info = plistlib.loads(command("diskutil", "apfs", "listSnapshots", "-plist", volume))
     return {row["SnapshotUUID"]: row for row in info.get("Snapshots", [])}
 
 
@@ -56,6 +56,7 @@ def backup():
     marker.mkdir(exist_ok=True)
     (marker/"nonce").write_text(tag)
     before = inventory()
+    dest_before = inventory(target)
     print("START", datetime.datetime.now().astimezone().isoformat(), flush=True)
     print(command(tm, "startbackup", "-b", "-d", dest).decode())
     after = inventory()
@@ -69,12 +70,33 @@ def backup():
     print("DESTINATION", latest, when, target_snaps.get("Snapshots", []))
     require(latest.is_absolute() and latest.is_dir(), "missing mounted backup")
     stamp = re.search(r"\d{4}-\d{2}-\d{2}-\d{6}", snap["SnapshotName"])
-    require(stamp and stamp.group() in when, "completed backup timestamp does not match source")
+    require(stamp and re.fullmatch(r"\d{4}-\d{2}-\d{2}-\d{6}", when) and
+            latest.name == when+".backup", "unknown completion path")
+    completed = [x for x in target_snaps.get("Snapshots", []) if x["SnapshotUUID"] not in dest_before
+                 and x["SnapshotName"].endswith(".backup")]
+    require(len(completed)==1 and completed[0]["SnapshotName"]=="com.apple.TimeMachine."+when+".backup",
+            "ambiguous completed destination snapshot")
+    # Source snapshots are named at capture. The destination is renamed at completion.
+    # Require the precise source stable mount and the copy to its in-progress path.
+    trace = command("/usr/bin/log", "show", "--last", "22m", "--info", "--style", "compact",
+                    "--predicate", 'process == "backupd" AND eventMessage CONTAINS "TMProbeSource"').decode()
+    stable = [l for l in trace.splitlines() if "Mounted stable snapshot: "+snap["SnapshotName"] in l
+              and "source: TMProbeSource" in l]
+    copies = [l for l in trace.splitlines() if "Copying from source" in l and
+              str(target/(stamp.group()+".inprogress")) in l]
+    print("BIND_EVIDENCE", stamp.group(), when, len(stable), len(copies))
+    require(len(stable)==len(copies)==1, "ambiguous source mount or copy")
+    pin = lab/("pass-"+tag)
+    pin.mkdir()
+    command("/sbin/mount_apfs", "-o", "ro,nobrowse", "-s", snap["SnapshotName"], source, pin)
+    try:
+        require(pin.is_mount() and os.statvfs(pin).f_flag & os.ST_RDONLY and
+                (pin/"pass-id/nonce").read_text() == tag, "source marker mismatch")
+        require(inventory()[snap["SnapshotUUID"]]["SnapshotXID"] == snap["SnapshotXID"], "source lost")
+    finally:
+        command("/sbin/umount", pin)
     print("ROOTS", [p.name for p in latest.iterdir()][:20])
-    # A mounted latest path can be a stable alias or a container of dated backups.
-    roots = [latest, latest/(when+".backup"), latest.parent] if latest.name == source.name else [latest, latest/(when+".backup")]
-    roots += [p for p in latest.iterdir() if when in p.name and p.is_dir()]
-    candidates = {p.resolve() for r in roots if r.is_dir() for p in r.glob("*/src")
+    candidates = {p.resolve() for p in latest.glob("*/src")
                   if (p/"control-quiet/data").is_file() and
                   (p.parent/"pass-id/nonce").is_file() and
                   (p.parent/"pass-id/nonce").read_text() == tag}
@@ -82,17 +104,17 @@ def backup():
     tree, = candidates
     require(tree.stat().st_dev not in (source.stat().st_dev, lab.stat().st_dev), "wrong volume")
     print("BOUND", stamp.group(), snap["SnapshotUUID"], snap["SnapshotXID"], tree)
-    return snap, tree, tag
+    return snap, tree, tag, completed[0]
 
 
 def compare(scenario, a, b):
-    require(a[0]["SnapshotXID"] < b[0]["SnapshotXID"] and a[0]["SnapshotUUID"] != b[0]["SnapshotUUID"] and a[2] != b[2], "no distinct incremental")
+    require(a[0]["SnapshotXID"] < b[0]["SnapshotXID"] and a[0]["SnapshotUUID"] != b[0]["SnapshotUUID"] and a[2] != b[2] and a[3]["SnapshotUUID"] != b[3]["SnapshotUUID"], "no distinct incremental")
     view, restored = lab/"pin", lab/"restored"
     view.mkdir()
     command("/sbin/mount_apfs", "-o", "ro,nobrowse", "-s", b[0]["SnapshotName"], source, view)
     try:
         require(os.statvfs(view).f_flag & os.ST_RDONLY, "writable view")
-        require(inventory().get(b[0]["SnapshotUUID"]) == b[0], "source changed")
+        require(inventory()[b[0]["SnapshotUUID"]]["SnapshotXID"] == b[0]["SnapshotXID"], "source changed")
         require((view/"pass-id/nonce").read_text() == b[2], "frozen marker mismatch")
         require((b[1].parent/"pass-id/nonce").read_text() == b[2], "destination marker mismatch")
         command(tm, "restore", b[1], restored)
@@ -103,7 +125,8 @@ def compare(scenario, a, b):
         exec(compile(script, "manifest", "exec"), scope)
         left, right = map(scope["manifest"], [view/"src", restored])
         diff = scope["check"](left, right)
-        require(inventory().get(b[0]["SnapshotUUID"]) == b[0], "source lost")
+        require(inventory()[b[0]["SnapshotUUID"]]["SnapshotXID"] == b[0]["SnapshotXID"], "source lost")
+        require(inventory(target)[b[3]["SnapshotUUID"]]["SnapshotXID"] == b[3]["SnapshotXID"], "target lost")
         print("TM_RESTORE", len(left), len(right), len(diff))
         print("TM_FIELDS", {k:sum(k in v for v in diff.values()) for k in sorted(set().union(*diff.values()))})
         for name, row in left.items():
