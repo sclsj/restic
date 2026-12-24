@@ -52,6 +52,17 @@ replace(fixture, "    a=snapshot()", '''    private = Path("outside")
     os.link(linked, src/"lab-exclude/ignored")
     (private/"denied").write_bytes(b"private")
     a=snapshot()''')
+# A second test root with no directory mutations after A. Only in the shadow job.
+if os.environ.get("MATRIX_QUIET") == "1":
+    replace(fixture, "    a=snapshot()", '''    steady = src/"steady"/"branch"/"leaf"/"data"
+    steady.parent.mkdir(parents=True)
+    steady.write_bytes(payload)
+    a=snapshot()''')
+    replace(fixture, "    gap[:]=newbytes", '''    gap[:]=newbytes
+    with steady.open("r+b") as f:
+        quiet = mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_WRITE, trackfd=False)
+    quiet[:]=newbytes''')
+    replace(fixture, "    gap.close()", "    gap.close()\n    quiet.close()")
 # All restores are compared to the same frozen view, including the forced restore.
 ver = "packaging/macos/profiles/verify_mutations.py"
 replace(ver, 'if mode in ("forced","native",', 'if mode in ("forced","shadow","native",')

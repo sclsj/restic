@@ -84,10 +84,10 @@ def selected(rel):
     return not rel.parts or rel.parts[0] != "lab-exclude"
 
 
-def plan(m, side):
+def plan(m, side, under=src):
     start = time.monotonic()
     fid = fsid(m)
-    root = m / src
+    root = m / under
     dirty, descend, mapped = {Path(".")}, set(), {}
     errors = Counter()
     for oid, kind in rows:
@@ -122,7 +122,7 @@ def plan(m, side):
             if stat.S_ISDIR(s.st_mode) and (deep or rel in dirty or rel in descend):
                 stack.append((rel, deep))
     end = time.monotonic()
-    print("PLAN", side, "rows", len(rows), "mapped", len(mapped), "failures", dict(errors),
+    print("PLAN" if under == src else "QUIET_PLAN", side, "rows", len(rows), "mapped", len(mapped), "failures", dict(errors),
           "resolve_ms", round(1000*(resolved-start), 3), "scan_ms", round(1000*(end-resolved), 3),
           "dirs", len(visited), "reached", len(reached), "rss", resource.getrusage(0).ru_maxrss,
           "fallback=forced", flush=True)
@@ -130,6 +130,21 @@ def plan(m, side):
 
 
 plans = [plan(m, i) for i, m in enumerate(mounts)]
+
+# Project the same native pages onto a root where only one nested file's
+# bytes changed. No result here ever enables skipping in the archiver.
+steady = src/"steady"
+key = Path("branch/leaf/data")
+controls = [plan(m, i, steady) for i, m in enumerate(mounts)]
+pairs = [m/steady/key for m in mounts]
+for rel in (Path("."), Path("branch"), Path("branch/leaf"), key):
+    stats = [(m/steady/rel).lstat() for m in mounts]
+    print("QUIET_PATH", str(rel), "native", [ids.get(x.st_ino) for x in stats],
+          "same_stat", len({(x.st_ino,x.st_size,x.st_mtime_ns,x.st_ctime_ns) for x in stats}) == 1,
+          "reached", [rel in plan_result[0] for plan_result in controls])
+changed_bytes = pairs[0].read_bytes() != pairs[1].read_bytes()
+print("QUIET_CONTENT", changed_bytes, "unreached", [key not in p[0] for p in controls], flush=True)
+assert changed_bytes, "no frozen quiet witness"
 
 
 def oracle(m, side):
