@@ -1,0 +1,79 @@
+159486987110
+24H241
+native_ms 54863.406 device_ms 32.691 planner_with_oracle_ms 862.257
+RAW phase=mutation-fuzz-9127 pages=2 added=477 modified=785 removed=295
+STRICT forced mismatches 1542 {'atime': 1525, 'birth': 1473, 'ctime': 1542, 'acl': 2, 'flags': 7, 'mtime': 8}
+PLAN 0 rows 1557 mapped 979 failures {'identity': 1} resolve_ms 107.112 scan_ms 43.043 dirs 764 reached 1533 rss 21807104 fallback=forced
+PLAN 1 rows 1557 mapped 988 failures {'identity': 1} resolve_ms 125.709 scan_ms 43.622 dirs 766 reached 1539 rss 23134208 fallback=forced
+ORACLE 0 dirs_below_root 763 in_scope_id_mismatches 0 nonvisited 0
+ALIAS 0 hardlink-write-base/data total 4 inside 3 selected 2 exact True
+ALIAS 0 name-move-dir/peer total 1 inside 1 selected 1 exact True
+ALIAS 0 name-delete/data total 1 inside 1 selected 1 exact True
+ALIAS 0 name-recreate/data total 1 inside 1 selected 1 exact True
+OPENBYID_ERR 0 1
+DENIED 0 13
+ORACLE 1 dirs_below_root 765 in_scope_id_mismatches 0 nonvisited 0
+ALIAS 1 hardlink-write-base/data total 4 inside 3 selected 2 exact True
+ALIAS 1 name-recreate/data total 1 inside 1 selected 1 exact True
+OPENBYID_ERR 1 1
+DENIED 1 13
+COVERAGE 977 unreached 0 content_without_id 26 recreated_same_inode False
+WITNESS sqlite/db-wal changed True id [2, 2] reached [True, True]
+WITNESS sqlite/db-shm changed True id [None, None] reached [True, True]
+WITNESS control-gap/data changed True id [None, None] reached [True, True]
+WITNESS sparse-punch-0-4096/data changed True id [2, 2] reached [True, True]
+WITNESS name-delete/data changed True id [3, '-'] reached [True, False]
+WITNESS name-move-dir/peer changed True id [None, '-'] reached [True, False]
+WITNESS name-move-dir-new/peer changed True id ['-', None] reached [False, True]
+FIRMLINK None physical False identity True
+FIRMLINK 128 physical True identity True
+FIRMLINK 512 physical False identity True
+FIRMLINK 640 physical True identity True
+mode archive_ms sum_ms reads sent received disk cumulative_rss tree_equal byte_or_link_diff
+forced 423.283 423.283 766 419456 238984 749568 109330432 true 0
+walk 411.253 411.253 713 419533 238984 749568 142426112 true 0
+native 283.033 55146.439 713 419452 238984 749568 162086912 true 0
+native-raw 304.203 55167.609 679 410812 238984 741376 162283520 false 26
+device 266.427 299.118 657 400292 239519 729088 175423488 false 51
+events-writers 246.755 279.446 720 416391 239519 745472 179159040 false 5
+shadow 238.210 55963.873 766 419483 238984 749568 179240960 true 0
+
+159486987384
+25G342
+native_ms 26277.687 device_ms 37.726 planner_with_oracle_ms 693.483
+RAW phase=mutation-fuzz-9127 pages=2 added=292 modified=727 removed=278
+STRICT forced mismatches 1542 {'atime': 1525, 'birth': 1473, 'ctime': 1542, 'acl': 2, 'flags': 7, 'mtime': 8}
+PLAN 0 rows 1297 mapped 979 failures {'identity': 1} resolve_ms 64.538 scan_ms 39.509 dirs 764 reached 1533 rss 25133056 fallback=forced
+PLAN 1 rows 1297 mapped 988 failures {'identity': 1} resolve_ms 64.747 scan_ms 37.276 dirs 766 reached 1539 rss 26509312 fallback=forced
+ORACLE 0 dirs_below_root 763 in_scope_id_mismatches 0 nonvisited 0
+ALIAS 0 hardlink-write-base/data total 4 inside 3 selected 2 exact True
+ALIAS 0 name-move-dir/peer total 1 inside 1 selected 1 exact True
+ALIAS 0 name-delete/data total 1 inside 1 selected 1 exact True
+ALIAS 0 name-recreate/data total 1 inside 1 selected 1 exact True
+OPENBYID_ERR 0 1
+DENIED 0 13
+ORACLE 1 dirs_below_root 765 in_scope_id_mismatches 0 nonvisited 0
+ALIAS 1 hardlink-write-base/data total 4 inside 3 selected 2 exact True
+ALIAS 1 name-recreate/data total 1 inside 1 selected 1 exact True
+OPENBYID_ERR 1 1
+DENIED 1 13
+COVERAGE 977 unreached 0 content_without_id 26 recreated_same_inode False
+WITNESS sqlite/db-wal changed True id [2, 2] reached [True, True]
+WITNESS sqlite/db-shm changed True id [None, None] reached [True, True]
+WITNESS control-gap/data changed True id [None, None] reached [True, True]
+WITNESS sparse-punch-0-4096/data changed True id [2, 2] reached [True, True]
+WITNESS name-delete/data changed True id [3, '-'] reached [True, False]
+WITNESS name-move-dir/peer changed True id [None, '-'] reached [True, False]
+WITNESS name-move-dir-new/peer changed True id ['-', None] reached [False, True]
+FIRMLINK None physical False identity True
+FIRMLINK 128 physical True identity True
+FIRMLINK 512 physical False identity True
+FIRMLINK 640 physical True identity True
+mode archive_ms sum_ms reads sent received disk cumulative_rss tree_equal byte_or_link_diff
+forced 378.981 378.981 766 419305 239081 749568 119013376 true 0
+walk 259.304 259.304 713 419378 239081 749568 143507456 true 0
+native 217.103 26494.790 713 419353 239081 749568 163184640 true 0
+native-raw 291.596 26569.283 679 410643 239081 741376 163905536 false 26
+device 202.677 240.403 657 400237 239615 729088 170016768 false 51
+events-writers 207.727 245.453 720 416228 239615 745472 187138048 false 5
+shadow 201.865 27173.035 766 419250 239081 749568 187154432 true 0
