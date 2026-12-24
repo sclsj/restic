@@ -1,0 +1,41 @@
+name: Isolated APFS replication delta evidence
+on:
+  push:
+    branches: [test/tm-apfs-path-evidence-20261224]
+    paths: [.github/workflows/tm-replication.yml, 'packaging/macos/tm-replication/**']
+permissions:
+  contents: read
+jobs:
+  replicate:
+    runs-on: macos-15
+    timeout-minutes: 22
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Compare frozen source with a matching ASR base and delta on a new image
+        shell: bash
+        run: |
+          set -eu -o pipefail
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$GITHUB_REPOSITORY" = sclsj/restic
+          test "$GITHUB_REF" = refs/heads/test/tm-apfs-path-evidence-20261224
+          sw_vers
+          uname -m
+          shasum -a 256 /usr/sbin/asr
+          otool -tvV /usr/sbin/asr | grep 'stub for: _APFSStream' || true
+          python3 packaging/macos/tm-lab/instrument.py
+          sudo -n launchctl enable system/com.apple.backupd
+          sudo -n launchctl print system/com.apple.backupd >/dev/null || sudo -n launchctl bootstrap system /System/Library/LaunchDaemons/com.apple.backupd.plist
+          sudo -n launchctl kickstart system/com.apple.backupd
+          test ! -e /Volumes/TMProbeSource
+          container=$(diskutil info -plist /System/Volumes/Data | plutil -extract APFSContainerReference raw -)
+          [[ "$container" =~ ^disk[0-9]+$ ]]
+          sudo -n diskutil apfs addVolume "$container" APFS TMProbeSource -quota 2g
+          test -d /Volumes/TMProbeSource
+          diskutil info /Volumes/TMProbeSource
+          cd "$RUNNER_TEMP"
+          sudo -n env GITHUB_ACTIONS=true RESTIC_EPHEMERAL_MAC=1 RUNNER_ENVIRONMENT=github-hosted RUNNER_TEMP="$RUNNER_TEMP" GITHUB_RUN_ID="$GITHUB_RUN_ID" "$(command -v python3)" -u "$GITHUB_WORKSPACE/packaging/macos/tm-replication/probe.py"
