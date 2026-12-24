@@ -221,10 +221,13 @@ func TestNativeTimedPair(t *testing.T) {
 	var oracle restic.ID
 	var oracleRepo *repository.Repository
 	outer := t
+	compactOracle := phase == "legacy-append" || phase == "legacy-large"
+	var forcedNodes map[string]*data.Node
+	var forcedHashes map[string]string
 	for _, mode := range modes {
 		if !t.Run(mode, func(t *testing.T) {
 			owner := t
-			if mode == "forced" {
+			if mode == "forced" && !compactOracle {
 				owner = outer
 			}
 			fork, storage := growthFork(owner, backend)
@@ -316,7 +319,21 @@ func TestNativeTimedPair(t *testing.T) {
 			snap, _ := measuredRun(t, fork, storage, parent, o, mode, phase, matrixSource{frozen, raw})
 			if mode == "forced" {
 				oracle = *snap.Tree
-				oracleRepo = fork
+				if compactOracle {
+					forcedNodes = matrixNodes(t, fork, snap)
+					forcedHashes = make(map[string]string)
+					for name, n := range forcedNodes {
+						if n.Type == data.NodeTypeFile && n.Size > 1<<20 {
+							forcedHashes[name] = matrixDigest(t, fork, n)
+						}
+					}
+					fmt.Printf("ORACLE compact files=%d dense=%d\n", len(forcedNodes), len(forcedHashes))
+					if len(forcedHashes) != 8 {
+						t.Fatal("missing dense controls")
+					}
+				} else {
+					oracleRepo = fork
+				}
 				if mutation {
 					for p, n := range matrixNodes(t, fork, snap) {
 						if native != nil {
@@ -329,7 +346,40 @@ func TestNativeTimedPair(t *testing.T) {
 			if oracle.IsNull() {
 				t.Fatal("missing forced control")
 			}
-			bad, diff, layout := compareMatrixTrees(t, oracleRepo, fork, oracle, *snap.Tree)
+			var bad []string
+			diff, layout := 0, 0
+			if compactOracle {
+				if *snap.Tree != oracle {
+					got := matrixNodes(t, fork, snap)
+					for name, before := range forcedNodes {
+						after := got[name]
+						delete(got, name)
+						if after == nil {
+							bad = append(bad, name)
+							continue
+						}
+						left := *before
+						if hash, ok := forcedHashes[name]; ok && after.Type == data.NodeTypeFile && !slices.Equal(before.Content, after.Content) && matrixDigest(t, fork, after) == hash {
+							left.Content = nil
+							after.Content = nil
+							layout++
+						}
+						if !left.Equals(*after) {
+							bad = append(bad, name)
+						}
+					}
+					for name := range got {
+						bad = append(bad, name)
+					}
+					slices.Sort(bad)
+					diff = len(bad)
+					if len(bad) > 512 {
+						bad = bad[:512]
+					}
+				}
+			} else {
+				bad, diff, layout = compareMatrixTrees(t, oracleRepo, fork, oracle, *snap.Tree)
+			}
 			equal := diff == 0
 			fmt.Printf("RESULT phase=%s mode=%s equal=%t fallback=%t tree_equal=%t rechunked=%d differences=%d tree=%s diff=%q\n", phase, mode, equal, fallback, *snap.Tree == oracle, layout, diff, snap.Tree.String(), bad)
 			if mutation {
@@ -343,6 +393,9 @@ func TestNativeTimedPair(t *testing.T) {
 			}
 		}) && mode == "forced" {
 			t.Fatal("forced oracle failed")
+		}
+		if compactOracle {
+			workloadOK(t, b.ValidateSource(ctx))
 		}
 	}
 	workloadOK(t, a.ValidateSource(ctx))
@@ -360,23 +413,6 @@ func compareMatrixTrees(t *testing.T, left, right *repository.Repository, a, b r
 		if len(examples) < 512 {
 			examples = append(examples, p)
 		}
-	}
-	digest := func(r *repository.Repository, n *data.Node) string {
-		hash := sha256.New()
-		var length uint64
-		for _, id := range n.Content {
-			raw, e := r.LoadBlob(t.Context(), restic.BlobHandle{Type: restic.DataBlob, ID: id}, nil)
-			workloadOK(t, e)
-			if restic.Hash(raw) != id {
-				t.Fatal("incorrect data ID")
-			}
-			hash.Write(raw)
-			length += uint64(len(raw))
-		}
-		if length != n.Size {
-			t.Fatalf("content length %d expected %d", length, n.Size)
-		}
-		return string(hash.Sum(nil))
 	}
 	var visit func(string, restic.ID, restic.ID)
 	visit = func(prefix string, x, y restic.ID) {
@@ -408,7 +444,7 @@ func compareMatrixTrees(t *testing.T, left, right *repository.Repository, a, b r
 				n.Subtree = nil
 			}
 			if o.Type == data.NodeTypeFile && n.Type == o.Type && o.Size == n.Size && !slices.Equal(o.Content, n.Content) {
-				if digest(left, o) == digest(right, n) {
+				if matrixDigest(t, left, o) == matrixDigest(t, right, n) {
 					rechunked++
 					o.Content = nil
 					n.Content = nil
@@ -425,4 +461,22 @@ func compareMatrixTrees(t *testing.T, left, right *repository.Repository, a, b r
 	visit("", a, b)
 	slices.Sort(examples)
 	return examples, different, rechunked
+}
+
+func matrixDigest(t *testing.T, r *repository.Repository, n *data.Node) string {
+	hash := sha256.New()
+	var length uint64
+	for _, id := range n.Content {
+		raw, e := r.LoadBlob(t.Context(), restic.BlobHandle{Type: restic.DataBlob, ID: id}, nil)
+		workloadOK(t, e)
+		if restic.Hash(raw) != id {
+			t.Fatal("incorrect data ID")
+		}
+		hash.Write(raw)
+		length += uint64(len(raw))
+	}
+	if length != n.Size {
+		t.Fatalf("content length %d expected %d", length, n.Size)
+	}
+	return string(hash.Sum(nil))
 }
