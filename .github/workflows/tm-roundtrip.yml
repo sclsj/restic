@@ -1,0 +1,41 @@
+name: Isolated Time Machine two-backup trial
+on:
+  push:
+    branches: [test/tm-apfs-path-evidence-20261224]
+    paths: [.github/workflows/tm-roundtrip.yml, 'packaging/macos/tm-trial/**']
+permissions:
+  contents: read
+jobs:
+  roundtrip:
+    runs-on: macos-15
+    timeout-minutes: 22
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Require an isolated source, a new destination and exact retained snapshots
+        run: |
+          set -euo pipefail
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          sw_vers
+          uname -m
+          python3 packaging/macos/tm-lab/instrument.py
+          sudo -n launchctl enable system/com.apple.backupd
+          sudo -n launchctl print system/com.apple.backupd >/dev/null || sudo -n launchctl bootstrap system /System/Library/LaunchDaemons/com.apple.backupd.plist
+          sudo -n launchctl kickstart system/com.apple.backupd
+          cd "$RUNNER_TEMP"
+          test ! -e TMProbeSource.sparseimage
+          test ! -e TMProbeTarget.sparseimage
+          for v in TMProbeSource TMProbeTarget; do
+            test ! -e "/Volumes/$v"
+            hdiutil create -quiet -size 20g -type SPARSE -fs APFS -volname "$v" "$v"
+            hdiutil attach -owners on -nobrowse "$v.sparseimage"
+          done
+          sudo -n env GITHUB_ACTIONS=true RESTIC_EPHEMERAL_MAC=1 RUNNER_ENVIRONMENT=github-hosted RUNNER_TEMP="$RUNNER_TEMP" "$(command -v python3)" -u "$GITHUB_WORKSPACE/packaging/macos/tm-trial/trial.py"
+      - name: Record only strategy and eligibility diagnostics
+        if: always()
+        run: |
+          sudo -n /usr/bin/log show --last 23m --style compact --info --predicate 'process == "backupd" AND (eventMessage CONTAINS[c] "using fsevents" OR eventMessage CONTAINS[c] "snapshot diff" OR eventMessage CONTAINS[c] "deep scan" OR eventMessage CONTAINS[c] "event collection" OR eventMessage CONTAINS[c] "TMProbeSource")' | tail -100
