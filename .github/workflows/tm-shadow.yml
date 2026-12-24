@@ -1,0 +1,71 @@
+name: Frozen APFS ID and sibling audit
+on:
+  push:
+    branches: [test/tm-apfs-path-evidence-20261224]
+    paths: [.github/workflows/tm-shadow.yml, 'packaging/macos/tm-lab/**']
+permissions:
+  contents: read
+jobs:
+  audit:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-26]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    env:
+      SCENARIO: mutation-fuzz-9127
+      STRATEGIES: walk+native+native-raw+device+events-writers+shadow
+      MACOSX_DEPLOYMENT_TARGET: "12.0"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Build actual candidate and isolated tests
+        run: |
+          set -euo pipefail
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          sw_vers
+          python3 packaging/macos/tm-lab/instrument.py
+          export MATRIX_LAB="$PWD/packaging/macos/tm-lab"
+          mkdir -p "$RUNNER_TEMP/native-results"
+          clang -O2 -dynamiclib -framework CoreServices -framework CoreFoundation packaging/macos/mapping-probe.c -o "$RUNNER_TEMP/mapping.dylib"
+          go build -o "$RUNNER_TEMP/matrix-cli" ./cmd/restic
+          go test -c -o "$RUNNER_TEMP/native.test" ./internal/archiver
+          "$RUNNER_TEMP/native.test" -test.run "^TestVolumeParts$" -test.v
+      - name: Run frozen comparisons on the disposable Mac
+        run: |
+          set -euo pipefail
+          sudo -n launchctl enable system/com.apple.backupd
+          if ! sudo -n launchctl print system/com.apple.backupd >/dev/null; then
+            sudo -n launchctl bootstrap system /System/Library/LaunchDaemons/com.apple.backupd.plist
+          fi
+          sudo -n launchctl kickstart system/com.apple.backupd
+          profile="$SCENARIO"
+          scale=control
+          driver=packaging/macos/profiles/native_matrix.py
+          log="$RUNNER_TEMP/native-results/result.log"
+          sudo -n env RESTIC_EPHEMERAL_MAC=1 GITHUB_ACTIONS=true RUNNER_TEMP="$RUNNER_TEMP" STRATEGIES="$STRATEGIES" GOMEMLIMIT=3GiB SCENARIO="$SCENARIO" MEASURED_SCALE="$scale" NATIVE_RUN=1 MEASURED_MINUTES=330 MATRIX_LAB="$PWD/packaging/macos/tm-lab" MATRIX_PYTHON="$(command -v python3)" MATRIX_VERIFY="$PWD/packaging/macos/profiles/verify_mutations.py" "$(command -v python3)" -u "$driver" "$profile" 2>&1 | tee "$log"
+          grep -q '^FINISHED ' "$log"
+      - name: Summarize actual outcomes
+        if: always()
+        run: |
+          if test -d "$RUNNER_TEMP/native-results"; then
+            sudo -n chown -R "$(id -u):$(id -g)" "$RUNNER_TEMP/native-results"
+          fi
+          log="$RUNNER_TEMP/native-results/result.log"
+          if test -f "$log"; then
+            grep -E '^(FINISHED |RESULT |NATIVE |EXACT |HISTORY |RESTORE |COUNTS |RAW )' "$log" | cut -c1-230 >> "$GITHUB_STEP_SUMMARY" || true
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tm-shadow-${{ matrix.os }}
+          path: ${{ runner.temp }}/native-results/
+          retention-days: 14
