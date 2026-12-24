@@ -29,7 +29,13 @@ jobs:
           cd "$RUNNER_TEMP"
           test ! -e TMProbeSource.sparseimage
           test ! -e TMProbeTarget.sparseimage
-          for v in TMProbeSource TMProbeTarget; do
+          test ! -e /Volumes/TMProbeSource
+          container=$(diskutil info -plist /System/Volumes/Data | plutil -extract APFSContainerReference raw -)
+          [[ "$container" =~ ^disk[0-9]+$ ]]
+          sudo -n diskutil apfs addVolume "$container" APFS TMProbeSource -quota 2g
+          test -d /Volumes/TMProbeSource
+          diskutil info /Volumes/TMProbeSource
+          for v in TMProbeTarget; do
             test ! -e "/Volumes/$v"
             hdiutil create -quiet -size 20g -type SPARSE -fs APFS -volname "$v" "$v"
             hdiutil attach -owners on -nobrowse "$v.sparseimage"
