@@ -1,0 +1,59 @@
+# Can APFS replication find silent writes cheaply?
+
+**Keep the existing gates.** The Monterey replication path can reach a data write from a changed file extent even when the inode record is identical. That makes it a credible way to copy some changes the inode diff misses. The same path spends work comparing unchanged records and reads data for emitted writes. There is no demonstrated cheap, complete list of changed paths here.
+
+## What is verified on Apple silicon Monterey 12.6.7 (21G651)
+
+This is a read-only static trace of the arm64e binaries. The [decoder](../packaging/macos/tm-evidence/trace_stream21.py) checks the image hashes, resolves branch targets and user-client slots and prints selected code for manual review. Run `python3 -B packaging/macos/tm-evidence/trace_stream21.py` on the exact images with Command Line Tools. It also runs the existing Time Machine decoder. It makes no backup, ASR or driver calls. Addresses are unslid, and the dispatch layout is specific to this build.
+
+* The shipped `asr(8)` manual, sections “Restoring with APFS snapshots” and “Restoring a snapshot delta”, documents replication between snapshots. The target volume must already contain the matching base snapshot. A delta can discard target data. This is a volume restore command, with no documented manifest-only option. No corresponding replication call was identified in the examined backupd and TimeMachine.framework code. Do not attribute ASR behavior to Time Machine.
+* Direct `bl` instructions in ASR call stream creation, reading, progress and finish at 0x100030dbc, 0x100030f68, 0x100030f78 and 0x100031000. Restore prepare/write/finish have separate call sites at 0x1000310d4, 0x1000310ec and 0x100031148. These are executable call sites. Static evidence does not say which branch a particular invocation took.
+
+| Private APFS.framework entry | Call to IOConnectCallStructMethod | Private selector | APFS driver table slot → handler |
+|---|---|---|---|
+| APFSStreamCreatePrepare | 0x18b762dac | 36 | 0x189330 → 0x74b24 |
+| APFSStreamCreateRead | 0x18b763098 | 37 | 0x189348 → 0x7494c |
+| APFSStreamCreateFinish | 0x18b763310 | 49 | 0x189468 → 0x73ac8 |
+
+`externalMethod` indexes 0x188fd0 with a 24-byte stride. Prepare checks credentials and vnode authorization (0x74c68, 0x74c84), calls `_delta_create_prepare` (0x74d44) and has two snapshot UUID lookup sites (0x5114c, 0x51240). The chunk handler calls `_delta_create_chunk` (0x74a50). The driver interface, operation encodings and framework entry points are implementation details. No use of them as an application ABI is proposed.
+
+## Why it can see more than the inode diff
+
+1. The chunk code obtains snapshot trees (0x4e494 and 0x4e5ac). State 3 merges their records. It initializes iterators, orders keys via `_apfs_key_compare` (0x4f378), checks lengths and compares both keys and values (0x4f3d8–0x4f408). An identical record takes 0x4f694 → 0x4f420 → 0x4f520. This advances the two iterators at 0x4f54c and 0x4f6b0. An identical inode does not suppress comparison of subsequent keys.
+2. On the differing-record path, 0x4f46c separates the type nibble from the 60-bit ID. The 0x1678 mask sends type 8 to the explicit file-extent case at 0x4f5bc. For a new higher stream ID the code records that ID, resets the offset and selects state 4. The dispatch table at 0x501f8 leads to 0x4ea7c. The range code constructs a type-8 key and initializes extent iterators at 0x4ee00–0x4ee6c.
+3. The code loads logical starts, lengths and physical block locations (0x4ef34–0x4ef74). On the mapped/mapped path it compares the two effective byte addresses at a common logical position, each computed as `physical_block * block_size + position - extent_start` (0x4f0c4–0x4f0e0). Equal mappings advance. Different mappings reach `_delta_emit_dstream_write` (0x4f100). There is also a distinct `_delta_emit_dstream_hole_punch` call at 0x4f080. These decisions do not require an earlier changed-inode record on this path.
+4. Thus a copy-on-write remap visible in frozen B can be observable even if the inode timestamps, generation and size still match A. Unflushed changes absent from B are outside this comparison. Remapping can also occur without changed logical bytes. Sparse edge blocks, truncation, clones, compression, xattr streams and encryption require independent tests. No general converse about unchanged layouts follows.
+
+See Apple's [APFS reference](https://developer.apple.com/support/downloads/Apple-File-System-Reference.pdf), especially `j_inode_val_t.private_id`, `APFS_TYPE_FILE_EXTENT`, `j_file_extent_key_t` and `j_file_extent_val_t`. A stream ID is not a pathname. A consumer still needs the owners of old and new streams, xattr ownership, every relevant hard link, directory operations, exclusions and mount boundaries. A fast lookup for a known inode solves only part of this.
+
+## What it costs
+
+* Tree key counts are read at 0x4e804/818. The stronger evidence is the equal-record path above, including progress increments. The ordinary iterator branch at 0x1308b8 reaches `_bt_iterator_next`, which calls `__bt_lookup_variant` for that iterator at 0x144178. The observed merge can do work proportional to records examined, including many unchanged ones. No shared-subtree pruning guarantee was found. This does not prove a universal lower bound for all APFS builds or modes. A kernel scan can still outperform many userspace system calls.
+* A hole operation carries a stream ID, offset and length. The write path caps chunks at 1 MiB (0x505c8–0x505d0), reserves output and queues reads (0x50614–0x50700). Its flush path submits strategy I/O and waits at 0x4d874 and 0x4d880. `_delta_kext_io_extent_compare` is a sort callback passed to qsort at 0x4d610. It is not the change detector. Discarding the output in userspace would still incur read and transfer costs. No supported way to request just the record headers was established.
+* The distinction matters for a small backup root on a busy Data volume. ASR uses a whole volume and materializes a replica. Stream creation, data transfer, applying the delta, path resolution and restic publication are different costs. A small delta on the wire does not establish a small discovery cost. An image's allocated blocks are neither stream bytes nor restic backend traffic.
+
+## Independent evidence from completed hosted tests
+
+Reanalysis of [24H241](https://github.com/sclsj/restic/actions/runs/51283307734/job/158416016768) and [25G342](https://github.com/sclsj/restic/actions/runs/51283307734/job/158416017271) at [1bdcd213](https://github.com/sclsj/restic/blob/1bdcd2132fa2eb7c44117b82a453e0408d7eb985/internal/archiver/map_coverage_darwin_test.go) uses the original frozen-file hashes and layout observations. **These jobs did not run ASR.**
+
+| Build | Changed bytes, equal inode/size/mtime/ctime, absent native ID | Layout changed | Also absent from replay | SQLite SHM / WAL in subset |
+|---|---:|---:|---:|---:|
+| 24H241 | 27 | 27 | 24 | 3 / 0 |
+| 25G342 | 27 | 27 | 24 | 3 / 0 |
+
+Generation and clone ID also matched for all 54 path observations. Each build contributed nine paths in each of open, settled and burst phases. Repeated paths and hard links are counted, so these are not independent files. Zero WAL witnesses in this subset says nothing about WAL safety in general. The full per-file layout + native control (unknown layouts force reread) matched the forced tree in all four phases on each build. That control still inspects every relevant file and does not prove restore fidelity or complete coverage elsewhere.
+
+Reproduce the [counts](../packaging/macos/tm-evidence/extent-controls.txt) while job logs remain available.
+
+```sh
+for id in 158416016768 158416017271
+do
+  gh api "repos/sclsj/restic/actions/jobs/$id/logs" | python3 -B packaging/macos/tm-evidence/extent_controls.py
+done
+```
+
+## Hosted test and decision rule
+
+The [first probe](https://github.com/sclsj/restic/actions/runs/51600907674) uses the [synthetic mutation fixture](../packaging/macos/profiles/mutations.py) and [isolated experiment](../packaging/macos/tm-replication/probe.py). It requests a baseline A then an explicit A→B delta using the documented command on a dedicated scratch volume. Only the disposable runner may execute this. Snapshot creation can be restricted even for root, as illustrated by [Monterey XNU](https://github.com/apple-oss-distributions/xnu/blob/xnu-8020.140.41/bsd/vfs/vfs_syscalls.c#L12995-L13046). Failure to obtain the pinned endpoints or to verify a matching target is inconclusive.
+
+Look for actual delta selection, the matching UUIDs and stable per-volume XIDs, a correct base, nonzero native-negative byte changes, replicated witnesses and separate strict metadata results. A matching final tree without evidence of the delta path cannot distinguish a fallback full copy. Compare frozen replica snapshots against their exact source snapshots. A and B may have different local XIDs on different volumes. Do not count ASR time as a restic benchmark. Only a complete independent control would permit scaling. Keep the guarded walk and force a reread on ambiguity. For a strict content reference use a frozen forced reread, with a separate restore check.

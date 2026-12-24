@@ -2,6 +2,8 @@
 
 **Decision, 24 December 2026. Keep subtree skipping disabled for this approach.** Apple has a real way to enumerate the hard links of a known APFS inode. The information needed to *select every inode that changed* remains the limiting factor. The two problems have different failure modes. The separate full-restore acceptance test also fails for the existing forced control.
 
+See the [APFS replication investigation](apfs-replication-investigation.md) for the separate extent comparison, data reads and silent-write evidence.
+
 This is a research branch based on [the synthetic matrix at 1381c197](https://github.com/sclsj/restic/tree/1381c1977357842139d591f9c7721e1101b62764), which includes [the guard at 7333082e](https://github.com/sclsj/restic/blob/7333082e189fa44bbe1f8c777eb6eca813b5103a/docs/native-apfs-diff.md). No change to shipped code, branch policy, repository format or production defaults. The hosted checkout gets temporary instrumentation. A result from an intentionally unsafe control must never be published as a real backup.
 
 ## What is actually in the binaries
