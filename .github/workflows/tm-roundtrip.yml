@@ -44,4 +44,4 @@ jobs:
       - name: Record only strategy and eligibility diagnostics
         if: always()
         run: |
-          sudo -n /usr/bin/log show --last 23m --style compact --info --predicate 'process == "backupd" AND (eventMessage CONTAINS[c] "using fsevents" OR eventMessage CONTAINS[c] "snapshot diff" OR eventMessage CONTAINS[c] "deep scan" OR eventMessage CONTAINS[c] "event collection" OR eventMessage CONTAINS[c] "TMProbeSource")' | tail -100
+          sudo -n /usr/bin/log show --last 23m --style compact --info --predicate 'process == "backupd" AND (eventMessage CONTAINS[c] "using fsevents" OR eventMessage CONTAINS[c] "snapshot diff" OR eventMessage CONTAINS[c] "deep scan" OR eventMessage CONTAINS[c] "event collection" OR eventMessage CONTAINS[c] "TMProbeSource" OR eventMessage CONTAINS[c] "scan" OR eventMessage CONTAINS[c] "FSEvent" OR eventMessage CONTAINS[c] "snapshot diff" OR eventMessage CONTAINS[c] "strategy")' | grep -v 'CFVolumeObserver' | tail -260

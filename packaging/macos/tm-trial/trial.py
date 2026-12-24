@@ -1,5 +1,6 @@
 """Only GitHub-hosted disposable VMs with fresh, isolated disk images."""
 import datetime
+import secrets
 import json
 import os
 from pathlib import Path
@@ -50,6 +51,10 @@ def inventory():
 def backup():
     isolated()
     require(b"[Included]" in command(tm, "isexcluded", source/"src"), "fixture excluded")
+    tag = secrets.token_hex(16)
+    marker = source/"pass-id"
+    marker.mkdir(exist_ok=True)
+    (marker/"nonce").write_text(tag)
     before = inventory()
     print("START", datetime.datetime.now().astimezone().isoformat(), flush=True)
     print(command(tm, "startbackup", "-b", "-d", dest).decode())
@@ -58,23 +63,38 @@ def backup():
     require(len(added) == 1, "ambiguous or missing retained source snapshot")
     snap = added[0]
     print("SOURCE", snap)
-    latest = Path(command(tm, "latestbackup", "-m").decode().strip())
+    latest = Path(command(tm, "latestbackup", "-m", "-d", target).decode().strip())
+    when = command(tm, "latestbackup", "-t", "-d", target).decode().strip()
+    target_snaps = plistlib.loads(command("diskutil", "apfs", "listSnapshots", "-plist", target))
+    print("DESTINATION", latest, when, target_snaps.get("Snapshots", []))
     require(latest.is_absolute() and latest.is_dir(), "missing mounted backup")
     stamp = re.search(r"\d{4}-\d{2}-\d{2}-\d{6}", snap["SnapshotName"])
-    require(stamp and stamp.group() in str(latest), "source and destination dates not bound")
-    candidates = [p for p in latest.glob("*/src") if (p/"control-quiet/data").is_file()]
+    require(stamp and stamp.group() in when, "completed backup timestamp does not match source")
+    print("ROOTS", [p.name for p in latest.iterdir()][:20])
+    # A mounted latest path can be a stable alias or a container of dated backups.
+    roots = [latest, latest/(when+".backup"), latest.parent] if latest.name == source.name else [latest, latest/(when+".backup")]
+    roots += [p for p in latest.iterdir() if when in p.name and p.is_dir()]
+    candidates = {p.resolve() for r in roots if r.is_dir() for p in r.glob("*/src")
+                  if (p/"control-quiet/data").is_file() and
+                  (p.parent/"pass-id/nonce").is_file() and
+                  (p.parent/"pass-id/nonce").read_text() == tag}
     require(len(candidates) == 1, "no unique synthetic tree in this backup")
-    return snap, candidates[0]
+    tree, = candidates
+    require(tree.stat().st_dev not in (source.stat().st_dev, lab.stat().st_dev), "wrong volume")
+    print("BOUND", stamp.group(), snap["SnapshotUUID"], snap["SnapshotXID"], tree)
+    return snap, tree, tag
 
 
 def compare(scenario, a, b):
-    require(a[0]["SnapshotXID"] < b[0]["SnapshotXID"] and a[1] != b[1], "no distinct incremental")
+    require(a[0]["SnapshotXID"] < b[0]["SnapshotXID"] and a[0]["SnapshotUUID"] != b[0]["SnapshotUUID"] and a[2] != b[2], "no distinct incremental")
     view, restored = lab/"pin", lab/"restored"
     view.mkdir()
     command("/sbin/mount_apfs", "-o", "ro,nobrowse", "-s", b[0]["SnapshotName"], source, view)
     try:
         require(os.statvfs(view).f_flag & os.ST_RDONLY, "writable view")
         require(inventory().get(b[0]["SnapshotUUID"]) == b[0], "source changed")
+        require((view/"pass-id/nonce").read_text() == b[2], "frozen marker mismatch")
+        require((b[1].parent/"pass-id/nonce").read_text() == b[2], "destination marker mismatch")
         command(tm, "restore", b[1], restored)
         # Use the manifest routines only, without the restic forced-restore comparison.
         script = (profiles/"verify_mutations.py").read_text().split("expected=manifest(a)")[0]
@@ -85,6 +105,11 @@ def compare(scenario, a, b):
         diff = scope["check"](left, right)
         require(inventory().get(b[0]["SnapshotUUID"]) == b[0], "source lost")
         print("TM_RESTORE", len(left), len(right), len(diff))
+        print("TM_FIELDS", {k:sum(k in v for v in diff.values()) for k in sorted(set().union(*diff.values()))})
+        for name, row in left.items():
+            if "content" in row and (name.startswith(("sqlite/", "sparse-punch", "flush-", "control-gap"))
+                                     or "content" in diff.get(name, [])):
+                print("TM_CONTENT", name, row["content"] == right.get(name, {}).get("content"))
         for name, keys in diff.items():
             print("TM_DIFF", json.dumps(name), keys)
         require(not diff, "restore mismatches, see fields")
