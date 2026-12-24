@@ -1,0 +1,46 @@
+name: Time Machine hosted capability and static evidence
+on:
+  push:
+    branches: [test/tm-apfs-path-evidence-20261224]
+    paths: [.github/workflows/tm-preflight.yml]
+permissions: {}
+jobs:
+  inspect:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-26]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - name: Examine the hosted image and test an empty destination
+        shell: bash
+        run: |
+          set -eu
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          sw_vers
+          uname -m
+          b=/System/Library/CoreServices/backupd.bundle/Contents/Resources/backupd
+          for f in "$b" /System/Library/PrivateFrameworks/TimeMachine.framework/Versions/A/TimeMachine /usr/bin/tmutil; do
+            if ! test -f "$f"; then echo "No standalone file $f"; continue; fi
+            shasum -a 256 "$f"
+            nm -um "$f" | grep -Ei 'fsgetpath|openbyid|fsctl|FSEventStream|snapshot|apfs|sibling' || true
+            otool -arch arm64e -tvV "$f" | awk '/^[^ ]*[-+]\[|^[-+]\[/{fn=$0} /symbol stub for: _(fsgetpath|openbyid|fsctl|ffsctl|FSEventStream|fs_snapshot|APFS)/{print fn,$0}' | head -100 || true
+          done
+          sdk=$(xcrun --show-sdk-path)
+          grep -nE 'LINK|SNAPSHOT|DIFF' "$sdk"/System/Library/Frameworks/APFS.framework/Headers/*.h || true
+          sudo -n launchctl enable system/com.apple.backupd
+          sudo -n launchctl print system/com.apple.backupd >/dev/null || sudo -n launchctl bootstrap system /System/Library/LaunchDaemons/com.apple.backupd.plist
+          sudo -n launchctl kickstart system/com.apple.backupd
+          sudo -n tmutil destinationinfo || true
+          sudo -n tmutil status || true
+          # Never start a system backup. Probe only a newly created scratch disk, on a fresh VM.
+          cd "$RUNNER_TEMP"
+          hdiutil create -quiet -size 32g -type SPARSE -fs APFS -volname LabDest scratch
+          mkdir dest
+          hdiutil attach -nobrowse -mountpoint "$PWD/dest" scratch.sparseimage
+          if sudo -n tmutil destinationinfo -X 2>/dev/null | grep -q '<key>ID</key>'; then echo "Existing destination, stop"; exit 1; fi
+          sudo -n tmutil setdestination -a "$PWD/dest" || echo "Destination rejected, rc=$?"
+          sudo -n tmutil destinationinfo || true
+          sudo -n tmutil help startbackup || true
+          sudo -n tmutil help restore || true
