@@ -32,6 +32,12 @@ See Apple's [APFS reference](https://developer.apple.com/support/downloads/Apple
 * A hole operation carries a stream ID, offset and length. The write path caps chunks at 1 MiB (0x505c8–0x505d0), reserves output and queues reads (0x50614–0x50700). Its flush path submits strategy I/O and waits at 0x4d874 and 0x4d880. `_delta_kext_io_extent_compare` is a sort callback passed to qsort at 0x4d610. It is not the change detector. Discarding the output in userspace would still incur read and transfer costs. No supported way to request just the record headers was established.
 * The distinction matters for a small backup root on a busy Data volume. ASR uses a whole volume and materializes a replica. Stream creation, data transfer, applying the delta, path resolution and restic publication are different costs. A small delta on the wire does not establish a small discovery cost. An image's allocated blocks are neither stream bytes nor restic backend traffic.
 
+### Could another mode avoid the reads?
+
+The two dictionary lookups in `APFSStreamCreatePrepare` resolve to `com.apple.apfs.stream.create.read.alignment` and `com.apple.apfs.stream.create.embed.crc` (0x18b762ce8 and 0x18b762d20). Neither specifies a metadata filter. The ASR manual's `--nostream` under `imagescan` concerns multicast image reordering. It does not disable payloads in a snapshot delta.
+
+ASR calls `APFSStreamCreateEstimateProgress` **after** successful reads. One calculation is 100 times the sum of two processed counters divided by the sum of two totals (0x18b763200–0x18b76322c). The function clamps and stores a double at 0x18b7632a8–0x18b7632c8. It has no independent driver query. The similarly tempting `APFSStreamFingerprint*` family consumes an existing stream. Prepare initializes SHA-512 at 0x18b763ad8, Write passes the callback at 0x18b763dac into `_delta_canonicalize` at 0x18b763c4c, and the callback and Finish reach update/final at 0x18b763e24 and 0x18b763fcc. This cannot save the cost of generating the input. These findings are confined to the examined build and call paths.
+
 ## Independent evidence from completed hosted tests
 
 Reanalysis of [24H241](https://github.com/sclsj/restic/actions/runs/51283307734/job/158416016768) and [25G342](https://github.com/sclsj/restic/actions/runs/51283307734/job/158416017271) at [1bdcd213](https://github.com/sclsj/restic/blob/1bdcd2132fa2eb7c44117b82a453e0408d7eb985/internal/archiver/map_coverage_darwin_test.go) uses the original frozen-file hashes and layout observations. **These jobs did not run ASR.**
