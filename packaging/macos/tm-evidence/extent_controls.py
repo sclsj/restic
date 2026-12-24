@@ -3,11 +3,19 @@ from collections import Counter
 import re
 import sys
 
-assert __debug__
+if not __debug__:
+    sys.exit("Enable assertions")
+times = {}
+open_rows = {}
 counts = Counter()
 matches = []
 seen = set()
 for line in sys.stdin:
+    if m := re.search(r"\bTIMES (\w+) replay_ms=([\d.]+) native_ms=([\d.]+)", line):
+        times[m[1]] = m[2], m[3]
+    if m := re.search(r"\bWORKLOAD mode=(forced|extent-native) phase=open (ms=.*)", line):
+        row = dict(pair.split("=", 1) for pair in m[2].split())
+        open_rows[m[1]] = {k:row[k] for k in ("ms", "reads", "sent", "received")}
     if m := re.search(r"\bBuildVersion:\s+(\w+)", line):
         build = m[1]
     if m := re.search(r"\bRESULT (\S+) extent-native mismatches=(\d+).*tree_equal=(\w+)", line):
@@ -31,3 +39,8 @@ for line in sys.stdin:
     counts["replay_false"] += int(fields["replay"] == "false")
 print(build, dict(counts), matches)
 assert len(matches) == 4 and counts["silent_paths"] > 0
+
+assert set(times) == {k for k,_,_ in matches} == {"open", "settled", "burst", "closed"}
+assert set(open_rows) == {"forced", "extent-native"}
+print("replay_ms, native_ms", times)
+print("open archive only", open_rows)

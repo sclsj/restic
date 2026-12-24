@@ -49,6 +49,15 @@ Reanalysis of [24H241](https://github.com/sclsj/restic/actions/runs/51283307734/
 
 Generation and clone ID also matched for all 54 path observations. Each build contributed nine paths in each of open, settled and burst phases. Repeated paths and hard links are counted, so these are not independent files. Zero WAL witnesses in this subset says nothing about WAL safety in general. The full per-file layout + native control (unknown layouts force reread) matched the forced tree in all four phases on each build. That control still inspects every relevant file and does not prove restore fidelity or complete coverage elsewhere.
 
+The same jobs show why timing only the archive step would mislead. Here are the open-phase components, including the backend counters from the test harness.
+
+| Build | CompareNative plan (ms) | Replay plan (ms) | Extent + native archive (ms, reads, sent/received bytes) | Forced archive (ms, reads, sent/received bytes) |
+|---|---:|---:|---|---|
+| 24H241 | 48,348.539 | 32.055 | 19.785, 20, 10,386/7,297 | 31.222, 23, 10,399/7,297 |
+| 25G342 | 41,240.228 | 36.804 | 29.855, 20, 10,380/7,288 | 22.306, 23, 10,388/7,288 |
+
+Across the eight phases native preparation alone took 22.286–48.349 seconds. These are volume-wide comparisons for tiny roots on hosted boot volumes. The fixture separately walks paths, opens files and acquires layout information for both snapshots after timing CompareNative. That work is missing from the archive timer. Neither column measures ASR, and replay is an independent control. These are component observations with a shared test process and order effects. There is no isolated RSS or peak scratch measurement here.
+
 Reproduce the [counts](../packaging/macos/tm-evidence/extent-controls.txt) while job logs remain available.
 
 ```sh

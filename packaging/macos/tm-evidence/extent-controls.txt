@@ -1,2 +1,6 @@
 158416016768 24H241 {'silent_paths': 27, 'layout_changed_true': 27, 'phase_open': 9, 'same_generation': 27, 'same_clone_id': 27, 'shm': 3, 'wal': 0, 'replay_false': 24, 'phase_settled': 9, 'phase_burst': 9} [('open', 0, 'true'), ('settled', 0, 'true'), ('burst', 0, 'true'), ('closed', 0, 'true')]
+replay_ms, native_ms {'open': ('32.055', '48348.539'), 'settled': ('40.351', '33517.704'), 'burst': ('29.782', '33352.144'), 'closed': ('38.391', '29734.953')}
+open archive only {'forced': {'ms': '31.222', 'reads': '23', 'sent': '10399', 'received': '7297'}, 'extent-native': {'ms': '19.785', 'reads': '20', 'sent': '10386', 'received': '7297'}}
 158416017271 25G342 {'silent_paths': 27, 'layout_changed_true': 27, 'phase_open': 9, 'same_generation': 27, 'same_clone_id': 27, 'shm': 3, 'wal': 0, 'replay_false': 24, 'phase_settled': 9, 'phase_burst': 9} [('open', 0, 'true'), ('settled', 0, 'true'), ('burst', 0, 'true'), ('closed', 0, 'true')]
+replay_ms, native_ms {'open': ('36.804', '41240.228'), 'settled': ('26.960', '22286.445'), 'burst': ('27.409', '22861.107'), 'closed': ('46.438', '25808.687')}
+open archive only {'forced': {'ms': '22.306', 'reads': '23', 'sent': '10388', 'received': '7288'}, 'extent-native': {'ms': '29.855', 'reads': '20', 'sent': '10380', 'received': '7288'}}
