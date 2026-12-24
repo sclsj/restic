@@ -42,6 +42,7 @@ jobs:
           clang -O2 -dynamiclib -framework CoreServices -framework CoreFoundation packaging/macos/mapping-probe.c -o "$RUNNER_TEMP/mapping.dylib"
           go build -o "$RUNNER_TEMP/matrix-cli" ./cmd/restic
           go test -c -o "$RUNNER_TEMP/native.test" ./internal/archiver
+          "$RUNNER_TEMP/native.test" -test.run "^TestVolumeParts$" -test.v
       - name: Run frozen comparisons on the disposable Mac
         run: |
           set -euo pipefail

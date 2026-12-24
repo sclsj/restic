@@ -102,8 +102,15 @@ func TestNativeTimedPair(t *testing.T) {
 	ctx := t.Context()
 	phase := os.Getenv("NATIVE_PHASE")
 	suite := os.Getenv("STRATEGIES")
-	stage := strings.TrimPrefix(suite, "warm-")
-	suite = stage
+	selection, _, _ := strings.Cut(suite, "-part")
+	wantedModes := strings.Split(selection, "+")
+	needExact := suite == "all" || suite == "exact"
+	for _, mode := range wantedModes {
+		if slices.Contains([]string{"snapshot-diff", "precise", "coarse", "summaries"}, mode) {
+			needExact = true
+		}
+	}
+	fmt.Printf("SCOPE phase=%s strategy_group=%s\n", phase, suite)
 	mutation := strings.HasPrefix(phase, "mutation") || strings.HasPrefix(phase, "writers")
 	mount := func(label string) *apfs.SnapshotHandle {
 		name, id := os.Getenv(label+"_NAME"), os.Getenv(label+"_UUID")
@@ -170,9 +177,9 @@ func TestNativeTimedPair(t *testing.T) {
 		t.Errorf("native query failed: %v", ne)
 	}
 	var precise, coarse *fsevents.DirtyPathIndex
-	if suite == "all" || suite == "exact" {
+	if needExact {
 		start = time.Now()
-		entries, e := apfs.CompareSnapshotViews(ctx, old, frozen, []string{"src"}, false)
+		entries, e := apfs.CompareSnapshotViews(ctx, old, frozen, []string{"src"}, false, matrixSelection(t))
 		if e == nil {
 			precise = fsevents.NewDirtyPathIndex(entries)
 			parents := map[string]bool{}
@@ -203,7 +210,10 @@ func TestNativeTimedPair(t *testing.T) {
 		modes = append(modes, "snapshot-diff", "precise", "coarse", "summaries")
 	}
 	if len(modes) == 1 {
-		t.Fatal("invalid strategy group")
+		if selection == "" {
+			t.Fatal("missing strategy group")
+		}
+		modes = append(modes, wantedModes...)
 	}
 	var oracle restic.ID
 	var oracleRepo *repository.Repository

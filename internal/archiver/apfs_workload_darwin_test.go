@@ -133,6 +133,7 @@ func measuredRun(t *testing.T, r *repository.Repository, b *workloadBackend, par
 	t.Helper()
 	counted := &countingFS{FS: source}
 	arch := New(r, counted, opt)
+	if os.Getenv("NATIVE_PHASE") != "" { arch.SelectByName = matrixSelection(t) }
 	var reads atomic.Uint64
 	arch.StartFile = func(string) { reads.Add(1) }
 	b.uploads.Store(0)
