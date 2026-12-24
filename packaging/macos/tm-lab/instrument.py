@@ -56,9 +56,20 @@ replace(fixture, "    a=snapshot()", '''    private = Path("outside")
 ver = "packaging/macos/profiles/verify_mutations.py"
 replace(ver, 'if mode in ("forced","native",', 'if mode in ("forced","shadow","native",')
 replace(ver, 'if rel.startswith("acl-"):row["acl"]=subprocess.check_output(["/bin/ls","-led",p],text=True).splitlines()[1:]', '''row["acl"]=acl(p)
-        row.update(atime=s.st_atime_ns,birth=s.st_birthtime_ns,ctime=s.st_ctime_ns)''')
+        row.update(atime=s.st_atime_ns,birth=birth_ns(p),ctime=s.st_ctime_ns)''')
 replace(ver, 'def manifest(root):', '''lib.acl_get_link_np.restype=c.c_void_p
 lib.acl_to_text.restype=c.c_void_p
+def birth_ns(p):
+    # Darwin ATTR_CMN_CRTIME, packed timespec, FSOPT_NOFOLLOW.
+    import struct
+    req=struct.pack("=HHIIIII",5,0,0x200,0,0,0,0)
+    buf=c.create_string_buffer(20)
+    if lib.getattrlist(os.fsencode(p),req,buf,len(buf),1):
+        raise OSError(c.get_errno(),"getattrlist birth")
+    length,sec,nsec=struct.unpack("=Iqq",buf.raw)
+    assert length==20 and 0<=nsec<1000000000
+    return sec*1000000000+nsec
+
 def acl(p):
     ptr=lib.acl_get_link_np(os.fsencode(p),0x100)
     if not ptr:
