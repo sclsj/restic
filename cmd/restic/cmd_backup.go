@@ -1032,8 +1032,9 @@ func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, te
 	}
 
 	var native *nativeBackup
-	var nativeChanges *apfs.NativeChanges
+	var nativeChanged func(uint64) bool
 	if opts.APFSNativeDiff && apfsHandle != nil && resumeSnapName == "" {
+		var nativeChanges *apfs.NativeChanges
 		native, nativeChanges, err = prepareNativeBackup(ctx, opts, repo, apfsHandle, apfsCursorVolumeUUID, targets, parentSnapshot)
 		if ctx.Err() != nil {
 			return ctx.Err()
@@ -1044,11 +1045,14 @@ func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, te
 			}
 			printer.E("warning: native APFS comparison unavailable, full read required (%v)\n", err)
 		}
+		if nativeChanges != nil {
+			nativeChanged = nativeChanges.Contains
+		}
 		if !gopts.JSON {
 			if nativeChanges == nil {
 				printer.P("apfs [native]: full read required\n")
 			} else {
-				printer.P("apfs [native]: full directory walk, %d changed IDs in %d pages\n", len(nativeChanges.IDs), nativeChanges.Pages)
+				printer.P("apfs [native]: full directory walk, %d changed IDs in %d pages\n", nativeChanges.Count(), nativeChanges.Pages)
 			}
 		}
 	}
@@ -1171,10 +1175,10 @@ func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, te
 		ResumeJournal:      resumeJournal,
 		ReferenceCache:     referenceCache,
 		FSEventsDirtyIndex: fseventsDirtyIndex,
-		NativeChanges:      nativeChanges,
+		NativeChanged:      nativeChanged,
 		BootstrapParent:    bootstrapParent,
 		BootstrapInvalidations: bootstrapInvalidations,
-		ForceReadFiles:     (opts.APFSNativeDiff && nativeChanges == nil) || (!bootstrapParent && runtime.GOOS == "darwin" && (opts.UseFSEvents || (apfsHandle != nil && opts.APFSSnapshotDiff)) && fseventsDirtyIndex == nil),
+		ForceReadFiles:     (opts.APFSNativeDiff && nativeChanged == nil) || (!bootstrapParent && runtime.GOOS == "darwin" && (opts.UseFSEvents || (apfsHandle != nil && opts.APFSSnapshotDiff)) && fseventsDirtyIndex == nil),
 	})
 	arch.SelectByName = selectByNameFilter
 	arch.Select = selectFilter
