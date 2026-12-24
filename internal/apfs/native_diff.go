@@ -4,12 +4,14 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
+	"sort"
 	"strings"
 )
 
 // NativeChanges is a supplemental set of invalidations. A missing ID cannot establish that a file is unchanged.
 type NativeChanges struct {
-	IDs                             map[uint64]struct{}
+	blocks                          [][]uint64
 	Pages, Added, Modified, Deleted int
 }
 
@@ -20,7 +22,25 @@ type nativeRecord struct {
 type nativePage func(uint64) ([]nativeRecord, uint64, error)
 
 const nativeBatch = 1000
-const maxNativeIDs = 1 << 20
+
+// Keep at most 4,096,000 IDs in full 1,000-ID blocks (31.25 MiB of uint64 payload).
+// The kernel returns increasing IDs. Preserve that order instead of allocating a hash table per backup.
+const maxNativeIDs = 4096 * nativeBatch
+
+func (c *NativeChanges) Count() int { return c.Added + c.Modified + c.Deleted }
+
+// Contains checks page boundaries first, then performs one binary search in the candidate page.
+func (c *NativeChanges) Contains(inode uint64) bool {
+	i := sort.Search(len(c.blocks), func(i int) bool {
+		page := c.blocks[i]
+		return page[len(page)-1] >= inode
+	})
+	if i == len(c.blocks) {
+		return false
+	}
+	_, found := slices.BinarySearch(c.blocks[i], inode)
+	return found
+}
 
 func nativeBuildAllowed(build string) bool {
 	switch build {
@@ -62,7 +82,7 @@ func nativeXIDs(raw []byte, old, new *SnapshotHandle) (uint64, uint64, error) {
 
 // Never expose a partial result, including when a later page fails or cancellation arrives during a blocking call.
 func collectNative(ctx context.Context, page nativePage) (*NativeChanges, error) {
-	result := &NativeChanges{IDs: make(map[uint64]struct{})}
+	result := &NativeChanges{}
 	var cursor, last uint64
 	for {
 		if err := ctx.Err(); err != nil {
@@ -75,11 +95,12 @@ func collectNative(ctx context.Context, page nativePage) (*NativeChanges, error)
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		if len(rows) > nativeBatch || len(result.IDs)+len(rows) > maxNativeIDs {
+		if len(rows) > nativeBatch || result.Count()+len(rows) > maxNativeIDs {
 			return nil, fmt.Errorf("APFS change set exceeds limits")
 		}
 		result.Pages++
-		for _, r := range rows {
+		block := make([]uint64, len(rows))
+		for i, r := range rows {
 			if r.id <= last {
 				return nil, fmt.Errorf("invalid APFS object order")
 			}
@@ -94,7 +115,10 @@ func collectNative(ctx context.Context, page nativePage) (*NativeChanges, error)
 			default:
 				return nil, fmt.Errorf("unknown APFS change type %d", r.kind)
 			}
-			result.IDs[r.id] = struct{}{}
+			block[i] = r.id
+		}
+		if len(block) > 0 {
+			result.blocks = append(result.blocks, block)
 		}
 		if len(rows) < nativeBatch {
 			return result, nil

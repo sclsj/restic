@@ -9,7 +9,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/restic/restic/internal/apfs"
 	"github.com/restic/restic/internal/data"
 	"github.com/restic/restic/internal/fs"
 	"github.com/restic/restic/internal/fsevents"
@@ -95,7 +94,7 @@ func TestNativeArchiveModes(t *testing.T) {
 		walk bool
 	}{
 		{"resolved", Options{FSEventsDirtyIndex: fsevents.NewDirtyPathIndex(paths)}, false},
-		{"native", Options{NativeChanges: &apfs.NativeChanges{IDs: ids}}, true},
+		{"native", Options{NativeChanged: func(id uint64) bool { _, ok := ids[id]; return ok }}, true},
 	} {
 		got, spy, seen := run(test.opts, parent)
 		assertLogicalSnapshotEqual(t, repo, got, want)

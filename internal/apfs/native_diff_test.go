@@ -49,7 +49,7 @@ func TestNativePages(t *testing.T) {
 				return test.tail, cursor, test.err
 			})
 			if test.valid {
-				if err != nil || got == nil || got.Pages != 2 || got.Added != nativeBatch || len(got.IDs) != nativeBatch+len(test.tail) || got.Modified+got.Deleted != len(test.tail) {
+				if err != nil || got == nil || got.Pages != 2 || got.Added != nativeBatch || got.Count() != nativeBatch+len(test.tail) || got.Modified+got.Deleted != len(test.tail) {
 					t.Fatalf("bad page result %v", err)
 				}
 			} else if err == nil || got != nil {
@@ -99,8 +99,60 @@ func FuzzNativePage(f *testing.F) {
 		if valid != (err == nil) || valid != (got != nil) {
 			t.Fatal("page validation disagrees with reference")
 		}
-		if valid && len(rows) != len(got.IDs) {
+		if valid && len(rows) != got.Count() {
 			t.Fatal("lost object ID")
 		}
+		if valid {
+			for _, r := range rows {
+				if !got.Contains(r.id) {
+					t.Fatal("lookup missed an ID")
+				}
+			}
+			for _, missing := range []uint64{0, 256, ^uint64(0)} {
+				if got.Contains(missing) {
+					t.Fatal("spurious ID")
+				}
+			}
+		}
 	})
+}
+
+func TestNativeCompactIndex(t *testing.T) {
+	// Cross the previous one-million-entry limit and exercise the exact last page, including the required empty terminator.
+	for _, extra := range []bool{false, true} {
+		batch := make([]nativeRecord, nativeBatch)
+		pages := 0
+		got, err := collectNative(t.Context(), func(cursor uint64) ([]nativeRecord, uint64, error) {
+			if cursor != uint64(pages*nativeBatch*2) {
+				t.Fatalf("unexpected cursor %d", cursor)
+			}
+			if pages == maxNativeIDs/nativeBatch {
+				if extra {
+					return []nativeRecord{{cursor + 2, 2}}, cursor, nil
+				}
+				return nil, cursor, nil
+			}
+			for i := range batch {
+				batch[i] = nativeRecord{cursor + uint64(i+1)*2, 2}
+			}
+			pages++
+			return batch, batch[len(batch)-1].id, nil
+		})
+		if extra {
+			if err == nil || got != nil {
+				t.Fatal("accepted overflowing prefix")
+			}
+			continue
+		}
+		if err != nil || got == nil || got.Count() != maxNativeIDs || got.Pages != pages+1 {
+			t.Fatalf("wrong compact result, error %v", err)
+		}
+		for page := 0; page < pages; page++ {
+			first := uint64(page*nativeBatch*2 + 2)
+			last := first + 2*(nativeBatch-1)
+			if !got.Contains(first) || !got.Contains(last) || got.Contains(first-1) || got.Contains(last+1) {
+				t.Fatal("page boundary lookup failed", page)
+			}
+		}
+	}
 }
