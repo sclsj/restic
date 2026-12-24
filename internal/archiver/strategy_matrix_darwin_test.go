@@ -173,6 +173,9 @@ func TestNativeTimedPair(t *testing.T) {
 	if ne == nil {
 		fmt.Printf("RAW phase=%s pages=%d added=%d modified=%d removed=%d\n", phase, native.Pages, native.Added, native.Modified, native.Deleted)
 	}
+	if (strings.HasPrefix(phase, "scale-10000000") || phase == "legacy-mixed") && slices.Contains(wantedModes, "native") && (ne != nil || native == nil || native.Count() <= 1<<20) {
+		t.Fatalf("high-churn run did not exercise a complete over-million native set: %v", ne)
+	}
 	if ne != nil && !strings.Contains(ne.Error(), "exceeds limits") {
 		t.Errorf("native query failed: %v", ne)
 	}
@@ -244,7 +247,7 @@ func TestNativeTimedPair(t *testing.T) {
 				raw = true
 			case "native", "native-raw":
 				if native != nil {
-					o.NativeChanges = native
+					o.NativeChanged = native.Contains
 				} else {
 					fallback = true
 					o.ForceReadFiles = true
@@ -274,7 +277,7 @@ func TestNativeTimedPair(t *testing.T) {
 				if mode == "native-events-writers" {
 					// Every name must be visited to check IDs. Events and sampled writers add path vetoes.
 					o.BootstrapParent = true
-					o.NativeChanges = native
+					o.NativeChanged = native.Contains
 					o.BootstrapInvalidations = fsevents.NewDirtyPathIndex(entries)
 				} else {
 					use(fsevents.NewDirtyPathIndex(entries))
@@ -317,7 +320,7 @@ func TestNativeTimedPair(t *testing.T) {
 				if mutation {
 					for p, n := range matrixNodes(t, fork, snap) {
 						if native != nil {
-							_, flagged := native.IDs[n.Inode]
+							flagged := native.Contains(n.Inode)
 							fmt.Printf("OBJECT %q native=%t\n", p, flagged)
 						}
 					}
