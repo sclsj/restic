@@ -1,0 +1,123 @@
+0x194990940 _TMPathForInode
+0x194990980 0x52808001 imm16 0x400
+0x194990984 0x52804004 imm16 0x200
+0x194990988 bl 0x194996ab8 _fsgetpath_ext
+0x194990a1c 0xd2800014 imm16 0x0
+0x194990a28 0xd2800014 imm16 0x0
+0x194990a70 _TMSiblingLinkPathsForInode
+0x194990ae4 0x52808002 imm16 0x400
+0x194990b08 0x52894141 imm16 0x4a0a
+0x194990b0c 0x72b80101 imm16 0xc008
+0x194990b10 0x52800003 imm16 0x0
+0x194990b14 bl 0x194996aa8 _fsctl
+0x194990b30 0x528d0181 imm16 0x680c
+0x194990b34 0x72b80081 imm16 0xc004
+0x194990b38 0x52800003 imm16 0x0
+0x194990b3c bl 0x194996aa8 _fsctl
+0x194990b58 0xd2800002 imm16 0x0
+0x194990b5c bl 0x194990940 _TMPathForInode
+0x194990ba4 0x528002c2 imm16 0x16
+0x194990bb8 0xd2800016 imm16 0x0
+0x194990bd4 0x52800057 imm16 0x2
+0x194990c40 0xd2800016 imm16 0x0
+0x194990c48 0xd2800016 imm16 0x0
+0x194990d00 _TMAllPathsForInode
+0x194990d74 bl 0x194990a70 _TMSiblingLinkPathsForInode
+0x194990dc4 bl 0x194990940 _TMPathForInode
+0x194990e04 0xd2800015 imm16 0x0
+0x194990b4c 0xf94013e0
+0x194990b50 0xb4000a20
+0x194990b8c 0x17ffffdd
+0x194990db4 0xb5000200
+0x18b762dac _IOConnectCallStructMethod
+0x18b763098 _IOConnectCallStructMethod
+0x18b763310 _IOConnectCallStructMethod
+0x1001d4520 enumerateChangesBetweenSnapshots:error:
+0x1001d5be8 readEventsWithError:readBlock:
+0x1001d5be0 eventSourceOptions
+0x1001d5ce8 initForMountpoint:earlierSnapshot:laterSnapshot:
+0000000100014474	bl	0x10015c2a0 ; symbol stub for: _fsctl
+0000000100027548	bl	0x10015bc30 ; symbol stub for: _TMAllPathsForInode
+000000010003020c	bl	0x10015bcb0 ; symbol stub for: _TMPathForInode
+0000000100036530	bl	0x10015b810 ; symbol stub for: _FSEventStreamCreateRelativeToDevice
+0000000100036558	bl	0x10015b850 ; symbol stub for: _FSEventStreamScheduleWithRunLoop
+0000000100036560	bl	0x10015b860 ; symbol stub for: _FSEventStreamStart
+000000010003656c	bl	0x10015b820 ; symbol stub for: _FSEventStreamFlushAsync
+000000010003677c	bl	0x10015b870 ; symbol stub for: _FSEventStreamStop
+00000001000367a4	bl	0x10015b830 ; symbol stub for: _FSEventStreamInvalidate
+00000001000367b0	bl	0x10015b840 ; symbol stub for: _FSEventStreamRelease
+0000000100036870	bl	0x10015b810 ; symbol stub for: _FSEventStreamCreateRelativeToDevice
+0000000100036fe4	bl	0x10015b880 ; symbol stub for: _FSEventsCopyUUIDForDevice
+0000000100037054	bl	0x10015b880 ; symbol stub for: _FSEventsCopyUUIDForDevice
+00000001000378dc	b	0x10015bcb0 ; symbol stub for: _TMPathForInode
+000000010003796c	bl	0x10015bc30 ; symbol stub for: _TMAllPathsForInode
+0000000100054404	bl	0x10015bcb0 ; symbol stub for: _TMPathForInode
+0000000100054f88	bl	0x10015bc30 ; symbol stub for: _TMAllPathsForInode
+00000001000879e0	bl	0x10015bce0 ; symbol stub for: _TMSiblingLinkPathsForInode
+000000010008b904	b	0x10015bcb0 ; symbol stub for: _TMPathForInode
+000000010008b9ec	bl	0x10015bc30 ; symbol stub for: _TMAllPathsForInode
+00000001000a5058	adr	x8, #0xd3978 ; literal pool for: "Adding event for inaccessible protected file "
+0x1000d60c4 eventID
+0x1000d60dc FSEventsUUID
+0x1000d6128 snapshotXID
+0x1000fb7f0 stableLocalSnapshot
+0x1000fce10 initWithEventID:device:useFileEvents:
+0x1000fd0c4 initForMountpoint:earlierSnapshot:laterSnapshot:
+0x1000fd264 initForMountpoint:earlierSnapshot:laterSnapshot:
+0x1000fd384 initWithEventID:device:useFileEvents:
+0x1000fd7fc referenceLocalSnapshot
+0x1000fda44 referenceLocalSnapshot
+0x1000fde18 isAPFS
+00000001000fe2d4	adr	x9, #0x7cfdc ; literal pool for: "\tSecond pass event scan at path: "
+00000001000fe41c	adr	x8, #0x7cec4 ; literal pool for: "Second pass event scan at path:"
+0x1000ff2d4 rootDeviceToBackUp
+0000000100108260	adr	x8, #0x73300 ; literal pool for: "Using FSEvents for source: "
+000000010010860c	adr	x8, #0x72f74 ; literal pool for: "Using APFS snapshot diffing for source: "
+00000001001087fc	adr	x8, #0x72cf4 ; literal pool for: "Using APFS snapshot diffing (catch-up) for source: "
+0000000100108a14	adr	x8, #0x72b9c ; literal pool for: "Deep scan required for source: "
+0x100109638 referenceLocalSnapshot
+0x100109670 snapshotXID
+0x1001097e8 eventID
+0x100109e00 stableLocalSnapshot
+0x100109e44 snapshotXID
+0x100109f08 snapshotXID
+0x100109fb4 FSEventsUUID
+0x100109ffc eventID
+0x10010a0d0 stableLocalSnapshot
+0x10010a170 snapshotXID
+0x10010a444 FSEventsUUID
+0x10010a478 stableLocalSnapshot
+0x10010a50c snapshotXID
+0x10010a7ac eventID
+0x10011ec78 referenceLocalSnapshot
+0x10011ecb0 stableLocalSnapshot
+0x100125b70 referenceLocalSnapshot
+0x100125bac stableLocalSnapshot
+0x100133220 pathIsExcluded:hints:
+00000001001349d8	adr	x9, #0x47b18 ; literal pool for: "injectFileIDsFromParentPaths(in:resolver:)"
+0x100135af8 attributeModificationDate
+0x10013611c hasMultipleHardLinks
+0x100136160 allPathsForFileID:error:
+0x1001363d4 pathIsExcluded:hints:
+0x100136680 rootDeviceToBackUp
+000000010013669c	bl	0x10015bcb0 ; symbol stub for: _TMPathForInode
+0x100136820 rootDeviceToBackUp
+0x100136850 isAPFS
+000000010013687c	bl	0x10015bc30 ; symbol stub for: _TMAllPathsForInode
+0x100136afc attributeModificationDate
+0000000100136cb0	adr	x9, #0x45af0 ; literal pool for: "logUnexpectedInodeChangeDates()"
+0000000100136dc4	adr	x9, #0x459dc ; literal pool for: "logUnexpectedInodeChangeDates()"
+0x10013707c pathIsExcluded:hints:
+0x1001370d0 pathIsExcluded:hints:
+000000010013985c	adr	x9, #0x43004 ; literal pool for: "drainRawEventBuffer(reader:)"
+0x100139990 enumerateWithBlock:
+0x100139ac4 addFlags:attempt:forInode:
+0x10013b8a0 attributeModificationDate
+0x1001491bc referenceLocalSnapshot
+0x1001497f0 isAPFS
+0x100149a00 referenceLocalSnapshot
+0x100149aa4 isAPFS
+0x100149e8c pathIsExcluded:hints:
+0x10014a660 isAPFS
+0x10014aa40 isAPFS
+0x10014ba50 cloneAndDeltaOperationWithURL:deltaURL:
