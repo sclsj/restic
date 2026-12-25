@@ -1,5 +1,8 @@
 """Only GitHub-hosted disposable VMs with fresh, isolated disk images."""
 import datetime
+import hashlib
+import stat
+import unicodedata
 import secrets
 import json
 import os
@@ -46,6 +49,16 @@ def isolated():
 def inventory(volume=source):
     info = plistlib.loads(command("diskutil", "apfs", "listSnapshots", "-plist", volume))
     return {row["SnapshotUUID"]: row for row in info.get("Snapshots", [])}
+
+
+def hashes(root):
+    result = {}
+    for p in root.rglob("*"):
+        if stat.S_ISREG(p.lstat().st_mode):
+            name = unicodedata.normalize("NFC", str(p.relative_to(root)))
+            require(name not in result, "name collision")
+            result[name] = hashlib.sha256(p.read_bytes()).hexdigest()
+    return result
 
 
 def backup():
@@ -97,6 +110,7 @@ def backup():
     try:
         require(pin.is_mount() and os.statvfs(pin).f_flag & os.ST_RDONLY and
                 (pin/"pass-id/nonce").read_text() == tag, "source marker mismatch")
+        frozen = hashes(pin/"src")
         require(inventory()[snap["SnapshotUUID"]]["SnapshotXID"] == snap["SnapshotXID"], "source lost")
     finally:
         command("/sbin/umount", pin)
@@ -109,7 +123,11 @@ def backup():
     tree, = candidates
     require(tree.stat().st_dev not in (source.stat().st_dev, lab.stat().st_dev), "wrong volume")
     print("BOUND", stamp.group(), snap["SnapshotUUID"], snap["SnapshotXID"], tree)
-    return snap, tree, tag, completed[0]
+    saved = hashes(tree)
+    print("TM_DIRECT", stamp.group(), "files", len(frozen), len(saved), "content_errors",
+          sum(frozen[k] != saved[k] for k in frozen.keys() & saved.keys()),
+          "missing", sorted(frozen.keys()-saved.keys())[:20], "extra", sorted(saved.keys()-frozen.keys())[:20])
+    return snap, tree, tag, completed[0], frozen, saved
 
 
 def compare(scenario, a, b):
@@ -129,6 +147,17 @@ def compare(scenario, a, b):
         scope = {}
         exec(compile(script, "manifest", "exec"), scope)
         left, right = map(scope["manifest"], [view/"src", restored])
+        require(b[4] == {n:v["content"] for n,v in left.items() if "content" in v}, "B reread changed")
+        actual = {n:v["content"] for n,v in right.items() if "content" in v}
+        print("RESTORE_VS_STORED", len(actual.keys() ^ b[5].keys()),
+              sum(actual[n] != b[5][n] for n in actual.keys() & b[5].keys()))
+        stale = []
+        for n in sorted(a[4].keys() & a[5].keys() & b[4].keys() & b[5].keys()):
+            if b[4][n] != b[5][n]:
+                old = b[5][n] == a[5][n] == a[4][n]
+                print("DIRECT_MISMATCH", n, "matches_good_A", old)
+                if old: stale.append(n)
+        print("VERIFIED_STALE", len(stale))
         diff = scope["check"](left, right)
         require(inventory()[b[0]["SnapshotUUID"]]["SnapshotXID"] == b[0]["SnapshotXID"], "source lost")
         require(inventory(target)[b[3]["SnapshotUUID"]]["SnapshotXID"] == b[3]["SnapshotXID"], "target lost")
@@ -139,7 +168,8 @@ def compare(scenario, a, b):
                                      or "content" in diff.get(name, [])):
                 print("TM_CONTENT", name, row["content"] == right.get(name, {}).get("content"))
         for name, keys in diff.items():
-            print("TM_DIFF", json.dumps(name), keys)
+            if set(keys) - {"atime", "birth", "ctime", "mtime"}:
+                print("TM_DIFF", json.dumps(name), keys)
         require(not diff, "restore mismatches, see fields")
     finally:
         command("/sbin/umount", view)
