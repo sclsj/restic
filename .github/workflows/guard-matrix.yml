@@ -1,28 +1,16 @@
-name: Guarded APFS strategy matrix
+name: Experimental metadata exclusion lookup performance
 on:
   push:
-    branches: [test/macos-2-native-matrix]
-    paths: [packaging/macos/profiles/mutations.py]
+    branches: [experiments/metadata-filter-fast-20261225]
+    paths: [.github/workflows/guard-matrix.yml]
   workflow_dispatch:
-    inputs:
-      cases:
-        description: JSON array of scenario, strategy group and runner
-        required: true
-        default: '[{"scenario":"mutation-fuzz-571","group":"all","os":"macos-26"}]'
 permissions:
   contents: read
 jobs:
-  matrix:
-    name: ${{ matrix.scenario }} / ${{ matrix.group }} / ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include: ${{ fromJSON(inputs.cases || '[{"scenario":"mutation-fuzz-571","group":"all","os":"macos-26"}]') }}
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 355
+  filter-benchmark:
+    runs-on: macos-26
+    timeout-minutes: 60
     env:
-      SCENARIO: ${{ matrix.scenario }}
-      STRATEGIES: ${{ matrix.group }}
       MACOSX_DEPLOYMENT_TARGET: "12.0"
     steps:
       - uses: actions/checkout@v4
@@ -34,16 +22,16 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.13'
-      - name: Build actual candidate and isolated tests
+      - name: Build and test candidate and exact baseline
         run: |
           set -euo pipefail
-          sw_vers
-          mkdir -p "$RUNNER_TEMP/native-results"
-          clang -O2 -dynamiclib -framework CoreServices -framework CoreFoundation packaging/macos/mapping-probe.c -o "$RUNNER_TEMP/mapping.dylib"
-          go build -o "$RUNNER_TEMP/matrix-cli" ./cmd/restic
-          go test -c -o "$RUNNER_TEMP/native.test" ./internal/archiver
-          "$RUNNER_TEMP/native.test" -test.run "^TestVolumeParts$" -test.v
-      - name: Run frozen comparisons on the disposable Mac
+          go test ./internal/apfs -run 'TestSnapshotNoFollowBoundaries|TestGenerationVeto|TestGenerationLookupMatchesStat' -v
+          go test ./cmd/restic -run TestMacFiltersShareResolution -v
+          go build -o "$RUNNER_TEMP/filter-candidate" ./cmd/restic
+          git fetch --no-tags origin 2e541d427bacf05c6e173f6321b9e389c07070f9
+          git worktree add --detach "$RUNNER_TEMP/filter-base" FETCH_HEAD
+          (cd "$RUNNER_TEMP/filter-base"; go build -o "$RUNNER_TEMP/filter-baseline" ./cmd/restic)
+      - name: Compare real APFS snapshot CLI backups with forced oracle
         run: |
           set -euo pipefail
           sudo -n launchctl enable system/com.apple.backupd
@@ -51,31 +39,61 @@ jobs:
             sudo -n launchctl bootstrap system /System/Library/LaunchDaemons/com.apple.backupd.plist
           fi
           sudo -n launchctl kickstart system/com.apple.backupd
-          profile="$SCENARIO"
-          scale=control
-          driver=packaging/macos/profiles/native_matrix.py
-          case "$profile" in
-            short|short-single|long) driver=packaging/macos/profiles/run.py ;;
-            volume-*) driver=packaging/macos/profiles/run.py; scale=volume; profile=${profile#volume-}; profile=${profile%-warm} ;;
-            writers-series) driver=packaging/macos/profiles/writer_series.py ;;
-            parallel-*) driver=packaging/macos/profiles/multi_writer.py; profile=${profile#parallel-} ;;
-          esac
-          log="$RUNNER_TEMP/native-results/result.log"
-          sudo -n env RESTIC_EPHEMERAL_MAC=1 GITHUB_ACTIONS=true RUNNER_TEMP="$RUNNER_TEMP" STRATEGIES="$STRATEGIES" GOMEMLIMIT=3GiB SCENARIO="$SCENARIO" MEASURED_SCALE="$scale" NATIVE_RUN=1 MEASURED_MINUTES=330 MATRIX_PYTHON="$(command -v python3)" MATRIX_VERIFY="$PWD/packaging/macos/profiles/verify_mutations.py" "$(command -v python3)" -u "$driver" "$profile" 2>&1 | tee "$log"
-          grep -q '^FINISHED ' "$log"
-      - name: Summarize actual outcomes
-        if: always()
-        run: |
-          if test -d "$RUNNER_TEMP/native-results"; then
-            sudo -n chown -R "$(id -u):$(id -g)" "$RUNNER_TEMP/native-results"
-          fi
-          log="$RUNNER_TEMP/native-results/result.log"
-          if test -f "$log"; then
-            grep -E '^(FINISHED |RESULT |NATIVE |EXACT |HISTORY |RESTORE |COUNTS |RAW )' "$log" | cut -c1-230 >> "$GITHUB_STEP_SUMMARY" || true
-          fi
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: matrix-${{ matrix.scenario }}-${{ matrix.group }}-${{ matrix.os }}
-          path: ${{ runner.temp }}/native-results/
-          retention-days: 30
+          sudo -n env RUNNER_TEMP="$RUNNER_TEMP" "$(command -v python3)" -u - <<'PY'
+          import json, os, pathlib, shutil, subprocess, tempfile, time
+          tmp=pathlib.Path(tempfile.mkdtemp(prefix="filter-speed-",dir="/private/tmp"))
+          base=pathlib.Path(os.environ["RUNNER_TEMP"])/"filter-baseline"
+          fast=pathlib.Path(os.environ["RUNNER_TEMP"])/"filter-candidate"
+          env=dict(os.environ,RESTIC_PASSWORD="ephemeral-ci-only",GOMEMLIMIT="3GiB")
+          def command(binary,repo,*args):
+              return subprocess.check_output([str(binary),"-r",str(repo),"--no-cache",*args],env=env,text=True)
+          def backup(binary,repo,src,force=False,parent=None):
+              args=["backup","--json","--host","filter-speed","--use-fs-snapshot","--one-file-system","--resume=false","--exclude-tm-excluded","--exclude-cloud-files"]
+              if force:args+=["--force"]
+              if parent:args+=["--parent",parent]
+              start=time.monotonic()
+              out=command(binary,repo,*args,str(src))
+              wall=time.monotonic()-start
+              summary=[json.loads(x) for x in out.splitlines() if x.startswith("{") and json.loads(x).get("message_type")=="summary"][-1]
+              sid=summary["snapshot_id"]
+              snap=json.loads(command(binary,repo,"cat","snapshot",sid))
+              return wall,sid,snap["tree"],summary
+          def fixture(src,n,wide):
+              src.mkdir()
+              path=src
+              for i in range(n):
+                  if not wide and i%100==0:
+                      path=src/("dir-%06d"%(i//100));path.mkdir()
+                  (path/("file-%06d"%i)).write_bytes(("fixture-%06d"%i).encode())
+              (src/".Trashes").mkdir()
+              (src/".Trashes"/"must-not-archive").write_text("excluded")
+              # A real per-file backup exclusion xattr and a final symlink exercise metadata policy.
+              marked=src/"excluded";marked.write_text("not archived")
+              subprocess.run(["xattr","-w","com.apple.metadata:com_apple_backup_excludeItem","com.apple.backupd",str(marked)],check=True)
+              os.symlink("excluded",src/"alias")
+          try:
+              for wide in (False,True):
+                  label="wide" if wide else "narrow"
+                  folder=tmp/label;folder.mkdir()
+                  src=folder/"src"
+                  fixture(src,100000,wide)
+                  seed_repo=folder/"seed"
+                  command(base,seed_repo,"init")
+                  seed=backup(base,seed_repo,src,force=True)
+                  # Low-change case: replace one content file and leave 99,999 unchanged.
+                  p=(src if wide else src/"dir-000000")/"file-000001"
+                  p.write_bytes(b"changed file")
+                  results={}
+                  for key,binary,force in ([("candidate",fast,False),("baseline",base,False),("forced",fast,True)] if wide else [("baseline",base,False),("candidate",fast,False),("forced",fast,True)]):
+                      repo=folder/key
+                      shutil.copytree(seed_repo,repo)
+                      row=backup(binary,repo,src,force=force,parent=seed[1]);results[key]=row
+                      print("FILTER_SPEED",label,key,"wall_s",round(row[0],4),"tree",row[2],"summary",json.dumps(row[3],sort_keys=True),flush=True)
+                      # Confirm the candidate and forced outputs omit the excluded directory and file.
+                      names=command(binary,repo,"ls","--json",row[1])
+                      assert "/.Trashes/" not in names and '"/excluded"' not in names
+                  assert results["candidate"][2]==results["baseline"][2]==results["forced"][2],results
+                  print("FILTER_ORACLE",label,"tree_equal=true",flush=True)
+                  shutil.rmtree(folder)
+          finally:shutil.rmtree(tmp)
+          PY
