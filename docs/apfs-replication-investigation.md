@@ -77,7 +77,7 @@ The [hosted-only probe](../packaging/macos/tm-replication/probe.py) uses a small
 * The seed asks ASR for A. The second invocation explicitly requests replication from A to B, then a third from B to C. The job verifies preexisting and new UUIDs, source and destination XIDs within their respective volumes, the unchanged destination volume UUID, and the **retained previous snapshot and manifest after each delta**. The CLI reported replication. The 24H241 and 25G342 ASR executables have direct Prepare/Read calls at 0x10002dbb4/0x10002dd14 and 0x10002da88/0x10002dbe8 respectively. Their kernels were not assumed identical to Monterey.
 * On each target, two explicit controls were queried with Darwin `F_LOG2PHYS_EXT` on retained read-only snapshots. All 16 sampled 4 KiB blocks of the unchanged control shared physical locations across A→B, and **zero of 16** in the silent mmap gap did. Both controls shared 16/16 across B→C. This is affirmative evidence of incremental reuse on the same target, beyond command success alone. It does not measure all stream records or exclude redundant reads.
 * Both repeat runs and the first successful run had zero manifest differences for 768 entries at A and 774 at B. Both C replicas also matched. The controls include SHA-256 of regular bytes, normalized relative names, symlink targets, in-tree hard-link groups, type, mode, uid/gid, flags, xattr hashes, ACL text, mtime, atime, creation time and ctime. This is equality of the observed fixture in mounted replicas. It does not certify untested APFS state, exact sparse storage, a restic restore or application consistency.
-* **26/26 silent witnesses matched on each run.** They comprise 24 mapping cases, the detached gap and SQLite SHM, all with equal inode, size, mtime and ctime and no native ID. WAL and all five hole-punch cases also matched. Those had native IDs and changed stat fields, so they do not increase the silent count. The same cases were repeated, not 78 distinct workloads.
+* **26/26 silent witnesses matched on each run.** They comprise 24 mapping cases, the detached gap and SQLite SHM, all with equal inode, size, mtime and ctime and no native ID. WAL and all five hole-punch cases also matched. Those had native IDs and changed stat fields, so they do not increase the silent count. The same cases were repeated, not 78 distinct workloads. All 26 relative names also occur among the 71 stale Time Machine files, as verified by comparing the CONTENT and DIRECT_MISMATCH rows in jobs 160333737202 and 160334776111. These are separate captures with different fixture sizes.
 
 | Hosted build | A seed | A→B | B→C identical fixture | A→B maximum RSS | A→B image allocation start / sampled high / end |
 |---|---:|---:|---:|---:|---:|
@@ -91,7 +91,7 @@ These are whole ASR command times, including validation and destination operatio
 The [log summaries](../packaging/macos/tm-evidence/roundtrip-results.txt) retain identities, source capture durations, replica checks and costs. Reproduce each job independently while Actions retains its logs.
 
 ```sh
-for id in 160332707369 160333736899 160333737202 160332508022 160333516907
+for id in 160332707369 160333736899 160333737202 160332508022 160333516907 160334776111
 do
   gh api "repos/sclsj/restic/actions/jobs/$id/logs" | python3 -B packaging/macos/tm-evidence/roundtrip_results.py
 done

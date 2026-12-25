@@ -1,5 +1,6 @@
 """Extract synthetic comparison results without copying machine names or source paths."""
 from collections import Counter
+import hashlib
 import re
 import sys
 
@@ -37,6 +38,8 @@ for label, pattern in (
         ("restore_mismatch", r"^TM_CONTENT (.+) False$"),
         ("backup_matches_good_A", r"^DIRECT_MISMATCH (.+) matches_good_A True$"),
         ("silent_replicated", r"^CONTENT (.+) absent True same_stat True replicated True$")):
-    by_kind = Counter(category(m[1]) for s in lines if (m := re.match(pattern, s)))
+    names = sorted(m[1] for s in lines if (m := re.match(pattern, s)))
+    by_kind = Counter(map(category, names))
     if by_kind:
         print(label, sum(by_kind.values()), dict(sorted(by_kind.items())))
+        print("paths_sha256", hashlib.sha256("\n".join(names).encode()).hexdigest())

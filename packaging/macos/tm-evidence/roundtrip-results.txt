@@ -31,6 +31,7 @@ MANIFEST recheckA 768 wall_s 0.12131612499999278
 MANIFEST recheckB 774 wall_s 0.15081908299998759
 STRICT_RESULT 0 0
 silent_replicated 26 {'control-gap/data': 1, 'map': 24, 'sqlite/db-shm': 1}
+paths_sha256 b1c58b82e5f545e4a798fa3def30ff20bb78209ba9e50e427519126bc4923019
 
 job 160333736899
 BuildVersion:		24H241
@@ -87,6 +88,7 @@ MANIFEST recheckA 768 wall_s 0.1323670419999985
 MANIFEST recheckB 774 wall_s 0.12955000000002315
 ENDPOINTS_RECHECKED 768 774
 silent_replicated 26 {'control-gap/data': 1, 'map': 24, 'sqlite/db-shm': 1}
+paths_sha256 b1c58b82e5f545e4a798fa3def30ff20bb78209ba9e50e427519126bc4923019
 
 job 160333737202
 BuildVersion:		25G342
@@ -143,6 +145,7 @@ MANIFEST recheckA 768 wall_s 0.13754116699999486
 MANIFEST recheckB 774 wall_s 0.10957595800002196
 ENDPOINTS_RECHECKED 768 774
 silent_replicated 26 {'control-gap/data': 1, 'map': 24, 'sqlite/db-shm': 1}
+paths_sha256 b1c58b82e5f545e4a798fa3def30ff20bb78209ba9e50e427519126bc4923019
 
 job 160332508022
 BuildVersion:		24H241
@@ -169,6 +172,7 @@ Using FSEvents for source TMProbeSource
 Secondary scan of TMProbeSource
 EventDatabase: node count: 675 events processed: 961 max depth: 4 strategy: FSEvents
 restore_mismatch 71 {'control-gap/data': 1, 'flush': 4, 'map': 48, 'name': 3, 'random': 2, 'restored-mtime': 6, 'sparse-punch': 5, 'sqlite/db-shm': 1, 'sqlite/db-wal': 1}
+paths_sha256 be27169a3b362849445a86a49d329afa47f3d117a85d45b43b3e574002753997
 
 job 160333516907
 BuildVersion:		24H241
@@ -199,4 +203,39 @@ Using FSEvents for source TMProbeSource
 Secondary scan of TMProbeSource
 EventDatabase: node count: 675 events processed: 961 max depth: 4 strategy: FSEvents
 restore_mismatch 71 {'control-gap/data': 1, 'flush': 4, 'map': 48, 'name': 3, 'random': 2, 'restored-mtime': 6, 'sparse-punch': 5, 'sqlite/db-shm': 1, 'sqlite/db-wal': 1}
+paths_sha256 be27169a3b362849445a86a49d329afa47f3d117a85d45b43b3e574002753997
 backup_matches_good_A 71 {'control-gap/data': 1, 'flush': 4, 'map': 48, 'name': 3, 'random': 2, 'restored-mtime': 6, 'sparse-punch': 5, 'sqlite/db-shm': 1, 'sqlite/db-wal': 1}
+paths_sha256 be27169a3b362849445a86a49d329afa47f3d117a85d45b43b3e574002753997
+
+job 160334776111
+BuildVersion:		25G342
+SOURCE {'LimitingContainerShrink': True, 'Purgeable': True, 'RevertTo': False, 'RootTo': False, 'SnapshotName': 'com.apple.TimeMachine.2026-12-25-225746.local', 'SnapshotUUID': 'C3D40E8E-7E88-457E-A699-728779E2497D', 'SnapshotXID': 9238}
+BOUND 2026-12-25-225746 C3D40E8E-7E88-457E-A699-728779E2497D 9238 2026-12-25-225805.backup
+TM_DIRECT 2026-12-25-225746 files 763 760 content_errors 0 missing ['xattr-com.apple.metadata:com_apple_backup_excludeItem-recreate/data', 'xattr-com.apple.metadata:com_apple_backup_excludeItem-remove/data', 'xattr-com.apple.metadata:com_apple_backup_excludeItem-replace/data'] extra []
+SOURCE {'LimitingContainerShrink': False, 'Purgeable': True, 'RevertTo': False, 'RootTo': False, 'SnapshotName': 'com.apple.TimeMachine.2026-12-25-225844.local', 'SnapshotUUID': '3558F702-0363-433A-850F-5B4B75C9540A', 'SnapshotXID': 9313}
+BOUND 2026-12-25-225844 3558F702-0363-433A-850F-5B4B75C9540A 9313 2026-12-25-225936.backup
+TM_DIRECT 2026-12-25-225844 files 766 766 content_errors 71 missing ['xattr-com.apple.metadata:com_apple_backup_excludeItem-recreate/data', 'xattr-com.apple.metadata:com_apple_backup_excludeItem-replace/data'] extra ['.com.apple.backupd.mdmv759', 'name-rename-dir/.com.apple.backupd.mdmv1482']
+COUNTS 723 applied 722 sampled_paths 0 Counter({'random': 384, 'map': 64, 'io': 56, 'xattr': 26, 'resize': 24, 'attr': 22, 'name': 21, 'flush': 20, 'perm': 18, 'regrow': 15, 'symlink': 9, 'hardlink': 9, 'owner': 8, 'time': 8, 'copyfile': 8, 'sparse': 7, 'clone': 7, 'restored-mtime': 7, 'flags': 5, 'control': 3, 'acl': 2})
+RESTORE_VS_STORED 2 0
+VERIFIED_STALE 71
+TM_RESTORE 1542 1539 1542
+TM_FIELDS {'acl': 2, 'atime': 1539, 'birth': 1528, 'content': 71, 'ctime': 1539, 'flags': 7, 'mtime': 1531, 'presence': 3, 'size': 2, 'xattrs': 2}
+TM_CONTENT control-gap/data False
+UNVERIFIED restore mismatches, see fields
+TM_CONTENT sparse-punch-0-4096/data False
+TM_CONTENT sparse-punch-0-65536/data False
+TM_CONTENT sparse-punch-16384-16384/data False
+TM_CONTENT sparse-punch-32768-32768/data False
+TM_CONTENT sparse-punch-4096-4096/data False
+TM_CONTENT sqlite/db True
+TM_CONTENT sqlite/db-shm False
+TM_CONTENT sqlite/db-wal False
+Secondary scan of TMProbeSource
+EventDatabase: (empty) strategy: First backup
+Using FSEvents for source TMProbeSource
+Secondary scan of TMProbeSource
+EventDatabase: node count: 675 events processed: 960 max depth: 4 strategy: FSEvents
+restore_mismatch 71 {'control-gap/data': 1, 'flush': 4, 'map': 48, 'name': 3, 'random': 2, 'restored-mtime': 6, 'sparse-punch': 5, 'sqlite/db-shm': 1, 'sqlite/db-wal': 1}
+paths_sha256 be27169a3b362849445a86a49d329afa47f3d117a85d45b43b3e574002753997
+backup_matches_good_A 71 {'control-gap/data': 1, 'flush': 4, 'map': 48, 'name': 3, 'random': 2, 'restored-mtime': 6, 'sparse-punch': 5, 'sqlite/db-shm': 1, 'sqlite/db-wal': 1}
+paths_sha256 be27169a3b362849445a86a49d329afa47f3d117a85d45b43b3e574002753997
