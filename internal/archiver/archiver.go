@@ -612,17 +612,19 @@ func (arch *Archiver) save(ctx context.Context, snPath, target string, previous 
 		// arrive under an alias, so do not trust metadata for linked files
 		// in an event-accelerated traversal.
 		index := arch.Options.FSEventsDirtyIndex
-		eventClean := index == nil || (fi.Links == 1 && shouldSkipDirCanonical(index, abstarget))
-		if changed := arch.Options.NativeChanged; changed != nil {
-			eventClean = index == nil && canReuseParentFile(fi, previous, arch.ChangeIgnoreFlags) && !changed(fi.Inode)
-		}
-		if arch.Options.BootstrapParent {
-			eventClean = eventClean && index == nil && canReuseParentFile(fi, previous, arch.ChangeIgnoreFlags)
-			if veto := arch.Options.BootstrapInvalidations; veto != nil && eventClean {
-				eventClean = shouldSkipDirCanonical(veto, abstarget)
+		reuse := previous != nil && !arch.Options.ForceReadFiles
+		if reuse && (arch.Options.NativeChanged != nil || arch.Options.BootstrapParent) {
+			reuse = index == nil && canReuseParentFile(fi, previous, arch.ChangeIgnoreFlags)
+			if changed := arch.Options.NativeChanged; reuse && changed != nil {
+				reuse = !changed(fi.Inode)
 			}
+			if veto := arch.Options.BootstrapInvalidations; reuse && arch.Options.BootstrapParent && veto != nil {
+				reuse = shouldSkipDirCanonical(veto, abstarget)
+			}
+		} else if reuse {
+			reuse = !fileChanged(fi, previous, arch.ChangeIgnoreFlags) && (index == nil || (fi.Links == 1 && shouldSkipDirCanonical(index, abstarget)))
 		}
-		if previous != nil && !arch.Options.ForceReadFiles && eventClean && !fileChanged(fi, previous, arch.ChangeIgnoreFlags) && !vetoParentReuse(meta, abstarget, fi.Inode) {
+		if reuse && !vetoParentReuse(meta, fi.Inode) {
 			if arch.allBlobsPresent(previous) {
 				if arch.Options.BootstrapParent {
 					arch.bootstrapFiles.Add(1)
@@ -807,9 +809,9 @@ func shouldSkipDirCanonical(idx *fsevents.DirtyPathIndex, abstarget string) bool
 func (arch *Archiver) BootstrapFiles() uint64 { return arch.bootstrapFiles.Load() }
 
 // A snapshot may veto a metadata match. It cannot override an existing reason to read.
-func vetoParentReuse(file fs.File, path string, inode uint64) bool {
-	guard, ok := file.(interface{ VetoParentReuse(string, uint64) bool })
-	return ok && guard.VetoParentReuse(path, inode)
+func vetoParentReuse(file fs.File, inode uint64) bool {
+	guard, ok := file.(interface{ VetoParentReuse(uint64) bool })
+	return ok && guard.VetoParentReuse(inode)
 }
 
 func canReuseParentFile(fi *fs.ExtendedFileInfo, previous *data.Node, ignore uint) bool {
