@@ -1481,33 +1481,26 @@ func canBootstrapParent(opts BackupOptions, targets []string, parent *data.Snaps
 
 // Keep the offline audit and backup on the same snapshot-aware exclusions.
 func appendMacFilters(rejectByNameFuncs []archiver.RejectByNameFunc, opts BackupOptions, targetFS fs.FS, dataCoverage *fsevents.DataCoverage) []archiver.RejectByNameFunc {
-	if runtime.GOOS == "darwin" {
-		metadataPath := func(item string) (string,error) {
-			if source,ok:=targetFS.(interface{MetadataPath(string)(string,error)});ok {return source.MetadataPath(item)}
-			return item,nil
-		}
-		if opts.ExcludeTMExcluded {
-			rejectByNameFuncs = append(rejectByNameFuncs, func(item string) bool {
-				p,err:=metadataPath(item)
-				// A mapping failure must not exclude a source silently. The
-				// normal archiver read will report the inaccessible path.
-				rejected := err == nil && macos.IsTimeMachineExcludedAt(item, p)
-				if rejected {
-					dataCoverage.RecheckParent(item)
-				}
-				return rejected
-			})
-		}
-		if opts.ExcludeCloudFiles {
-			rejectByNameFuncs = append(rejectByNameFuncs, func(item string) bool {
-				p,err:=metadataPath(item)
-				rejected := err == nil && macos.IsDatalessCloudPlaceholder(p)
-				if rejected {
-					dataCoverage.RecheckParent(item)
-				}
-				return rejected
-			})
-		}
+	if runtime.GOOS != "darwin" || (!opts.ExcludeTMExcluded && !opts.ExcludeCloudFiles) {
+		return rejectByNameFuncs
 	}
+	source, snapshot := targetFS.(interface{ MetadataPath(string) (string, error) })
+	rejectByNameFuncs = append(rejectByNameFuncs, func(item string) bool {
+		p := item
+		if snapshot {
+			var err error
+			p, err = source.MetadataPath(item)
+			if err != nil {
+				// A lookup failure must reach the archiver instead of silently excluding the item.
+				return false
+			}
+		}
+		rejected := (opts.ExcludeTMExcluded && macos.IsTimeMachineExcludedAt(item, p)) ||
+			(opts.ExcludeCloudFiles && macos.IsDatalessCloudPlaceholder(p))
+		if rejected {
+			dataCoverage.RecheckParent(item)
+		}
+		return rejected
+	})
 	return rejectByNameFuncs
 }
