@@ -51,6 +51,30 @@ static uint32_t checked_generation(const char *p, uint64_t device, uint64_t inod
 #endif
 }
 
+typedef struct {
+    uint64_t device, inode;
+    uint32_t generation;
+} gen_sample;
+static gen_sample sample_generation(const char *p) {
+#if defined(ATTR_CMN_GEN_COUNT) && defined(FSOPT_NOFOLLOW_ANY)
+    struct attrlist a = {0};
+    struct __attribute__((packed,aligned(4))) {
+        uint32_t length;
+        attribute_set_t returned;
+        dev_t device;
+        uint32_t generation;
+        uint64_t inode;
+    } b = {0};
+    a.bitmapcount = ATTR_BIT_MAP_COUNT;
+    a.commonattr = ATTR_CMN_RETURNED_ATTRS | ATTR_CMN_DEVID | ATTR_CMN_GEN_COUNT | ATTR_CMN_FILEID;
+    if (getattrlist(p, &a, &b, sizeof(b), FSOPT_NOFOLLOW_ANY | FSOPT_NOFOLLOW | FSOPT_ATTR_CMN_EXTENDED) != 0 ||
+        b.length != sizeof(b) || (b.returned.commonattr & a.commonattr) != a.commonattr || !b.inode) return (gen_sample){0};
+    return (gen_sample){(uint64_t)b.device, b.inode, b.generation};
+#else
+    return (gen_sample){0};
+#endif
+}
+
 static uint64_t directory_generation(const char *p) {
 #ifdef ATTR_CMNEXT_RECURSIVE_GENCOUNT
     struct attrlist a = {0};
@@ -88,4 +112,11 @@ func checkedGeneration(path string, device, inode uint64) uint32 {
 	p := C.CString(path)
 	defer C.free(unsafe.Pointer(p))
 	return uint32(C.checked_generation(p, C.uint64_t(device), C.uint64_t(inode)))
+}
+
+func sampleGeneration(path string) generationSample {
+	p := C.CString(path)
+	defer C.free(unsafe.Pointer(p))
+	s := C.sample_generation(p)
+	return generationSample{uint64(s.device), uint64(s.inode), uint32(s.generation)}
 }

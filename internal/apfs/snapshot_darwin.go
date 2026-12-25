@@ -513,6 +513,8 @@ func isMounted(mountPoint string) bool {
 // SnapshotFS wraps restic's fs.Local so the archiver reads from the mounted APFS
 // local snapshot while recording original canonical paths in the restic tree.
 type SnapshotFS struct {
+    BenchMode string
+    BenchOld *SnapshotHandle
 	fs.FS
 	Handle *SnapshotHandle
 }
@@ -526,6 +528,10 @@ func NewSnapshotFS(base fs.FS, handle *SnapshotHandle) *SnapshotFS {
 // Resolve symlinks within the immutable tree before handing a path to fs.Local;
 // the last symlink is retained when callers ask to archive the link itself.
 func (s *SnapshotFS) resolveChecked(name string, noFollow bool) (string, error) {
+    return s.resolveForOpen(name,noFollow,nil)
+}
+
+func (s *SnapshotFS) resolveForOpen(name string, noFollow bool, file *snapshotFile) (string, error) {
 	abs, err := s.FS.Abs(name)
 	if err != nil {
 		return "", err
@@ -535,11 +541,6 @@ func (s *SnapshotFS) resolveChecked(name string, noFollow bool) (string, error) 
 		return "", fmt.Errorf("apfs: snapshot device identity is missing")
 	}
 	mapped := h.ResolveSnapshotPath(abs)
-	// Resolve the mount root, including macOS's /var and /tmp aliases.
-	root, err := filepath.EvalSymlinks(h.MountPoint)
-	if err != nil {
-		return "", err
-	}
 	inside := func(p, base string) bool {
 		rel, err := filepath.Rel(base, p)
 		return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
@@ -558,10 +559,30 @@ func (s *SnapshotFS) resolveChecked(name string, noFollow bool) (string, error) 
 			}
 		}
 	}
-	var liveStat syscall.Stat_t
-	err = syscall.Lstat(live, &liveStat)
-	if err := h.verifyLiveVolume(live, uint64(liveStat.Dev), err); err != nil {
+    var liveDevice uint64
+    if file!=nil && s.BenchMode=="merged" && noFollow {
+        file.liveSample=sampleGeneration(live)
+        liveDevice=file.liveSample.device
+    }
+    if liveDevice==0 {
+        var liveStat syscall.Stat_t
+        err=syscall.Lstat(live,&liveStat)
+        liveDevice=uint64(liveStat.Dev)
+    }
+	if err := h.verifyLiveVolume(live, liveDevice, err); err != nil {
 		return "", fmt.Errorf("apfs: cannot verify source volume for %q: %w", abs, err)
+	}
+    if noFollow && (s.BenchMode=="kernel"||s.BenchMode=="cached"||s.BenchMode=="merged") && filepath.IsAbs(mapped) && strings.IndexByte(mapped,0)<0 {
+        snap:=sampleGeneration(mapped)
+        if snap.device==h.deviceID && snap.inode!=0 {
+            if file!=nil && s.BenchMode!="kernel"{ file.frozenSample=snap }
+            return mapped,nil
+        }
+    }
+	// Resolve the mount root, including macOS's /var and /tmp aliases.
+	root, err := filepath.EvalSymlinks(h.MountPoint)
+	if err != nil {
+		return "", err
 	}
 	var resolved string
 	if mapped == h.MountPoint {
@@ -584,7 +605,11 @@ func (s *SnapshotFS) resolveChecked(name string, noFollow bool) (string, error) 
 	return resolved, nil
 }
 
+type generationSample struct{device,inode uint64; generation uint32}
 type snapshotFile struct {
+    liveSample,frozenSample generationSample
+    benchMode string
+    benchOld *SnapshotHandle
 	fs.File
 	frozenPath string
 	deviceID uint64
@@ -650,7 +675,8 @@ func (s *SnapshotFS) MetadataPath(name string) (string,error) {
 }
 
 func (s *SnapshotFS) OpenFile(name string, flag int, metadataOnly bool) (fs.File, error) {
-	resolved, err := s.resolveChecked(name, flag&fs.O_NOFOLLOW != 0)
+	checked:=&snapshotFile{deviceID:s.Handle.deviceID,archiveDeviceID:s.Handle.sourceDeviceID,benchMode:s.BenchMode,benchOld:s.BenchOld}
+    resolved,err:=s.resolveForOpen(name,flag&fs.O_NOFOLLOW!=0,checked)
 	if err != nil {
 		return nil, err
 	}
@@ -658,7 +684,7 @@ func (s *SnapshotFS) OpenFile(name string, flag int, metadataOnly bool) (fs.File
 	if err != nil {
 		return nil, err
 	}
-	checked := &snapshotFile{File:file, frozenPath:resolved, deviceID:s.Handle.deviceID, archiveDeviceID:s.Handle.sourceDeviceID}
+	checked.File=file;checked.frozenPath=resolved
 	if _, err := checked.Stat(); err != nil {
 		_ = file.Close()
 		return nil, err

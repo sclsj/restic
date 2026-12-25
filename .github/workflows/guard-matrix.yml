@@ -1,14 +1,13 @@
-name: Guarded APFS strategy matrix
+name: Timed APFS traversal variants
 on:
   push:
-    branches: [test/macos-2-native-matrix]
-    paths: [packaging/macos/profiles/mutations.py]
+    branches: [test/apfs-walk-speed]
   workflow_dispatch:
     inputs:
       cases:
         description: JSON array of scenario, strategy group and runner
         required: true
-        default: '[{"scenario":"mutation-fuzz-571","group":"all","os":"macos-26"}]'
+        default: '[{"scenario":"mutation","group":"active","os":"macos-15"},{"scenario":"mutation","group":"active","os":"macos-26"},{"scenario":"parallel-100000","group":"speed","os":"macos-15"},{"scenario":"parallel-100000","group":"speed","os":"macos-26"}]'
 permissions:
   contents: read
 jobs:
@@ -17,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(inputs.cases || '[{"scenario":"mutation-fuzz-571","group":"all","os":"macos-26"}]') }}
+        include: ${{ fromJSON(inputs.cases || '[{"scenario":"mutation","group":"active","os":"macos-15"},{"scenario":"mutation","group":"active","os":"macos-26"},{"scenario":"parallel-100000","group":"speed","os":"macos-15"},{"scenario":"parallel-100000","group":"speed","os":"macos-26"}]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 355
     env:

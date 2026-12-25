@@ -212,6 +212,29 @@ func TestNativeTimedPair(t *testing.T) {
 	if suite == "all" || suite == "exact" {
 		modes = append(modes, "snapshot-diff", "precise", "coarse", "summaries")
 	}
+	if suite == "speed" || suite == "active" || suite == "confirm" {
+		if native == nil {
+			t.Fatal("expected complete native diff")
+		}
+		variants := []string{"baseline", "kernel", "cached", "merged"}
+		if suite == "confirm" {
+			variants = []string{"baseline", "merged"}
+		}
+		if suite == "active" {
+			variants = append(variants, "frozen", "two-snapshots")
+		}
+		for round := 0; round < 3; round++ {
+			for _, kind := range []string{"walk", "native"} {
+				for j := range variants {
+					v := variants[(j+round)%len(variants)]
+					modes = append(modes, fmt.Sprintf("speed_%s_%s_%d", kind, v, round))
+				}
+			}
+			if suite == "active" {
+				break
+			}
+		}
+	}
 	if len(modes) == 1 {
 		if selection == "" {
 			t.Fatal("missing strategy group")
@@ -242,57 +265,68 @@ func TestNativeTimedPair(t *testing.T) {
 					o.FSEventsDirtyIndex = idx
 				}
 			}
-			switch mode {
-			case "forced":
-				o.ForceReadFiles = true
-			case "walk", "clone":
-			case "legacy-stat":
-				raw = true
-			case "native", "native-raw":
-				if native != nil {
+			isSpeed := strings.HasPrefix(mode, "speed_")
+			view := apfs.NewSnapshotFS(fs.NewLocal(), b)
+			if isSpeed {
+				v := strings.Split(mode, "_")
+				if v[1] == "native" {
 					o.NativeChanged = native.Contains
-				} else {
-					fallback = true
+				}
+				view.BenchMode = v[2]
+				view.BenchOld = a
+			} else {
+				switch mode {
+				case "forced":
 					o.ForceReadFiles = true
-				}
-				raw = mode == "native-raw"
-			case "bootstrap":
-				o.BootstrapParent = true
-			case "historical-bootstrap":
-				if he == nil && history != nil {
+				case "walk", "clone":
+				case "legacy-stat":
+					raw = true
+				case "native", "native-raw":
+					if native != nil {
+						o.NativeChanged = native.Contains
+					} else {
+						fallback = true
+						o.ForceReadFiles = true
+					}
+					raw = mode == "native-raw"
+				case "bootstrap":
 					o.BootstrapParent = true
-					o.BootstrapInvalidations = history
-				} else {
-					fallback = true
-					o.ForceReadFiles = true
+				case "historical-bootstrap":
+					if he == nil && history != nil {
+						o.BootstrapParent = true
+						o.BootstrapInvalidations = history
+					} else {
+						fallback = true
+						o.ForceReadFiles = true
+					}
+				case "live", "disk", "device":
+					use(histories[mode])
+				case "events-writers", "native-events-writers":
+					if histories["device"] == nil || (mode == "native-events-writers" && native == nil) {
+						use(nil)
+						break
+					}
+					entries := slices.Clone(deviceEvents)
+					for _, p := range sampled {
+						entries = append(entries, fsevents.DirtyEntry{Path: p})
+					}
+					if mode == "native-events-writers" {
+						// Every name must be visited to check IDs. Events and sampled writers add path vetoes.
+						o.BootstrapParent = true
+						o.NativeChanged = native.Contains
+						o.BootstrapInvalidations = fsevents.NewDirtyPathIndex(entries)
+					} else {
+						use(fsevents.NewDirtyPathIndex(entries))
+					}
+				case "ordinary", "metadata", "cached":
+					use(histories["device"])
+				case "snapshot-diff", "precise", "summaries":
+					use(precise)
+				case "coarse":
+					use(coarse)
+				default:
+					t.Fatal("unknown mode")
 				}
-			case "live", "disk", "device":
-				use(histories[mode])
-			case "events-writers", "native-events-writers":
-				if histories["device"] == nil || (mode == "native-events-writers" && native == nil) {
-					use(nil)
-					break
-				}
-				entries := slices.Clone(deviceEvents)
-				for _, p := range sampled {
-					entries = append(entries, fsevents.DirtyEntry{Path: p})
-				}
-				if mode == "native-events-writers" {
-					// Every name must be visited to check IDs. Events and sampled writers add path vetoes.
-					o.BootstrapParent = true
-					o.NativeChanged = native.Contains
-					o.BootstrapInvalidations = fsevents.NewDirtyPathIndex(entries)
-				} else {
-					use(fsevents.NewDirtyPathIndex(entries))
-				}
-			case "ordinary", "metadata", "cached":
-				use(histories["device"])
-			case "snapshot-diff", "precise", "summaries":
-				use(precise)
-			case "coarse":
-				use(coarse)
-			default:
-				t.Fatal("unknown mode")
 			}
 			if mode == "clone" || mode == "ordinary" || mode == "metadata" || mode == "cached" || mode == "summaries" || mode == "precise" || mode == "coarse" {
 				o.APFSCloneCache = apfs.NewCloneExtentCache()
@@ -316,7 +350,7 @@ func TestNativeTimedPair(t *testing.T) {
 					defer o.ReferenceCache.Close()
 				}
 			}
-			snap, _ := measuredRun(t, fork, storage, parent, o, mode, phase, matrixSource{frozen, raw})
+			snap, _ := measuredRun(t, fork, storage, parent, o, mode, phase, matrixSource{view, raw})
 			if mode == "forced" {
 				oracle = *snap.Tree
 				if compactOracle {
@@ -384,6 +418,9 @@ func TestNativeTimedPair(t *testing.T) {
 			fmt.Printf("RESULT phase=%s mode=%s equal=%t fallback=%t tree_equal=%t rechunked=%d differences=%d tree=%s diff=%q\n", phase, mode, equal, fallback, *snap.Tree == oracle, layout, diff, snap.Tree.String(), bad)
 			if mutation {
 				matrixRestore(t, storage.root, snap, b, mode)
+			}
+			if isSpeed && !equal && view.BenchMode != "frozen" && view.BenchMode != "two-snapshots" {
+				t.Errorf("speed variant changed archive %s", mode)
 			}
 			if !equal && (mode == "native" || mode == "walk" || mode == "bootstrap" || mode == "historical-bootstrap" || mode == "snapshot-diff" || mode == "clone" || mode == "native-events-writers") {
 				t.Errorf("candidate mismatch %s", mode)
