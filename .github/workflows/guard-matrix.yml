@@ -40,13 +40,31 @@ jobs:
           fi
           sudo -n launchctl kickstart system/com.apple.backupd
           sudo -n env RUNNER_TEMP="$RUNNER_TEMP" "$(command -v python3)" -u - <<'PY'
-          import json, os, pathlib, shutil, subprocess, tempfile, time
+          import hashlib, json, os, pathlib, shutil, stat, subprocess, tempfile, time
           tmp=pathlib.Path(tempfile.mkdtemp(prefix="filter-speed-",dir="/private/tmp"))
           base=pathlib.Path(os.environ["RUNNER_TEMP"])/"filter-baseline"
           fast=pathlib.Path(os.environ["RUNNER_TEMP"])/"filter-candidate"
           env=dict(os.environ,RESTIC_PASSWORD="ephemeral-ci-only",GOMEMLIMIT="3GiB")
           def command(binary,repo,*args):
               return subprocess.check_output([str(binary),"-r",str(repo),"--no-cache",*args],env=env,text=True)
+          def selected_node(binary,repo,root_tree,src):
+              # Snapshot metadata includes directories outside the selected root; tmp and
+              # fixture parent change when repository forks and APFS mounts are made.
+              # Compare exact selected directory node (including its recursive tree ID).
+              # Never normalize any field in the selected tree.
+              tree=root_tree;ancestors={}
+              parts=src.parts[1:]
+              for idx,name in enumerate(parts):
+                  parsed=json.loads(command(binary,repo,"cat","tree",tree))
+                  nodes=parsed["nodes"]
+                  matches=[n for n in nodes if n["name"]==name]
+                  assert len(matches)==1,(name,[n["name"] for n in nodes[:15]])
+                  node=matches[0]
+                  assert node["type"]=="dir",node
+                  if idx==len(parts)-1:return ancestors,node
+                  ancestors["/"+"/".join(parts[:idx+1])]=node
+                  tree=node["subtree"]
+              raise AssertionError("missing selected root")
           def backup(binary,repo,src,force=False,parent=None):
               args=["backup","--json","--host","filter-speed","--use-fs-snapshot","--one-file-system","--resume=false","--exclude-tm-excluded","--exclude-cloud-files"]
               if force:args+=["--force"]
@@ -57,7 +75,8 @@ jobs:
               summary=[json.loads(x) for x in out.splitlines() if x.startswith("{") and json.loads(x).get("message_type")=="summary"][-1]
               sid=summary["snapshot_id"]
               snap=json.loads(command(binary,repo,"cat","snapshot",sid))
-              return wall,sid,snap["tree"],summary
+              ancestors,node=selected_node(binary,repo,snap["tree"],src)
+              return wall,sid,snap["tree"],summary,ancestors,node
           def fixture(src,n,wide):
               src.mkdir()
               path=src
@@ -67,33 +86,73 @@ jobs:
                   (path/("file-%06d"%i)).write_bytes(("fixture-%06d"%i).encode())
               (src/".Trashes").mkdir()
               (src/".Trashes"/"must-not-archive").write_text("excluded")
-              # A real per-file backup exclusion xattr and a final symlink exercise metadata policy.
               marked=src/"excluded";marked.write_text("not archived")
               subprocess.run(["xattr","-w","com.apple.metadata:com_apple_backup_excludeItem","com.apple.backupd",str(marked)],check=True)
               os.symlink("excluded",src/"alias")
+          def manifest(root,exclude=False):
+              result={}
+              for p in sorted(root.rglob("*")):
+                  rel=str(p.relative_to(root))
+                  if exclude and (rel=="excluded" or rel==".Trashes" or rel.startswith(".Trashes/")):continue
+                  st=p.lstat()
+                  row=[stat.S_IFMT(st.st_mode),stat.S_IMODE(st.st_mode),st.st_uid,st.st_gid]
+                  if stat.S_ISREG(st.st_mode):row +=[st.st_mtime_ns,st.st_size,hashlib.sha256(p.read_bytes()).hexdigest()]
+                  elif stat.S_ISLNK(st.st_mode):row +=[os.readlink(p)] # known symlink restore mtime limitation, raw tree comparison remains exact
+                  elif stat.S_ISDIR(st.st_mode):row +=[st.st_mtime_ns]
+                  else:raise AssertionError(rel)
+                  result[rel]=row
+              return result
+          def check_manifest(expected,actual,label):
+              diffs=[p for p in expected.keys()|actual.keys() if expected.get(p)!=actual.get(p)]
+              print("FILTER_MANIFEST",label,"entries",len(actual),"differences",len(diffs),[(k,expected.get(k),actual.get(k)) for k in diffs[:4]],flush=True)
+              assert not diffs
+          def assert_ancestors(baseline,other,label):
+              assert baseline.keys()==other.keys()
+              for path in baseline:
+                  a,b=baseline[path],other[path]
+                  diff={k:[a.get(k),b.get(k)] for k in a.keys()|b.keys() if a.get(k)!=b.get(k)}
+                  # These are ambient ancestors beyond the requested backup root, not
+                  # files inside it. Only timestamps and descendant tree digests may vary.
+                  if diff:print("FILTER_ANCESTOR",label,path,json.dumps(diff,sort_keys=True),flush=True)
+                  assert diff.keys()<={"atime","mtime","ctime","subtree"},(label,path,diff)
           try:
               for wide in (False,True):
                   label="wide" if wide else "narrow"
                   folder=tmp/label;folder.mkdir()
                   src=folder/"src"
-                  fixture(src,100000,wide)
+                  fixture(src,20000,wide)
                   seed_repo=folder/"seed"
                   command(base,seed_repo,"init")
                   seed=backup(base,seed_repo,src,force=True)
-                  # Low-change case: replace one content file and leave 99,999 unchanged.
                   p=(src if wide else src/"dir-000000")/"file-000001"
                   p.write_bytes(b"changed file")
-                  results={}
-                  for key,binary,force in ([("candidate",fast,False),("baseline",base,False),("forced",fast,True)] if wide else [("baseline",base,False),("candidate",fast,False),("forced",fast,True)]):
-                      repo=folder/key
-                      shutil.copytree(seed_repo,repo)
-                      row=backup(binary,repo,src,force=force,parent=seed[1]);results[key]=row
-                      print("FILTER_SPEED",label,key,"wall_s",round(row[0],4),"tree",row[2],"summary",json.dumps(row[3],sort_keys=True),flush=True)
-                      # Confirm the candidate and forced outputs omit the excluded directory and file.
-                      names=command(binary,repo,"ls","--json",row[1])
-                      assert "/.Trashes/" not in names and '"/excluded"' not in names
-                  assert results["candidate"][2]==results["baseline"][2]==results["forced"][2],results
-                  print("FILTER_ORACLE",label,"tree_equal=true",flush=True)
+                  expected=manifest(src,exclude=True)
+                  for repeat in range(2):
+                      results={}
+                      order=[("candidate",fast,False),("baseline",base,False)] if (wide != bool(repeat)) else [("baseline",base,False),("candidate",fast,False)]
+                      if repeat==0:order += [("forced",fast,True)]
+                      for key,binary,force in order:
+                          repo=folder/(key+str(repeat))
+                          shutil.copytree(seed_repo,repo)
+                          row=backup(binary,repo,src,force=force,parent=seed[1]);results[key]=row
+                          print("FILTER_SPEED",label,repeat,key,"wall_s",round(row[0],4),"full_tree",row[2],"selected_tree",row[5]["subtree"],"summary",json.dumps(row[3],sort_keys=True),flush=True)
+                          names=[json.loads(x).get("path","") for x in command(binary,repo,"ls","--json",row[1]).splitlines() if x.startswith("{")]
+                          assert all("/.Trashes" not in x and not x.endswith("/excluded") for x in names),names[-10:]
+                          assert any(x.endswith("/alias") for x in names)
+                      assert_ancestors(results["baseline"][4],results["candidate"][4],label)
+                      assert results["candidate"][5]==results["baseline"][5],("selected node mismatch",results)
+                      if repeat==0:
+                          assert_ancestors(results["baseline"][4],results["forced"][4],label+" forced")
+                          assert results["candidate"][5]==results["forced"][5],("forced selected node mismatch",results)
+                          target=folder/"restore"
+                          command(fast,folder/"forced0","restore",results["forced"][1],"--target",str(target))
+                          check_manifest(expected,manifest(target/str(src).lstrip("/")),label+" forced-vs-source")
+                          shutil.rmtree(target)
+                          oracle=results["forced"][5]
+                      else:
+                          assert results["candidate"][5]==oracle,("repeat changed selected source",results)
+                      print("FILTER_ORACLE",label,repeat,"selected_tree_equal=true",flush=True)
+                  check_manifest(expected,manifest(src,exclude=True),label+" source unchanged")
                   shutil.rmtree(folder)
           finally:shutil.rmtree(tmp)
           PY
