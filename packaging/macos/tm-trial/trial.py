@@ -55,10 +55,13 @@ def backup():
     marker = source/"pass-id"
     marker.mkdir(exist_ok=True)
     (marker/"nonce").write_text(tag)
+    (marker/tag).write_text(tag)
     before = inventory()
     dest_before = inventory(target)
-    print("START", datetime.datetime.now().astimezone().isoformat(), flush=True)
+    start = datetime.datetime.now().astimezone().replace(microsecond=0)
+    print("START", start.isoformat(), flush=True)
     print(command(tm, "startbackup", "-b", "-d", dest).decode())
+    end = datetime.datetime.now().astimezone()
     after = inventory()
     added = [after[k] for k in after.keys()-before.keys() if after[k]["SnapshotName"].startswith("com.apple.TimeMachine.")]
     require(len(added) == 1, "ambiguous or missing retained source snapshot")
@@ -80,12 +83,14 @@ def backup():
     # Require the precise source stable mount and the copy to its in-progress path.
     trace = command("/usr/bin/log", "show", "--last", "22m", "--info", "--style", "compact",
                     "--predicate", 'process == "backupd" AND eventMessage CONTAINS "TMProbeSource"').decode()
-    stable = [l for l in trace.splitlines() if "Mounted stable snapshot: "+snap["SnapshotName"] in l
-              and "source: TMProbeSource" in l]
-    copies = [l for l in trace.splitlines() if "Copying from source" in l and
-              str(target/(stamp.group()+".inprogress")) in l]
-    print("BIND_EVIDENCE", stamp.group(), when, len(stable), len(copies))
-    require(len(stable)==len(copies)==1, "ambiguous source mount or copy")
+    window = [l for l in trace.splitlines() if re.match(r"^\d{4}-\d+-\d+ \d+:\d+:\d+", l)
+              and start <= datetime.datetime.fromisoformat(l[:19]).astimezone() <= end]
+    stable = [l for l in window if "Mounted stable snapshot:" in l and "source: TMProbeSource" in l]
+    copies = [l for l in window if "Copying from source" in l and "/Volumes/TMProbeTarget/" in l
+              and ".inprogress" in l]
+    print("BIND_EVIDENCE", stamp.group(), when, stable, copies)
+    require(len(stable)==len(copies)==1 and snap["SnapshotName"] in stable[0] and
+            window.index(stable[0]) < window.index(copies[0]), "ambiguous source mount or copy")
     pin = lab/("pass-"+tag)
     pin.mkdir()
     command("/sbin/mount_apfs", "-o", "ro,nobrowse", "-s", snap["SnapshotName"], source, pin)
@@ -97,7 +102,7 @@ def backup():
         command("/sbin/umount", pin)
     print("ROOTS", [p.name for p in latest.iterdir()][:20])
     candidates = {p.resolve() for p in latest.glob("*/src")
-                  if (p/"control-quiet/data").is_file() and
+                  if (p/"control-quiet/data").is_file() and (p.parent/"pass-id"/tag).is_file() and
                   (p.parent/"pass-id/nonce").is_file() and
                   (p.parent/"pass-id/nonce").read_text() == tag}
     require(len(candidates) == 1, "no unique synthetic tree in this backup")
