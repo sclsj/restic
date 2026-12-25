@@ -1,7 +1,7 @@
-name: Experimental metadata exclusion lookup performance
+name: Experimental frozen-only exclusion lookup performance
 on:
   push:
-    branches: [experiments/metadata-filter-fast-20261225]
+    branches: [experiments/metadata-filter-frozen-only-20261225]
     paths: [.github/workflows/guard-matrix.yml]
   workflow_dispatch:
 permissions:
@@ -25,7 +25,7 @@ jobs:
       - name: Build and test candidate and exact baseline
         run: |
           set -euo pipefail
-          go test ./internal/apfs -run 'TestSnapshotNoFollowBoundaries|TestGenerationVeto|TestGenerationLookupMatchesStat' -v
+          go test ./internal/apfs -run 'TestSnapshotNoFollowBoundaries|TestGenerationVeto|TestGenerationLookupMatchesStat|TestFilterMetadataLookupParity' -v
           go test ./cmd/restic -run TestMacFiltersShareResolution -v
           go build -o "$RUNNER_TEMP/filter-candidate" ./cmd/restic
           git fetch --no-tags origin 2e541d427bacf05c6e173f6321b9e389c07070f9
