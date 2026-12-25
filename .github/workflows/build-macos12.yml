@@ -14,10 +14,15 @@ on:
 permissions:
   contents: read
 
+# Cancel a pull request's older run when a newer push replaces it; never on branch pushes.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   apfs-workload:
     if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref_name == 'feature/directory-checkpoints')
-    runs-on: macos-latest
+    runs-on: ${{ vars.CI_RUNNER == 'groundbox' && 'groundbox-macos' || 'macos-latest' }}
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
@@ -49,7 +54,7 @@ jobs:
 
   checkpoint-scale:
     if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref_name == 'feature/directory-checkpoints')
-    runs-on: macos-latest
+    runs-on: ${{ vars.CI_RUNNER == 'groundbox' && 'groundbox-macos' || 'macos-latest' }}
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
@@ -102,8 +107,11 @@ jobs:
             marker-cache.txt
             index-*.txt
 
-  build-macos:
-    runs-on: macos-latest
+  # build-macos was one serial job. It is split into parallel jobs below; the
+  # build-macos gate at the end keeps the old job name for required checks.
+  test-macos:
+    runs-on: ${{ vars.CI_RUNNER == 'groundbox' && 'groundbox-macos' || 'macos-latest' }}
+    timeout-minutes: 30
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -152,6 +160,18 @@ jobs:
           name: incremental-benchmarks
           path: benchmark-results.txt
 
+  build-universal:
+    runs-on: ${{ vars.CI_RUNNER == 'groundbox' && 'groundbox-macos' || 'macos-latest' }}
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Go 1.26
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
       - name: Build universal macOS 12 binary (arm64 + amd64)
         run: |
           chmod +x ./packaging/macos/build-macos12.sh ./packaging/macos/run-live-cloud-e2e.sh
@@ -167,9 +187,38 @@ jobs:
       - name: Real CLI incremental backup and restore on hosted macOS
         run: bash ./packaging/macos/test-local-cli.sh ./dist-macos12/restic-macos
 
+      - name: Upload macOS universal binary artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: restic-macos12-universal
+          path: dist-macos12/restic-macos
+
+  cloud-harness:
+    needs: build-universal
+    runs-on: ${{ vars.CI_RUNNER == 'groundbox' && 'groundbox-macos' || 'macos-latest' }}
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Go 1.26
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Install rclone
+        run: brew install rclone
+
+      - name: Download universal binary built by build-universal
+        uses: actions/download-artifact@v4
+        with:
+          name: restic-macos12-universal
+          path: dist-macos12
+
       - name: Exercise full cloud harness with disposable local rclone backends
         run: |
           set -euo pipefail
+          chmod +x ./dist-macos12/restic-macos
           root="$(mktemp -d /private/tmp/restic-rclone-e2e-XXXXXX)"
           trap 'rm -rf "$root"' EXIT
           mkdir "$root/box" "$root/onedrive"
@@ -180,9 +229,32 @@ jobs:
             -restic-bin="$PWD/dist-macos12/restic-macos" \
             -box-remote="$root/box" -onedrive-remote="$root/onedrive"
 
+  cloud-pack-parity:
+    needs: build-universal
+    runs-on: ${{ vars.CI_RUNNER == 'groundbox' && 'groundbox-macos' || 'macos-latest' }}
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Go 1.26
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Install rclone
+        run: brew install rclone
+
+      - name: Download universal binary built by build-universal
+        uses: actions/download-artifact@v4
+        with:
+          name: restic-macos12-universal
+          path: dist-macos12
+
       - name: Rehearse actual encrypted pack corruption through rclone
         run: |
           set -euo pipefail
+          chmod +x ./dist-macos12/restic-macos
           root="$(mktemp -d /private/tmp/restic-rclone-fec-XXXXXX)"
           trap 'rm -rf "$root"' EXIT
           mkdir "$root/box" "$root/onedrive"
@@ -190,16 +262,18 @@ jobs:
             -restic-bin="$PWD/dist-macos12/restic-macos" \
             -box-remote="$root/box" -onedrive-remote="$root/onedrive"
 
-      - name: Upload macOS universal binary artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: restic-macos12-universal
-          path: dist-macos12/restic-macos
-
+  # Keeps the old job name for branch protection and merge scripts.
+  build-macos:
+    name: build-macos
+    if: ${{ !cancelled() }}
+    needs: [test-macos, build-universal, cloud-harness, cloud-pack-parity]
+    runs-on: ${{ vars.CI_RUNNER == 'groundbox' && 'groundbox-auto-build-macos-ubuntu-2604' || 'ubuntu-latest' }}
+    steps:
+      - run: test "${{ !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') && !contains(needs.*.result, 'skipped') }}" = true
 
   privileged-apfs:
     if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.privileged_apfs)
-    runs-on: macos-latest
+    runs-on: ${{ vars.CI_RUNNER == 'groundbox' && 'groundbox-macos' || 'macos-latest' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5

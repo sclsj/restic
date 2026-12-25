@@ -12,6 +12,11 @@ on:
 permissions:
   contents: read
 
+# Cancel a pull request's older run when a newer push replaces it; never on pushes or the merge queue.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 env:
   latest_go: "1.27.x"
   GO111MODULE: on
@@ -225,7 +230,7 @@ jobs:
     env:
       GOPROXY: https://proxy.golang.org
 
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER == 'groundbox' && 'groundbox-auto-cross_compile-ubuntu-2604' || 'ubuntu-latest' }}
 
     name: Cross Compile for subset ${{ matrix.subset }}
 
@@ -246,7 +251,7 @@ jobs:
 
   lint:
     name: lint
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER == 'groundbox' && 'groundbox-auto-lint-ubuntu-2604' || 'ubuntu-latest' }}
     permissions:
       contents: read
       # allow annotating code in the PR
@@ -281,7 +286,7 @@ jobs:
     permissions: # no need to access code
       contents: none
 
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER == 'groundbox' && 'groundbox-auto-analyze-ubuntu-2604' || 'ubuntu-latest' }}
     steps:
       - name: Decide whether the needed jobs succeeded or failed
         uses: re-actors/alls-green@b5b5b37504aa4183270bd3d855c52a67f212be35
@@ -290,7 +295,7 @@ jobs:
 
   docker:
     name: docker
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER == 'groundbox' && 'groundbox-auto-docker-ubuntu-2604' || 'ubuntu-latest' }}
     steps:
       - name: Check out code
         uses: actions/checkout@v7

@@ -15,7 +15,7 @@ env:
 jobs:
   build-and-push-image:
     if: github.repository == 'restic/restic'
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER == 'groundbox' && 'groundbox-auto-build-and-push-image-ubuntu-2604' || 'ubuntu-latest' }}
     permissions:
       contents: read
       packages: write
