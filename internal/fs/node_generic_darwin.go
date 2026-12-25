@@ -9,6 +9,7 @@ package fs
 #include <unistd.h>
 #include <stdlib.h>
 #include <errno.h>
+#include <string.h>
 
 static int metadata_read(const char *path, unsigned int *flags, long long *births, long long *birthn, char **text) {
     struct stat st;
@@ -39,6 +40,18 @@ static int metadata_birth(const char *path, long long sec, long long nsec) {
 }
 
 static int metadata_acl(const char *path, const char *text) {
+    // Do not set an ACL on an object with an already identical ACL. In
+    // particular APFS symlinks reject setting an empty ACL.
+    acl_t current = acl_get_link_np(path, ACL_TYPE_EXTENDED);
+    if (!current) {
+        if (errno == ENOENT && !*text) return 0;
+    } else {
+        char *current_text = acl_to_text(current, NULL);
+        int equal = current_text && strcmp(current_text, text) == 0;
+        if (current_text) acl_free(current_text);
+        acl_free(current);
+        if (equal) return 0;
+    }
     acl_t acl = *text ? acl_from_text(text) : acl_init(0);
     if (!acl) return errno;
     int err = acl_set_link_np(path, ACL_TYPE_EXTENDED, acl) == 0 ? 0 : errno;
