@@ -55,7 +55,9 @@ jobs:
               tree=root_tree;ancestors={}
               parts=src.parts[1:]
               for idx,name in enumerate(parts):
-                  parsed=json.loads(command(binary,repo,"cat","tree",tree))
+                  raw=subprocess.check_output([str(binary),"-r",str(repo),"--no-cache","cat","blob",tree],env=env)
+                  assert hashlib.sha256(raw).hexdigest()==tree,("tree blob digest mismatch",tree)
+                  parsed=json.loads(raw)
                   nodes=parsed["nodes"]
                   matches=[n for n in nodes if n["name"]==name]
                   assert len(matches)==1,(name,[n["name"] for n in nodes[:15]])
@@ -116,6 +118,13 @@ jobs:
                   if diff:print("FILTER_ANCESTOR",label,path,json.dumps(diff,sort_keys=True),flush=True)
                   assert diff.keys()<={"atime","mtime","ctime","subtree"},(label,path,diff)
           try:
+              tiny=tmp/"tiny";tiny.mkdir()
+              fixture(tiny/"src",3,False)
+              command(base,tiny/"repo","init")
+              probe=backup(base,tiny/"repo",tiny/"src",force=True)
+              assert probe[3]["total_files_processed"]==3
+              print("FILTER_READER_SMOKE selected_tree",probe[5]["subtree"],flush=True)
+              shutil.rmtree(tiny)
               for wide in (False,True):
                   label="wide" if wide else "narrow"
                   folder=tmp/label;folder.mkdir()
