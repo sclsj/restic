@@ -1,7 +1,7 @@
-name: Experimental frozen-only exclusion lookup performance
+name: Validate frozen-only lookup on large low-change CLI and mutation workloads
 on:
   push:
-    branches: [experiments/metadata-filter-frozen-only-20261225]
+    branches: [experiments/metadata-filter-v2-validation-20261225]
     paths: [.github/workflows/guard-matrix.yml]
   workflow_dispatch:
 permissions:
@@ -9,7 +9,7 @@ permissions:
 jobs:
   filter-benchmark:
     runs-on: macos-26
-    timeout-minutes: 60
+    timeout-minutes: 120
     env:
       MACOSX_DEPLOYMENT_TARGET: "12.0"
     steps:
@@ -27,9 +27,24 @@ jobs:
           set -euo pipefail
           go test ./internal/apfs -run 'TestSnapshotNoFollowBoundaries|TestGenerationVeto|TestGenerationLookupMatchesStat|TestFilterMetadataLookupParity' -v
           go test ./cmd/restic -run TestMacFiltersShareResolution -v
-          go build -o "$RUNNER_TEMP/filter-candidate" ./cmd/restic
           git fetch --no-tags origin 2e541d427bacf05c6e173f6321b9e389c07070f9
           git worktree add --detach "$RUNNER_TEMP/filter-base" FETCH_HEAD
+          # Timing hooks are applied identically to both disposable checkout builds.
+          python3 - "$PWD" "$RUNNER_TEMP/filter-base" <<'PY'
+          import pathlib,sys
+          for root in sys.argv[1:]:
+              file=pathlib.Path(root)/"cmd/restic/cmd_backup.go"
+              code=file.read_text()
+              begin="\t\tapfsHandle, err = apfs.CreateOrResumeSnapshot(ctx, apfs.SnapshotConfig{"
+              end="\t\tdefer func() { _ = apfsHandle.Cleanup() }()"
+              arch="\t_, id, summary, err := arch.Snapshot(ctx, targets, snapshotOpts)"
+              assert code.count(begin)==code.count(end)==code.count(arch)==1
+              code=code.replace(begin,"\t\tperfCaptureStart := time.Now()\n"+begin)
+              code=code.replace(end,"\t\tfmt.Fprintf(os.Stderr, \"FILTER_PHASE snapshot_setup_ms=%.3f\\n\", float64(time.Since(perfCaptureStart))/1e6)\n"+end)
+              code=code.replace(arch,"\tperfArchiveStart := time.Now()\n"+arch+"\n\tfmt.Fprintf(os.Stderr, \"FILTER_PHASE archive_ms=%.3f\\n\", float64(time.Since(perfArchiveStart))/1e6)")
+              file.write_text(code)
+          PY
+          go build -o "$RUNNER_TEMP/filter-candidate" ./cmd/restic
           (cd "$RUNNER_TEMP/filter-base"; go build -o "$RUNNER_TEMP/filter-baseline" ./cmd/restic)
       - name: Compare real APFS snapshot CLI backups with forced oracle
         run: |
@@ -40,7 +55,7 @@ jobs:
           fi
           sudo -n launchctl kickstart system/com.apple.backupd
           sudo -n env RUNNER_TEMP="$RUNNER_TEMP" "$(command -v python3)" -u - <<'PY'
-          import hashlib, json, os, pathlib, shutil, stat, subprocess, tempfile, time
+          import hashlib, json, os, pathlib, re, shutil, stat, subprocess, tempfile, time
           tmp=pathlib.Path(tempfile.mkdtemp(prefix="filter-speed-",dir="/private/tmp"))
           base=pathlib.Path(os.environ["RUNNER_TEMP"])/"filter-baseline"
           fast=pathlib.Path(os.environ["RUNNER_TEMP"])/"filter-candidate"
@@ -72,8 +87,13 @@ jobs:
               if force:args+=["--force"]
               if parent:args+=["--parent",parent]
               start=time.monotonic()
-              out=command(binary,repo,*args,str(src))
+              p=subprocess.run(["/usr/bin/time","-l",str(binary),"-r",str(repo),"--no-cache",*args,str(src)],env=env,text=True,stdout=subprocess.PIPE,stderr=subprocess.PIPE,check=True)
               wall=time.monotonic()-start
+              out=p.stdout
+              phases=re.findall(r"FILTER_PHASE (\w+)=([\d.]+)",p.stderr)
+              rss=re.search(r"(\d+)\s+maximum resident set size",p.stderr)
+              assert len(phases)==2 and rss,p.stderr
+              print("FILTER_RESOURCE",binary.name,"force",force,"phase_ms",dict(phases),"peak_rss_bytes",rss.group(1),flush=True)
               summary=[json.loads(x) for x in out.splitlines() if x.startswith("{") and json.loads(x).get("message_type")=="summary"][-1]
               sid=summary["snapshot_id"]
               snap=json.loads(command(binary,repo,"cat","snapshot",sid))
@@ -129,7 +149,7 @@ jobs:
                   label="wide" if wide else "narrow"
                   folder=tmp/label;folder.mkdir()
                   src=folder/"src"
-                  fixture(src,20000,wide)
+                  fixture(src,100000,wide)
                   seed_repo=folder/"seed"
                   command(base,seed_repo,"init")
                   seed=backup(base,seed_repo,src,force=True)
@@ -165,3 +185,72 @@ jobs:
                   shutil.rmtree(folder)
           finally:shutil.rmtree(tmp)
           PY
+  mutation-audit:
+    name: ${{ matrix.scenario }} / ${{ matrix.group }} / ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {scenario: mutation-fuzz-9127, group: all, os: macos-15}
+          - {scenario: mutation-fuzz-9127, group: all, os: macos-26}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 355
+    env:
+      SCENARIO: ${{ matrix.scenario }}
+      STRATEGIES: ${{ matrix.group }}
+      MACOSX_DEPLOYMENT_TARGET: "12.0"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Build actual candidate and isolated tests
+        run: |
+          set -euo pipefail
+          sw_vers
+          mkdir -p "$RUNNER_TEMP/native-results"
+          clang -O2 -dynamiclib -framework CoreServices -framework CoreFoundation packaging/macos/mapping-probe.c -o "$RUNNER_TEMP/mapping.dylib"
+          go build -o "$RUNNER_TEMP/matrix-cli" ./cmd/restic
+          go test -c -o "$RUNNER_TEMP/native.test" ./internal/archiver
+          "$RUNNER_TEMP/native.test" -test.run "^TestVolumeParts$" -test.v
+      - name: Run frozen comparisons on the disposable Mac
+        run: |
+          set -euo pipefail
+          sudo -n launchctl enable system/com.apple.backupd
+          if ! sudo -n launchctl print system/com.apple.backupd >/dev/null; then
+            sudo -n launchctl bootstrap system /System/Library/LaunchDaemons/com.apple.backupd.plist
+          fi
+          sudo -n launchctl kickstart system/com.apple.backupd
+          profile="$SCENARIO"
+          scale=control
+          driver=packaging/macos/profiles/native_matrix.py
+          case "$profile" in
+            short|short-single|long) driver=packaging/macos/profiles/run.py ;;
+            volume-*) driver=packaging/macos/profiles/run.py; scale=volume; profile=${profile#volume-}; profile=${profile%-warm} ;;
+            writers-series) driver=packaging/macos/profiles/writer_series.py ;;
+            parallel-*) driver=packaging/macos/profiles/multi_writer.py; profile=${profile#parallel-} ;;
+          esac
+          log="$RUNNER_TEMP/native-results/result.log"
+          sudo -n env RESTIC_EPHEMERAL_MAC=1 GITHUB_ACTIONS=true RUNNER_TEMP="$RUNNER_TEMP" STRATEGIES="$STRATEGIES" GOMEMLIMIT=3GiB SCENARIO="$SCENARIO" MEASURED_SCALE="$scale" NATIVE_RUN=1 MEASURED_MINUTES=330 MATRIX_PYTHON="$(command -v python3)" MATRIX_VERIFY="$PWD/packaging/macos/profiles/verify_mutations.py" "$(command -v python3)" -u "$driver" "$profile" 2>&1 | tee "$log"
+          grep -q '^FINISHED ' "$log"
+      - name: Summarize actual outcomes
+        if: always()
+        run: |
+          if test -d "$RUNNER_TEMP/native-results"; then
+            sudo -n chown -R "$(id -u):$(id -g)" "$RUNNER_TEMP/native-results"
+          fi
+          log="$RUNNER_TEMP/native-results/result.log"
+          if test -f "$log"; then
+            grep -E '^(FINISHED |RESULT |NATIVE |EXACT |HISTORY |RESTORE |COUNTS |RAW )' "$log" | cut -c1-230 >> "$GITHUB_STEP_SUMMARY" || true
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: matrix-${{ matrix.scenario }}-${{ matrix.group }}-${{ matrix.os }}
+          path: ${{ runner.temp }}/native-results/
+          retention-days: 30
