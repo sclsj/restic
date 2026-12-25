@@ -659,13 +659,29 @@ func (s *SnapshotFS) ArchiveOnlyAncestor(name string) bool {
 
 // MetadataPath resolves metadata-only platform filters against the immutable
 // source. Never pass a live pathname to a snapshot-specific exclusion filter.
-func (s *SnapshotFS) MetadataPath(name string) (string,error) {
-	p,err:=s.resolveChecked(name,true,nil)
-	if err!=nil {return "",err}
-	fi,err:=s.FS.Lstat(p)
-	if err!=nil {return "",err}
-	if fi.DeviceID!=s.Handle.deviceID {return "",fmt.Errorf("apfs: metadata outside snapshot")}
-	return p,nil
+func (s *SnapshotFS) MetadataPath(name string) (string, error) {
+	// Keep the same per-call source validation as OpenFile. A successful
+	// no-follow-any identity query already establishes the frozen device,
+	// so the additional Lstat formerly issued for metadata-only filters
+	// is redundant. Do not cache live or frozen samples across calls.
+	checked := &snapshotFile{deviceID: s.Handle.deviceID, archiveDeviceID: s.Handle.sourceDeviceID}
+	p, err := s.resolveChecked(name, true, checked)
+	if err != nil {
+		return "", err
+	}
+	if checked.frozen.device == s.Handle.deviceID && checked.frozen.inode != 0 {
+		return p, nil
+	}
+	// Ambiguous, missing, symlinked or unsupported lookup: retain the
+	// existing independent check of the resolved path before filtering.
+	fi, err := s.FS.Lstat(p)
+	if err != nil {
+		return "", err
+	}
+	if fi.DeviceID != s.Handle.deviceID {
+		return "", fmt.Errorf("apfs: metadata outside snapshot")
+	}
+	return p, nil
 }
 
 func (s *SnapshotFS) OpenFile(name string, flag int, metadataOnly bool) (fs.File, error) {
