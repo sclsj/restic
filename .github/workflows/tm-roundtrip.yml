@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   roundtrip:
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 22
     steps:
       - uses: actions/checkout@v4
@@ -44,4 +44,4 @@ jobs:
       - name: Record only strategy and eligibility diagnostics
         if: always()
         run: |
-          sudo -n /usr/bin/log show --last 23m --style compact --info --predicate 'process == "backupd" AND (eventMessage CONTAINS[c] "using fsevents" OR eventMessage CONTAINS[c] "snapshot diff" OR eventMessage CONTAINS[c] "deep scan" OR eventMessage CONTAINS[c] "event collection" OR eventMessage CONTAINS[c] "TMProbeSource" OR eventMessage CONTAINS[c] "scan" OR eventMessage CONTAINS[c] "FSEvent" OR eventMessage CONTAINS[c] "snapshot diff" OR eventMessage CONTAINS[c] "strategy")' | grep -v 'CFVolumeObserver' | tail -260
+          sudo -n /usr/bin/log show --last 23m --style compact --info --predicate 'process == "backupd" AND (eventMessage CONTAINS[c] "using fsevents" OR eventMessage CONTAINS[c] "snapshot diff" OR eventMessage CONTAINS[c] "deep scan" OR eventMessage CONTAINS[c] "event collection" OR eventMessage CONTAINS[c] "TMProbeSource" OR eventMessage CONTAINS[c] "scan" OR eventMessage CONTAINS[c] "FSEvent" OR eventMessage CONTAINS[c] "strategy")' | grep -v 'CFVolumeObserver' | tail -260
