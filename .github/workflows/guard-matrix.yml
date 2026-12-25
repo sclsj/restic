@@ -1,14 +1,14 @@
-name: Guarded APFS strategy matrix
+name: Experimental bulk generation safety and timing
 on:
   push:
-    branches: [test/macos-2-native-matrix]
-    paths: [packaging/macos/profiles/mutations.py]
+    branches: [experiments/guarded-fast-walk-20261225]
+    paths: [.github/workflows/guard-matrix.yml, packaging/macos/profiles/native_matrix.py]
   workflow_dispatch:
     inputs:
       cases:
         description: JSON array of scenario, strategy group and runner
         required: true
-        default: '[{"scenario":"mutation-fuzz-571","group":"all","os":"macos-26"}]'
+        default: '[{"scenario":"mutation-fuzz-9127","group":"walk+device","os":"macos-15"},{"scenario":"mutation-fuzz-9127","group":"walk+device","os":"macos-26"},{"scenario":"scale-100000","group":"walk+device","os":"macos-26"}]'
 permissions:
   contents: read
 jobs:
@@ -17,7 +17,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(inputs.cases || '[{"scenario":"mutation-fuzz-571","group":"all","os":"macos-26"}]') }}
+        include: ${{ fromJSON(inputs.cases || '[{"scenario":"mutation-fuzz-9127","group":"walk+device","os":"macos-15"},{"scenario":"mutation-fuzz-9127","group":"walk+device","os":"macos-26"},{"scenario":"scale-100000","group":"walk+device","os":"macos-26"}]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 355
     env:
@@ -61,7 +61,7 @@ jobs:
             parallel-*) driver=packaging/macos/profiles/multi_writer.py; profile=${profile#parallel-} ;;
           esac
           log="$RUNNER_TEMP/native-results/result.log"
-          sudo -n env RESTIC_EPHEMERAL_MAC=1 GITHUB_ACTIONS=true RUNNER_TEMP="$RUNNER_TEMP" STRATEGIES="$STRATEGIES" GOMEMLIMIT=3GiB SCENARIO="$SCENARIO" MEASURED_SCALE="$scale" NATIVE_RUN=1 MEASURED_MINUTES=330 MATRIX_PYTHON="$(command -v python3)" MATRIX_VERIFY="$PWD/packaging/macos/profiles/verify_mutations.py" "$(command -v python3)" -u "$driver" "$profile" 2>&1 | tee "$log"
+          sudo -n env RESTIC_EPHEMERAL_MAC=1 GITHUB_ACTIONS=true RUNNER_TEMP="$RUNNER_TEMP" STRATEGIES="$STRATEGIES" GOMEMLIMIT=3GiB BULK_GENERATION_PROBE=1 SCENARIO="$SCENARIO" MEASURED_SCALE="$scale" NATIVE_RUN=1 MEASURED_MINUTES=330 MATRIX_PYTHON="$(command -v python3)" MATRIX_VERIFY="$PWD/packaging/macos/profiles/verify_mutations.py" "$(command -v python3)" -u "$driver" "$profile" 2>&1 | tee "$log"
           grep -q '^FINISHED ' "$log"
       - name: Summarize actual outcomes
         if: always()
