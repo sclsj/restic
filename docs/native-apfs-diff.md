@@ -33,3 +33,20 @@ For a fresh full content reread use `--force --resume=false` without bootstrap. 
 ## Validation
 
 The [native compatibility tests](https://github.com/sclsj/restic/actions/runs/51351111646) exercised multi-page change lists, open mappings, hard links, xattrs, committed SQLite WAL transactions, restores using Stable 1 and the candidate, and repository checks. The [retention tests](https://github.com/sclsj/restic/actions/runs/51351106556) injected loss of the previous and active snapshots separately and verified the restored resume. These hosted tests used synthetic data on newer Macs. They do not establish end-to-end Monterey or live cloud behavior.
+
+## Experimental exclusion lookup performance (December 25, 2026)
+
+This branch changes only metadata-path exclusion lookup: it preserves the original live Lstat check and reuses a successful per-call no-follow frozen identity query instead of a redundant Lstat. No sample is carried across files, no subtree is skipped, and all missing/ambiguous lookup paths retain the existing resolver and Lstat. The archive generation guard is unchanged.
+
+- Bulk diagnostic [51800758234](https://github.com/sclsj/restic/actions/runs/51800758234): 100,000 regular-file generation/device/inode results agreed on live and frozen views. Across 1,011 directories, bulk lookup was slower (live 560 ms versus direct 101 ms; frozen 617 versus 125 ms), so bulk alone is not an optimization for that shape. Guarded walk 6.698 s versus device events 4.596 s and forced 23.315 s; all matched on this fixture, but events failed the separate mutation fixture.
+- Descriptor-relative diagnostic [51800961426](https://github.com/sclsj/restic/actions/runs/51800961426): all regular/symlink generation samples in the mutation fixture matched on both supported hosted OS versions; 49 live zeros retained. 100,000-file relative queries were 118.807 ms versus 120.178 ms absolute on live, 122.120 versus 157.876 ms frozen, excluding descriptor/lstat/path verification costs. No reuse decisions changed. Event replay still missed 51 mutation paths.
+- The initial CLI benchmark compared full snapshot roots, incorrectly treating the changing ambient ancestors as selected data. Corrected [v1 51807331322](https://github.com/sclsj/restic/actions/runs/51807331322) and [v2 51807333244](https://github.com/sclsj/restic/actions/runs/51807333244) authenticate raw tree blobs by ID, compare the exact selected root node and recursively hashed subtree, audit ambient differences, and compare forced restore to an independently collected source manifest. Both passed 20,000-file narrow and wide workloads for two alternating candidate/baseline trials. Each forced manifest contained 20,201 or 20,001 entries with zero differences; source unchanged. Only ambient ancestor timestamps and derived subtree digests differed. The manifest intentionally does not assert symlink restore mtime, the separately known restore limitation; exact selected archive metadata still matches.
+
+| Variant/shape | Baseline CLI wall (s), two trials | Candidate (s) | Forced (s) |
+|---|---:|---:|---:|
+| v1 narrow |14.86 / 12.76|18.75 / 6.97|27.98|
+| v1 wide |17.46 / 11.31|16.24 / 13.39|4.62|
+| v2 narrow |26.14 / 21.56|18.99 / 10.79|12.79|
+| v2 wide |3.96 / 19.07|12.63 / 22.17|12.34|
+
+The full CLI timings include snapshot acquisition and are noisy; no reliable end-to-end improvement is established. The isolated v2 lookup microbenchmark (four alternating rounds, 10,000 paths, same-volume synthetic mapping) reports median narrow 118.96 to 75.23 ms and wide 129.90 to 85.07 ms. This is approximately 37% and 35% less lookup time, respectively, not total backup time. Prefer the narrower v2 change for future validation; do not merge without verifying actual Monterey behavior and reproducing a benefit on realistic workloads, with strict mutation and metadata checks.
