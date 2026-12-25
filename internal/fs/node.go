@@ -306,7 +306,7 @@ func NodeRestoreMetadata(node *data.Node, path string, warn func(msg string), xa
 	if err != nil {
 		// It is common to have permission errors for folders like /home
 		// unless you're running as root, so ignore those.
-		if os.Geteuid() > 0 && errors.Is(err, os.ErrPermission) {
+		if _, darwinMetadata := node.GenericAttributes[data.TypeDarwinFileMetadata]; !darwinMetadata && os.Geteuid() > 0 && errors.Is(err, os.ErrPermission) {
 			debug.Log("not running as root, ignoring permission error for %v: %v",
 				path, err)
 			return nil
@@ -314,7 +314,12 @@ func NodeRestoreMetadata(node *data.Node, path string, warn func(msg string), xa
 		debug.Log("restoreMetadata(%s) error %v", path, err)
 	}
 
-	return err
+	if err != nil {
+		return err
+	}
+	// Apply ACLs and restrictive flags only after standard restoration has
+	// succeeded; errors from final attributes must never be suppressed.
+	return nodeRestoreFinalAttributes(node, path)
 }
 
 func nodeRestoreMetadata(node *data.Node, path string, warn func(msg string), xattrSelectFilter func(xattrName string) bool, ownershipByName bool) error {
