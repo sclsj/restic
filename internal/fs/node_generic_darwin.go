@@ -21,7 +21,10 @@ static int metadata_read(const char *path, unsigned int *flags, long long *birth
     if (!acl) {
         // Darwin reports ENOENT when no extended ACL exists. Recheck the object.
         int err = errno;
-        if (err == ENOENT && lstat(path, &st) == 0) return 0;
+        if (err == ENOENT) {
+            struct stat now;
+            if (lstat(path, &now) == 0 && st.st_dev == now.st_dev && st.st_ino == now.st_ino) return 0;
+        }
         return err;
     }
     *text = acl_to_text(acl, NULL);
