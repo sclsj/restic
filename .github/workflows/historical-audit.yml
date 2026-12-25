@@ -6,7 +6,7 @@ permissions:
   contents: read
 jobs:
   portable:
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER == 'groundbox' && 'groundbox-auto-portable-ubuntu-2604' || 'ubuntu-latest' }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
@@ -17,7 +17,7 @@ jobs:
       - name: Race test synthetic history and journal comparisons
         run: go test -race -count=1 -v -run 'Test(Historic|LegacyAudit|Bootstrap)' ./internal/archiver ./internal/fsevents ./cmd/restic
   verify:
-    runs-on: macos-latest
+    runs-on: ${{ vars.CI_RUNNER == 'groundbox' && 'groundbox-macos' || 'macos-latest' }}
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
