@@ -49,6 +49,7 @@ const (
 	TypeSecurityDescriptor GenericAttributeType = "windows.security_descriptor"
 
 	// Generic Attributes for other OS types should be defined here.
+	TypeDarwinFileMetadata GenericAttributeType = "darwin.file_metadata"
 
 	// TypeDarwinSparseExtents stores APFS SEEK_DATA/SEEK_HOLE extent descriptors so sparse
 	// VM images (e.g. 128 GiB logical / 40 GiB allocated) skip unallocated zero holes on backup
@@ -67,7 +68,7 @@ func init() {
 		TypeFileAttributes,
 		TypeSecurityDescriptor,
 		TypeDarwinSparseExtents, TypeDarwinSparse,
-		TypeDarwinCloneGroup,
+		TypeDarwinCloneGroup, TypeDarwinFileMetadata,
 	)
 }
 

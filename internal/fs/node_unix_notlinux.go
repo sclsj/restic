@@ -1,4 +1,4 @@
-//go:build !linux && unix
+//go:build !linux && unix && !darwin
 
 package fs
 

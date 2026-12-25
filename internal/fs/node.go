@@ -356,6 +356,10 @@ func nodeRestoreMetadata(node *data.Node, path string, warn func(msg string), xa
 		}
 	}
 
+	if err := nodeRestoreFinalAttributes(node, path); err != nil && firsterr == nil {
+		firsterr = err
+	}
+
 	return firsterr
 }
 
