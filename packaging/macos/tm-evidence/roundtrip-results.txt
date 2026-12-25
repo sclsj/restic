@@ -1,0 +1,202 @@
+job 160332707369
+BuildVersion:		24H241
+CAPTURE {'LimitingContainerShrink': True, 'Purgeable': True, 'RevertTo': False, 'RootTo': False, 'SnapshotName': 'com.apple.TimeMachine.2026-12-25-225130.local', 'SnapshotUUID': 'A6C500B5-F284-4C2E-9A6D-0A54C63787FC', 'SnapshotXID': 7559} wall_s 14.916497708000009
+CAPTURE {'LimitingContainerShrink': True, 'Purgeable': True, 'RevertTo': False, 'RootTo': False, 'SnapshotName': 'com.apple.TimeMachine.2026-12-25-225149.local', 'SnapshotUUID': '925797F5-2F1C-4D6F-AE5A-DB8C89FBF7F8', 'SnapshotXID': 7611} wall_s 17.818881083000008
+COUNTS 339 applied 338 sampled_paths 0 Counter({'map': 64, 'io': 56, 'xattr': 26, 'resize': 24, 'attr': 22, 'name': 21, 'flush': 20, 'perm': 18, 'regrow': 15, 'symlink': 9, 'hardlink': 9, 'owner': 8, 'time': 8, 'copyfile': 8, 'sparse': 7, 'clone': 7, 'restored-mtime': 7, 'flags': 5, 'control': 3, 'acl': 2})
+NATIVE_CONTROL 444 wall_s 0.02596241599999871
+MANIFEST sourceA 768 wall_s 0.28961262500000373
+MANIFEST sourceB 774 wall_s 0.2570981670000094
+BEGIN_ASR seed ['--useReplication', '--toSnapshot', 'A6C500B5-F284-4C2E-9A6D-0A54C63787FC']
+18628608  maximum resident set size
+15516672  peak memory footprint
+ASR seed rc 0 wall_s 2.784 start_alloc 15732736 end_alloc 40898560 sampled_high 40898560
+MANIFEST seed 768 wall_s 0.2405826669999982
+DIFF seed 0 {}
+BEGIN_ASR delta ['--useReplication', '--toSnapshot', '925797F5-2F1C-4D6F-AE5A-DB8C89FBF7F8', '--fromSnapshot', 'A6C500B5-F284-4C2E-9A6D-0A54C63787FC']
+18677760  maximum resident set size
+ASR delta rc 0 wall_s 13.316 start_alloc 42995712 end_alloc 53481472 sampled_high 55578624
+15598656  peak memory footprint
+MANIFEST delta 774 wall_s 0.21648479099999918
+DIFF delta 0 {}
+CONTENT control-gap/data absent True same_stat True replicated True
+CONTENT sparse-punch-0-4096/data absent False same_stat False replicated True
+CONTENT sparse-punch-0-65536/data absent False same_stat False replicated True
+CONTENT sparse-punch-16384-16384/data absent False same_stat False replicated True
+CONTENT sparse-punch-32768-32768/data absent False same_stat False replicated True
+CONTENT sparse-punch-4096-4096/data absent False same_stat False replicated True
+CONTENT sqlite/db-shm absent True same_stat True replicated True
+CONTENT sqlite/db-wal absent False same_stat False replicated True
+SILENT_CONTROL 26 mismatched 0
+MANIFEST recheckA 768 wall_s 0.12131612499999278
+MANIFEST recheckB 774 wall_s 0.15081908299998759
+STRICT_RESULT 0 0
+silent_replicated 26 {'control-gap/data': 1, 'map': 24, 'sqlite/db-shm': 1}
+
+job 160333736899
+BuildVersion:		24H241
+CAPTURE {'LimitingContainerShrink': True, 'Purgeable': True, 'RevertTo': False, 'RootTo': False, 'SnapshotName': 'com.apple.TimeMachine.2026-12-25-225422.local', 'SnapshotUUID': '8B471D68-171D-4675-ACD8-CBCFB92331FA', 'SnapshotXID': 7564} wall_s 11.960969082999995
+CAPTURE {'LimitingContainerShrink': True, 'Purgeable': True, 'RevertTo': False, 'RootTo': False, 'SnapshotName': 'com.apple.TimeMachine.2026-12-25-225446.local', 'SnapshotUUID': '46AF680F-27F7-4756-B6B0-90F3433466D5', 'SnapshotXID': 7612} wall_s 23.295017290999994
+CAPTURE {'LimitingContainerShrink': True, 'Purgeable': True, 'RevertTo': False, 'RootTo': False, 'SnapshotName': 'com.apple.TimeMachine.2026-12-25-225502.local', 'SnapshotUUID': '658D84EB-1C5F-4884-B090-7BC38C627791', 'SnapshotXID': 7637} wall_s 14.890502208000001
+COUNTS 339 applied 338 sampled_paths 0 Counter({'map': 64, 'io': 56, 'xattr': 26, 'resize': 24, 'attr': 22, 'name': 21, 'flush': 20, 'perm': 18, 'regrow': 15, 'symlink': 9, 'hardlink': 9, 'owner': 8, 'time': 8, 'copyfile': 8, 'sparse': 7, 'clone': 7, 'restored-mtime': 7, 'flags': 5, 'control': 3, 'acl': 2})
+NATIVE_CONTROL 446 wall_s 0.015262290999999095
+MANIFEST sourceA 768 wall_s 0.19434470900000633
+MANIFEST sourceB 774 wall_s 0.2210948750000057
+BEGIN_ASR seed ['--useReplication', '--toSnapshot', '8B471D68-171D-4675-ACD8-CBCFB92331FA']
+18677760  maximum resident set size
+15565824  peak memory footprint
+ASR seed rc 0 wall_s 2.13 start_alloc 15732736 end_alloc 41947136 sampled_high 41947136
+REPLICA seed 8B471D68-171D-4675-ACD8-CBCFB92331FA ('7841D8D5-0951-4A36-8EE9-2307446A473F', 9)
+MANIFEST seed 768 wall_s 0.12887587500000564
+DIFF seed 0 {}
+BEGIN_ASR delta ['--useReplication', '--toSnapshot', '46AF680F-27F7-4756-B6B0-90F3433466D5', '--fromSnapshot', '8B471D68-171D-4675-ACD8-CBCFB92331FA']
+18628608  maximum resident set size
+15565888  peak memory footprint
+ASR delta rc 0 wall_s 4.417 start_alloc 42995712 end_alloc 53481472 sampled_high 55578624
+REPLICA delta 46AF680F-27F7-4756-B6B0-90F3433466D5 ('7841D8D5-0951-4A36-8EE9-2307446A473F', 34)
+MANIFEST delta 774 wall_s 0.18534137500000725
+DIFF delta 0 {}
+RETAINED seed {'LimitingContainerShrink': False, 'Purgeable': True, 'RevertTo': False, 'RootTo': False, 'SnapshotName': 'com.apple.TimeMachine.2026-12-25-225422.local', 'SnapshotUUID': '8B471D68-171D-4675-ACD8-CBCFB92331FA', 'SnapshotXID': 9}
+MANIFEST retained-seed 768 wall_s 0.18047233400000096
+SHARED_BLOCKS delta control-quiet/data 16 16
+SHARED_BLOCKS delta control-gap/data 0 16
+CONTENT control-gap/data absent True same_stat True replicated True
+CONTENT sparse-punch-0-4096/data absent False same_stat False replicated True
+CONTENT sparse-punch-0-65536/data absent False same_stat False replicated True
+CONTENT sparse-punch-16384-16384/data absent False same_stat False replicated True
+CONTENT sparse-punch-32768-32768/data absent False same_stat False replicated True
+CONTENT sparse-punch-4096-4096/data absent False same_stat False replicated True
+CONTENT sqlite/db-shm absent True same_stat True replicated True
+CONTENT sqlite/db-wal absent False same_stat False replicated True
+SILENT_CONTROL 26 mismatched 0
+STRICT_RESULT 0 0
+MANIFEST idleSource 774 wall_s 0.45781483299998627
+IDLE_SOURCE_DIFF 0
+BEGIN_ASR idle ['--useReplication', '--toSnapshot', '658D84EB-1C5F-4884-B090-7BC38C627791', '--fromSnapshot', '46AF680F-27F7-4756-B6B0-90F3433466D5']
+9060352  maximum resident set size
+5997632  peak memory footprint
+ASR idle rc 0 wall_s 4.159 start_alloc 55578624 end_alloc 57675776 sampled_high 57675776
+REPLICA idle 658D84EB-1C5F-4884-B090-7BC38C627791 ('7841D8D5-0951-4A36-8EE9-2307446A473F', 57)
+MANIFEST idle 774 wall_s 0.21382445900002267
+DIFF idle 0 {}
+RETAINED delta {'LimitingContainerShrink': False, 'Purgeable': True, 'RevertTo': False, 'RootTo': False, 'SnapshotName': 'com.apple.TimeMachine.2026-12-25-225446.local', 'SnapshotUUID': '46AF680F-27F7-4756-B6B0-90F3433466D5', 'SnapshotXID': 34}
+MANIFEST retained-delta 774 wall_s 0.18482404200000246
+SHARED_BLOCKS idle control-quiet/data 16 16
+SHARED_BLOCKS idle control-gap/data 16 16
+IDLE_RESULT 0
+MANIFEST recheckA 768 wall_s 0.1323670419999985
+MANIFEST recheckB 774 wall_s 0.12955000000002315
+ENDPOINTS_RECHECKED 768 774
+silent_replicated 26 {'control-gap/data': 1, 'map': 24, 'sqlite/db-shm': 1}
+
+job 160333737202
+BuildVersion:		25G342
+CAPTURE {'LimitingContainerShrink': True, 'Purgeable': True, 'RevertTo': False, 'RootTo': False, 'SnapshotName': 'com.apple.TimeMachine.2026-12-25-225428.local', 'SnapshotUUID': '4734A7F6-981A-472C-89BA-61336A4BC67A', 'SnapshotXID': 9181} wall_s 18.105595709
+CAPTURE {'LimitingContainerShrink': True, 'Purgeable': True, 'RevertTo': False, 'RootTo': False, 'SnapshotName': 'com.apple.TimeMachine.2026-12-25-225439.local', 'SnapshotUUID': 'A7BD4ABF-F514-4DBB-AEE4-E25C5878784B', 'SnapshotXID': 9241} wall_s 9.715395583000003
+CAPTURE {'LimitingContainerShrink': False, 'Purgeable': True, 'RevertTo': False, 'RootTo': False, 'SnapshotName': 'com.apple.TimeMachine.2026-12-25-225450.local', 'SnapshotUUID': '684328B9-06A7-4D34-8FB4-50DE51C23FA0', 'SnapshotXID': 9248} wall_s 9.645528041000006
+COUNTS 339 applied 338 sampled_paths 0 Counter({'map': 64, 'io': 56, 'xattr': 26, 'resize': 24, 'attr': 22, 'name': 21, 'flush': 20, 'perm': 18, 'regrow': 15, 'symlink': 9, 'hardlink': 9, 'owner': 8, 'time': 8, 'copyfile': 8, 'sparse': 7, 'clone': 7, 'restored-mtime': 7, 'flags': 5, 'control': 3, 'acl': 2})
+NATIVE_CONTROL 480 wall_s 0.013295291000005705
+MANIFEST sourceA 768 wall_s 0.15469000000000221
+MANIFEST sourceB 774 wall_s 0.11510662499999569
+BEGIN_ASR seed ['--useReplication', '--toSnapshot', '4734A7F6-981A-472C-89BA-61336A4BC67A']
+22347776  maximum resident set size
+ASR seed rc 0 wall_s 12.166 start_alloc 15732736 end_alloc 40898560 sampled_high 40898560
+15484032  peak memory footprint
+REPLICA seed 4734A7F6-981A-472C-89BA-61336A4BC67A ('2EF07FAE-0171-4513-8308-A9A02384898C', 9)
+MANIFEST seed 768 wall_s 0.0952272919999757
+DIFF seed 0 {}
+BEGIN_ASR delta ['--useReplication', '--toSnapshot', 'A7BD4ABF-F514-4DBB-AEE4-E25C5878784B', '--fromSnapshot', '4734A7F6-981A-472C-89BA-61336A4BC67A']
+22478848  maximum resident set size
+ASR delta rc 0 wall_s 3.346 start_alloc 42995712 end_alloc 54530048 sampled_high 54530048
+15598720  peak memory footprint
+REPLICA delta A7BD4ABF-F514-4DBB-AEE4-E25C5878784B ('2EF07FAE-0171-4513-8308-A9A02384898C', 37)
+MANIFEST delta 774 wall_s 0.10872666700001332
+DIFF delta 0 {}
+RETAINED seed {'LimitingContainerShrink': False, 'Purgeable': True, 'RevertTo': False, 'RootTo': False, 'SnapshotName': 'com.apple.TimeMachine.2026-12-25-225428.local', 'SnapshotUUID': '4734A7F6-981A-472C-89BA-61336A4BC67A', 'SnapshotXID': 9}
+MANIFEST retained-seed 768 wall_s 0.12420062499998608
+SHARED_BLOCKS delta control-quiet/data 16 16
+SHARED_BLOCKS delta control-gap/data 0 16
+CONTENT control-gap/data absent True same_stat True replicated True
+CONTENT sparse-punch-0-4096/data absent False same_stat False replicated True
+CONTENT sparse-punch-0-65536/data absent False same_stat False replicated True
+CONTENT sparse-punch-16384-16384/data absent False same_stat False replicated True
+CONTENT sparse-punch-32768-32768/data absent False same_stat False replicated True
+CONTENT sparse-punch-4096-4096/data absent False same_stat False replicated True
+CONTENT sqlite/db-shm absent True same_stat True replicated True
+CONTENT sqlite/db-wal absent False same_stat False replicated True
+SILENT_CONTROL 26 mismatched 0
+STRICT_RESULT 0 0
+MANIFEST idleSource 774 wall_s 0.8252331250000111
+IDLE_SOURCE_DIFF 0
+BEGIN_ASR idle ['--useReplication', '--toSnapshot', '684328B9-06A7-4D34-8FB4-50DE51C23FA0', '--fromSnapshot', 'A7BD4ABF-F514-4DBB-AEE4-E25C5878784B']
+9830400  maximum resident set size
+3048576  peak memory footprint
+ASR idle rc 0 wall_s 4.654 start_alloc 55578624 end_alloc 55578624 sampled_high 55578624
+REPLICA idle 684328B9-06A7-4D34-8FB4-50DE51C23FA0 ('2EF07FAE-0171-4513-8308-A9A02384898C', 63)
+MANIFEST idle 774 wall_s 0.1350172500000042
+DIFF idle 0 {}
+RETAINED delta {'LimitingContainerShrink': True, 'Purgeable': True, 'RevertTo': False, 'RootTo': False, 'SnapshotName': 'com.apple.TimeMachine.2026-12-25-225439.local', 'SnapshotUUID': 'A7BD4ABF-F514-4DBB-AEE4-E25C5878784B', 'SnapshotXID': 37}
+MANIFEST retained-delta 774 wall_s 0.10593025000000011
+SHARED_BLOCKS idle control-quiet/data 16 16
+SHARED_BLOCKS idle control-gap/data 16 16
+IDLE_RESULT 0
+MANIFEST recheckA 768 wall_s 0.13754116699999486
+MANIFEST recheckB 774 wall_s 0.10957595800002196
+ENDPOINTS_RECHECKED 768 774
+silent_replicated 26 {'control-gap/data': 1, 'map': 24, 'sqlite/db-shm': 1}
+
+job 160332508022
+BuildVersion:		24H241
+SOURCE {'LimitingContainerShrink': True, 'Purgeable': True, 'RevertTo': False, 'RootTo': False, 'SnapshotName': 'com.apple.TimeMachine.2026-12-25-225053.local', 'SnapshotUUID': 'D1706516-3179-4F69-B210-B501D521B67C', 'SnapshotXID': 7591}
+BOUND 2026-12-25-225053 D1706516-3179-4F69-B210-B501D521B67C 7591 2026-12-25-225118.backup
+SOURCE {'LimitingContainerShrink': True, 'Purgeable': True, 'RevertTo': False, 'RootTo': False, 'SnapshotName': 'com.apple.TimeMachine.2026-12-25-225127.local', 'SnapshotUUID': '56B4143D-68CB-4D6E-BDBF-413EF4465284', 'SnapshotXID': 7667}
+BOUND 2026-12-25-225127 56B4143D-68CB-4D6E-BDBF-413EF4465284 7667 2026-12-25-225133.backup
+COUNTS 723 applied 722 sampled_paths 0 Counter({'random': 384, 'map': 64, 'io': 56, 'xattr': 26, 'resize': 24, 'attr': 22, 'name': 21, 'flush': 20, 'perm': 18, 'regrow': 15, 'symlink': 9, 'hardlink': 9, 'owner': 8, 'time': 8, 'copyfile': 8, 'sparse': 7, 'clone': 7, 'restored-mtime': 7, 'flags': 5, 'control': 3, 'acl': 2})
+TM_RESTORE 1542 1539 1542
+TM_FIELDS {'acl': 2, 'atime': 1539, 'birth': 1526, 'content': 71, 'ctime': 1539, 'flags': 7, 'mtime': 1522, 'presence': 3, 'size': 2, 'xattrs': 2}
+TM_CONTENT control-gap/data False
+TM_CONTENT sparse-punch-0-4096/data False
+TM_CONTENT sparse-punch-0-65536/data False
+TM_CONTENT sparse-punch-16384-16384/data False
+TM_CONTENT sparse-punch-32768-32768/data False
+TM_CONTENT sparse-punch-4096-4096/data False
+TM_CONTENT sqlite/db True
+TM_CONTENT sqlite/db-shm False
+TM_CONTENT sqlite/db-wal False
+UNVERIFIED restore mismatches, see fields
+Secondary scan of TMProbeSource
+EventDatabase: (empty) strategy: First backup
+Using FSEvents for source TMProbeSource
+Secondary scan of TMProbeSource
+EventDatabase: node count: 675 events processed: 961 max depth: 4 strategy: FSEvents
+restore_mismatch 71 {'control-gap/data': 1, 'flush': 4, 'map': 48, 'name': 3, 'random': 2, 'restored-mtime': 6, 'sparse-punch': 5, 'sqlite/db-shm': 1, 'sqlite/db-wal': 1}
+
+job 160333516907
+BuildVersion:		24H241
+SOURCE {'LimitingContainerShrink': True, 'Purgeable': True, 'RevertTo': False, 'RootTo': False, 'SnapshotName': 'com.apple.TimeMachine.2026-12-25-225348.local', 'SnapshotUUID': 'FC57189D-E46E-44FD-9C2E-2472C0A2FB4B', 'SnapshotXID': 7593}
+BOUND 2026-12-25-225348 FC57189D-E46E-44FD-9C2E-2472C0A2FB4B 7593 2026-12-25-225408.backup
+TM_DIRECT 2026-12-25-225348 files 763 760 content_errors 0 missing ['xattr-com.apple.metadata:com_apple_backup_excludeItem-recreate/data', 'xattr-com.apple.metadata:com_apple_backup_excludeItem-remove/data', 'xattr-com.apple.metadata:com_apple_backup_excludeItem-replace/data'] extra []
+SOURCE {'LimitingContainerShrink': True, 'Purgeable': True, 'RevertTo': False, 'RootTo': False, 'SnapshotName': 'com.apple.TimeMachine.2026-12-25-225418.local', 'SnapshotUUID': '34882DEF-E276-4B29-8B5E-FF601FD29510', 'SnapshotXID': 7650}
+BOUND 2026-12-25-225418 34882DEF-E276-4B29-8B5E-FF601FD29510 7650 2026-12-25-225422.backup
+TM_DIRECT 2026-12-25-225418 files 766 766 content_errors 71 missing ['xattr-com.apple.metadata:com_apple_backup_excludeItem-recreate/data', 'xattr-com.apple.metadata:com_apple_backup_excludeItem-replace/data'] extra ['.com.apple.backupd.mdmv725', 'name-rename-dir/.com.apple.backupd.mdmv1448']
+COUNTS 723 applied 722 sampled_paths 0 Counter({'random': 384, 'map': 64, 'io': 56, 'xattr': 26, 'resize': 24, 'attr': 22, 'name': 21, 'flush': 20, 'perm': 18, 'regrow': 15, 'symlink': 9, 'hardlink': 9, 'owner': 8, 'time': 8, 'copyfile': 8, 'sparse': 7, 'clone': 7, 'restored-mtime': 7, 'flags': 5, 'control': 3, 'acl': 2})
+RESTORE_VS_STORED 2 0
+VERIFIED_STALE 71
+TM_RESTORE 1542 1539 1542
+TM_FIELDS {'acl': 2, 'atime': 1539, 'birth': 1528, 'content': 71, 'ctime': 1539, 'flags': 7, 'mtime': 1527, 'presence': 3, 'size': 2, 'xattrs': 2}
+TM_CONTENT control-gap/data False
+TM_CONTENT sparse-punch-0-4096/data False
+TM_CONTENT sparse-punch-0-65536/data False
+TM_CONTENT sparse-punch-16384-16384/data False
+TM_CONTENT sparse-punch-32768-32768/data False
+TM_CONTENT sparse-punch-4096-4096/data False
+TM_CONTENT sqlite/db True
+TM_CONTENT sqlite/db-shm False
+TM_CONTENT sqlite/db-wal False
+UNVERIFIED restore mismatches, see fields
+Secondary scan of TMProbeSource
+EventDatabase: (empty) strategy: First backup
+Using FSEvents for source TMProbeSource
+Secondary scan of TMProbeSource
+EventDatabase: node count: 675 events processed: 961 max depth: 4 strategy: FSEvents
+restore_mismatch 71 {'control-gap/data': 1, 'flush': 4, 'map': 48, 'name': 3, 'random': 2, 'restored-mtime': 6, 'sparse-punch': 5, 'sqlite/db-shm': 1, 'sqlite/db-wal': 1}
+backup_matches_good_A 71 {'control-gap/data': 1, 'flush': 4, 'map': 48, 'name': 3, 'random': 2, 'restored-mtime': 6, 'sparse-punch': 5, 'sqlite/db-shm': 1, 'sqlite/db-wal': 1}

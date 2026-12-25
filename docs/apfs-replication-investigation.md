@@ -1,6 +1,6 @@
 # Can APFS replication find silent writes cheaply?
 
-**Keep the existing gates.** The Monterey replication path can reach a data write from a changed file extent even when the inode record is identical. That makes it a credible way to copy some changes the inode diff misses. The same path spends work comparing unchanged records and reads data for emitted writes. There is no demonstrated cheap, complete list of changed paths here.
+**26 December 2026. Keep the existing gates.** The Monterey replication path can reach a data write from a changed file extent even when the inode record is identical. That makes it a credible way to copy some changes the inode diff misses. On both hosted builds, the documented A→B operation replicated 26 out of 26 native-negative silent changes with no manifest differences. The same Monterey path spends work comparing unchanged records and reads data for emitted writes. There is no demonstrated cheap, complete list of changed paths here.
 
 ## What is verified on Apple silicon Monterey 12.6.7 (21G651)
 
@@ -67,8 +67,32 @@ do
 done
 ```
 
-## Hosted test and decision rule
+## Completed hosted replication tests
 
-The [first probe](https://github.com/sclsj/restic/actions/runs/51600907674) uses the [synthetic mutation fixture](../packaging/macos/profiles/mutations.py) and [isolated experiment](../packaging/macos/tm-replication/probe.py). It requests a baseline A then an explicit A→B delta using the documented command on a dedicated scratch volume. Only the disposable runner may execute this. Snapshot creation can be restricted even for root, as illustrated by [Monterey XNU](https://github.com/apple-oss-distributions/xnu/blob/xnu-8020.140.41/bsd/vfs/vfs_syscalls.c#L12995-L13046). Failure to obtain the pinned endpoints or to verify a matching target is inconclusive.
+The [initial attempt](https://github.com/sclsj/restic/actions/runs/51600907674) timed out after source and target validation. Both snapshot views and several live writers were still open. The [next attempt on 24H241](https://github.com/sclsj/restic/actions/runs/51860061484/job/160332707369) released writers after B, unmounted the views after the manifest reads and used the source device spelling. It completed. These simultaneous changes do not isolate the cause of the stall. The baseline took 2.784 s and the delta 13.316 s. Both had zero differences. A third snapshot and an independent sharing check were added for [24H241](https://github.com/sclsj/restic/actions/runs/51860382233/job/160333736899) and [25G342](https://github.com/sclsj/restic/actions/runs/51860382233/job/160333737202).
 
-Look for actual delta selection, the matching UUIDs and stable per-volume XIDs, a correct base, nonzero native-negative byte changes, replicated witnesses and separate strict metadata results. A matching final tree without evidence of the delta path cannot distinguish a fallback full copy. Compare frozen replica snapshots against their exact source snapshots. A and B may have different local XIDs on different volumes. Do not count ASR time as a restic benchmark. Only a complete independent control would permit scaling. Keep the guarded walk and force a reread on ambiguity. For a strict content reference use a frozen forced reread, with a separate restore check.
+The [hosted-only probe](../packaging/macos/tm-replication/probe.py) uses a small quota-limited APFS test volume on the disposable VM, an exclusively verified image-backed target in another container, and the [existing mutation fixture](../packaging/macos/profiles/mutations.py). It applied 338/339 operations. The name-exchange operation was unsupported. The direct snapshot-create call got EPERM and the supported `tmutil localsnapshot` fallback produced the endpoints. See [Monterey XNU's authorization checks](https://github.com/apple-oss-distributions/xnu/blob/xnu-8020.140.41/bsd/vfs/vfs_syscalls.c#L12995-L13046). No private stream functions were invoked directly. Diagnostic native diff uses the fork's private ABI on the tiny synthetic volume only.
+
+* A is the initial snapshot. B captures the mutations with open writers. C is taken before closing the gap mapping. The source A and B manifests were rechecked after replication. The B and C fixture manifests matched exactly. No claim is made about incidental volume activity outside the fixture.
+* The seed asks ASR for A. The second invocation explicitly requests replication from A to B, then a third from B to C. The job verifies preexisting and new UUIDs, source and destination XIDs within their respective volumes, the unchanged destination volume UUID, and the **retained previous snapshot and manifest after each delta**. The CLI reported replication. The 24H241 and 25G342 ASR executables have direct Prepare/Read calls at 0x10002dbb4/0x10002dd14 and 0x10002da88/0x10002dbe8 respectively. Their kernels were not assumed identical to Monterey.
+* On each target, two explicit controls were queried with Darwin `F_LOG2PHYS_EXT` on retained read-only snapshots. All 16 sampled 4 KiB blocks of the unchanged control shared physical locations across A→B, and **zero of 16** in the silent mmap gap did. Both controls shared 16/16 across B→C. This is affirmative evidence of incremental reuse on the same target, beyond command success alone. It does not measure all stream records or exclude redundant reads.
+* Both repeat runs and the first successful run had zero manifest differences for 768 entries at A and 774 at B. Both C replicas also matched. The controls include SHA-256 of regular bytes, normalized relative names, symlink targets, in-tree hard-link groups, type, mode, uid/gid, flags, xattr hashes, ACL text, mtime, atime, creation time and ctime. This is equality of the observed fixture in mounted replicas. It does not certify untested APFS state, exact sparse storage, a restic restore or application consistency.
+* **26/26 silent witnesses matched on each run.** They comprise 24 mapping cases, the detached gap and SQLite SHM, all with equal inode, size, mtime and ctime and no native ID. WAL and all five hole-punch cases also matched. Those had native IDs and changed stat fields, so they do not increase the silent count. The same cases were repeated, not 78 distinct workloads.
+
+| Hosted build | A seed | A→B | B→C identical fixture | A→B maximum RSS | A→B image allocation start / sampled high / end |
+|---|---:|---:|---:|---:|---:|
+| 24H241 | 2.130 s | 4.417 s | 4.159 s | 18,628,608 B | 42,995,712 / 55,578,624 / 53,481,472 B |
+| 25G342 | 12.166 s | 3.346 s | 4.654 s | 22,478,848 B | 42,995,712 / 54,530,048 / 54,530,048 B |
+
+These are whole ASR command times, including validation and destination operations, polled at 200 ms resolution. The high-water figure samples allocated blocks in the backing image only. It excludes transient allocations elsewhere. Snapshot acquisition is separate. B alone took 23.295 s and 9.715 s respectively including the snapshot inventory and fallback. Native ID acquisition on this **tiny separate volume** took 15.3 ms and 13.3 ms respectively, versus tens of seconds on a hosted boot volume in the earlier jobs. The volumes differ too much for a speed ratio. No ASR-to-restic backend was involved. Process block I/O counters do not count all kernel reads, and image growth cannot be substituted for backend traffic or stream length.
+
+**Decision.** The tested deltas caught silent changes and reused data. The identical-fixture operation still took seconds. Fixed setup, destination work and unrelated APFS activity prevent inferring a complexity curve from these times. The observed record merge and payload reads give additional reasons to reject this as a cheap manifest provider. There is no basis for a subtree skip, or for scaling a restic integration while correctness fails. This result does not turn a volume clone into a file-oriented backup. Retain the guarded walk, with a forced reread for strict content and a separate restore audit.
+
+The [log summaries](../packaging/macos/tm-evidence/roundtrip-results.txt) retain identities, source capture durations, replica checks and costs. Reproduce each job independently while Actions retains its logs.
+
+```sh
+for id in 160332707369 160333736899 160333737202 160332508022 160333516907
+do
+  gh api "repos/sclsj/restic/actions/jobs/$id/logs" | python3 -B packaging/macos/tm-evidence/roundtrip_results.py
+done
+```
