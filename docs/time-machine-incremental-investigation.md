@@ -107,6 +107,15 @@ do
 done
 ```
 
+### Quiet-root counterexample
+
+The [macOS 15](https://github.com/sclsj/restic/actions/runs/51603634504/job/159498258438) and [macOS 26](https://github.com/sclsj/restic/actions/runs/51603634504/job/159498258141) repeats add `steady/branch/leaf/data`. Both take A, make a shared mmap write with its descriptor detached, take B before unmapping, then compare the read-only endpoints. Replaying the same native pages with `steady` as the selected root isolates the effect of the other cases.
+
+* In both builds, A and B had different data. The file, leaf, branch and selected root all had equal inode, size, mtime and ctime, and none appeared in the native list. The projected traversal read the root and saw the branch entry but never entered it. `QUIET_CONTENT True unreached [True, True]` demonstrates an omission on both sides. The root itself is not counted among returned child paths.
+* With the enclosing busy fixture as the root the same planner reached all 978 observed changes. That incidental coverage hid the miss. Raw native content errors increased from 26 to 27. Failure rows elsewhere on the volume independently require fallback. The real archive continued to force a reread. It was never fed this incomplete projection.
+
+Reproduce the [second pair of summaries](../packaging/macos/tm-evidence/quiet-results.txt) with the same reducer and job IDs 159498258438 and 159498258141. This is a negative result for an ID-driven selective scan. It makes no statement about whether an extent-aware replication stream includes that change.
+
 ### Hosted backup attempts
 
 The [capability checks](https://github.com/sclsj/restic/actions/runs/51559161392) established destination setup only. The [first trial](https://github.com/sclsj/restic/actions/runs/51560635930) stopped before backup because an image source remained excluded. The [standalone volume retry](https://github.com/sclsj/restic/actions/runs/51600429681) achieved a full first backup and logged secondary traversal. It failed an incorrect timestamp assumption. [Further diagnostics](https://github.com/sclsj/restic/actions/runs/51603331022) showed capture at 14:23:05 UTC, a matching stable mount and in-progress destination, and a completed destination timestamp of 14:23:16. Equality of source and completion names is not a valid binding test. The [next trial](https://github.com/sclsj/restic/actions/runs/51604153084) checks a unique stable source mount and copy log, one newly created snapshot on each side, the final destination timestamp and a per-pass nonce in both snapshots. It still requires exact endpoint verification. See the [separate ASR study](apfs-replication-investigation.md) for the replication experiment.

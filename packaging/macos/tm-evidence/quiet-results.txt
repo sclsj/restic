@@ -1,0 +1,93 @@
+159498258438
+24H241
+native_ms 46512.748 device_ms 31.694 planner_with_oracle_ms 761.655
+RAW phase=mutation-fuzz-9127 pages=2 added=459 modified=731 removed=280
+STRICT forced mismatches 1546 {'atime': 1529, 'birth': 1477, 'ctime': 1546, 'acl': 2, 'flags': 7, 'mtime': 8}
+PLAN 0 rows 1470 mapped 979 failures {'identity': 1} resolve_ms 79.216 scan_ms 42.11 dirs 767 reached 1537 rss 21381120 fallback=forced
+PLAN 1 rows 1470 mapped 988 failures {'identity': 1} resolve_ms 81.39 scan_ms 51.371 dirs 769 reached 1543 rss 22790144 fallback=forced
+QUIET_PLAN 0 rows 1470 mapped 0 failures {'identity': 1} resolve_ms 69.137 scan_ms 0.107 dirs 1 reached 1 rss 22872064 fallback=forced
+QUIET_PLAN 1 rows 1470 mapped 0 failures {'identity': 1} resolve_ms 100.744 scan_ms 0.215 dirs 1 reached 1 rss 22872064 fallback=forced
+QUIET_PATH . native [None, None] same_stat True reached [False, False]
+QUIET_PATH branch native [None, None] same_stat True reached [True, True]
+QUIET_PATH branch/leaf native [None, None] same_stat True reached [False, False]
+QUIET_PATH branch/leaf/data native [None, None] same_stat True reached [False, False]
+QUIET_CONTENT True unreached [True, True]
+ORACLE 0 dirs_below_root 766 in_scope_id_mismatches 0 nonvisited 0
+ALIAS 0 hardlink-write-base/data total 4 inside 3 selected 2 exact True
+ALIAS 0 name-move-dir/peer total 1 inside 1 selected 1 exact True
+ALIAS 0 name-delete/data total 1 inside 1 selected 1 exact True
+ALIAS 0 name-recreate/data total 1 inside 1 selected 1 exact True
+OPENBYID_ERR 0 1
+DENIED 0 13
+ORACLE 1 dirs_below_root 768 in_scope_id_mismatches 0 nonvisited 0
+ALIAS 1 hardlink-write-base/data total 4 inside 3 selected 2 exact True
+ALIAS 1 name-recreate/data total 1 inside 1 selected 1 exact True
+OPENBYID_ERR 1 1
+DENIED 1 13
+COVERAGE 978 unreached 0 content_without_id 27 recreated_same_inode False
+WITNESS sqlite/db-wal changed True id [2, 2] reached [True, True]
+WITNESS sqlite/db-shm changed True id [None, None] reached [True, True]
+WITNESS control-gap/data changed True id [None, None] reached [True, True]
+WITNESS sparse-punch-0-4096/data changed True id [2, 2] reached [True, True]
+WITNESS name-delete/data changed True id [3, '-'] reached [True, False]
+WITNESS name-move-dir/peer changed True id [None, '-'] reached [True, False]
+WITNESS name-move-dir-new/peer changed True id ['-', None] reached [False, True]
+FIRMLINK None physical False identity True
+FIRMLINK 128 physical True identity True
+FIRMLINK 512 physical False identity True
+FIRMLINK 640 physical True identity True
+mode archive_ms sum_ms reads sent received disk cumulative_rss tree_equal byte_or_link_diff
+forced 408.468 408.468 767 420704 240058 749568 131825664 true 0
+walk 235.274 235.274 714 420776 240058 749568 150061056 true 0
+native 281.851 46794.599 714 420715 240058 749568 176226304 true 0
+native-raw 259.840 46772.588 679 410962 240058 741376 176898048 false 27
+device 261.493 293.187 658 401515 240592 729088 177586176 false 51
+events-writers 244.141 275.835 721 417544 240592 745472 180617216 false 5
+shadow 254.354 47528.757 767 420712 240058 749568 184958976 true 0
+
+159498258141
+25G342
+native_ms 44894.402 device_ms 40.114 planner_with_oracle_ms 1200.732
+RAW phase=mutation-fuzz-9127 pages=2 added=305 modified=762 removed=295
+STRICT forced mismatches 1546 {'atime': 1529, 'birth': 1477, 'ctime': 1546, 'acl': 2, 'flags': 7, 'mtime': 8}
+PLAN 0 rows 1362 mapped 979 failures {'identity': 1, 2: 1} resolve_ms 109.165 scan_ms 68.096 dirs 767 reached 1537 rss 25116672 fallback=forced
+PLAN 1 rows 1362 mapped 988 failures {'identity': 1} resolve_ms 85.349 scan_ms 44.395 dirs 769 reached 1543 rss 26460160 fallback=forced
+QUIET_PLAN 0 rows 1362 mapped 0 failures {'identity': 1, 2: 1} resolve_ms 82.898 scan_ms 0.131 dirs 1 reached 1 rss 26476544 fallback=forced
+QUIET_PLAN 1 rows 1362 mapped 0 failures {'identity': 1} resolve_ms 149.049 scan_ms 0.152 dirs 1 reached 1 rss 26476544 fallback=forced
+QUIET_PATH . native [None, None] same_stat True reached [False, False]
+QUIET_PATH branch native [None, None] same_stat True reached [True, True]
+QUIET_PATH branch/leaf native [None, None] same_stat True reached [False, False]
+QUIET_PATH branch/leaf/data native [None, None] same_stat True reached [False, False]
+QUIET_CONTENT True unreached [True, True]
+ORACLE 0 dirs_below_root 766 in_scope_id_mismatches 0 nonvisited 0
+ALIAS 0 hardlink-write-base/data total 4 inside 3 selected 2 exact True
+ALIAS 0 name-move-dir/peer total 1 inside 1 selected 1 exact True
+ALIAS 0 name-delete/data total 1 inside 1 selected 1 exact True
+ALIAS 0 name-recreate/data total 1 inside 1 selected 1 exact True
+OPENBYID_ERR 0 1
+DENIED 0 13
+ORACLE 1 dirs_below_root 768 in_scope_id_mismatches 0 nonvisited 0
+ALIAS 1 hardlink-write-base/data total 4 inside 3 selected 2 exact True
+ALIAS 1 name-recreate/data total 1 inside 1 selected 1 exact True
+OPENBYID_ERR 1 1
+DENIED 1 13
+COVERAGE 978 unreached 0 content_without_id 27 recreated_same_inode False
+WITNESS sqlite/db-wal changed True id [2, 2] reached [True, True]
+WITNESS sqlite/db-shm changed True id [None, None] reached [True, True]
+WITNESS control-gap/data changed True id [None, None] reached [True, True]
+WITNESS sparse-punch-0-4096/data changed True id [2, 2] reached [True, True]
+WITNESS name-delete/data changed True id [3, '-'] reached [True, False]
+WITNESS name-move-dir/peer changed True id [None, '-'] reached [True, False]
+WITNESS name-move-dir-new/peer changed True id ['-', None] reached [False, True]
+FIRMLINK None physical False identity True
+FIRMLINK 128 physical True identity True
+FIRMLINK 512 physical False identity True
+FIRMLINK 640 physical True identity True
+mode archive_ms sum_ms reads sent received disk cumulative_rss tree_equal byte_or_link_diff
+forced 655.909 655.909 767 421229 239931 749568 128090112 true 0
+walk 351.160 351.160 714 421148 239931 749568 142360576 true 0
+native 326.170 45220.572 714 421088 239931 749568 167264256 true 0
+native-raw 316.381 45210.783 679 411441 239931 741376 167903232 false 27
+device 278.405 318.519 658 401834 240466 729088 174505984 false 51
+events-writers 405.939 446.053 721 418054 240466 745472 174555136 false 5
+shadow 298.945 46394.079 767 421144 239931 749568 174637056 true 0
