@@ -5,19 +5,20 @@ trap 'rm -rf "$tmp"' EXIT
 export RESTIC_PASSWORD=synthetic-metadata
 export RESTIC_REPOSITORY="$tmp/repository"
 bin="$1"
+cd "$tmp"
 mkdir -p "$tmp/source/dir"
 printf 'original content\n' > "$tmp/source/dir/data"
 ln "$tmp/source/dir/data" "$tmp/source/hardlink"
 ln -s dir/data "$tmp/source/alias"
 "$bin" init
-"$bin" backup "$tmp/source"
+"$bin" backup source
 chmod +a "everyone allow read,readattr" "$tmp/source/dir/data"
 chmod +a "everyone allow list,readattr" "$tmp/source/dir"
 chflags hidden,nodump "$tmp/source/dir/data"
 touch -h -t 202012251234 "$tmp/source/alias"
-"$bin" backup "$tmp/source"
+"$bin" backup source
 "$bin" restore latest --target "$tmp/restore"
-python3 - "$tmp/source" "$tmp/restore$tmp/source" <<'PY'
+python3 - "$tmp/source" "$tmp/restore/source" <<'PY'
 import os, subprocess, sys
 from pathlib import Path
 a,b=map(Path,sys.argv[1:])
