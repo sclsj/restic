@@ -7,7 +7,7 @@ on:
       cases:
         description: JSON array of scenario, strategy group and runner
         required: true
-        default: '[{"scenario":"mutation","group":"active","os":"macos-15"},{"scenario":"mutation","group":"active","os":"macos-26"},{"scenario":"parallel-100000","group":"speed","os":"macos-15"},{"scenario":"parallel-100000","group":"speed","os":"macos-26"}]'
+        default: '[{"scenario":"mutation-fuzz-9127","group":"links","os":"macos-26"},{"scenario":"parallel-100000","group":"filters","os":"macos-26"},{"scenario":"short","group":"shapes","os":"macos-26"},{"scenario":"long","group":"shapes","os":"macos-26"}]'
 permissions:
   contents: read
 jobs:
@@ -16,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(inputs.cases || '[{"scenario":"mutation","group":"active","os":"macos-15"},{"scenario":"mutation","group":"active","os":"macos-26"},{"scenario":"parallel-100000","group":"speed","os":"macos-15"},{"scenario":"parallel-100000","group":"speed","os":"macos-26"}]') }}
+        include: ${{ fromJSON(inputs.cases || '[{"scenario":"mutation-fuzz-9127","group":"links","os":"macos-26"},{"scenario":"parallel-100000","group":"filters","os":"macos-26"},{"scenario":"short","group":"shapes","os":"macos-26"},{"scenario":"long","group":"shapes","os":"macos-26"}]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 355
     env:

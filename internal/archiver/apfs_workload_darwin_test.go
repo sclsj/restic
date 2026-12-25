@@ -24,6 +24,8 @@ import (
 	"github.com/restic/restic/internal/data"
 	"github.com/restic/restic/internal/fs"
 	"github.com/restic/restic/internal/fsevents"
+    "github.com/restic/restic/internal/macos"
+    "strings"
 	"github.com/restic/restic/internal/repository"
 	"github.com/restic/restic/internal/restic"
 	"golang.org/x/sys/unix"
@@ -134,6 +136,16 @@ func measuredRun(t *testing.T, r *repository.Repository, b *workloadBackend, par
 	counted := &countingFS{FS: source}
 	arch := New(r, counted, opt)
 	if os.Getenv("NATIVE_PHASE") != "" { arch.SelectByName = matrixSelection(t) }
+    if os.Getenv("STRATEGIES")=="filters" && os.Getenv("NATIVE_PHASE")!="" {
+        root:=source.(matrixSource)
+        arch.SelectByName=func(p string)bool{
+            path,e:=root.MetadataPath(p)
+            if e!=nil{return true}
+            if macos.IsTimeMachineExcludedAt(p,path){return false}
+            if !strings.Contains(mode,"combined"){path,e=root.MetadataPath(p)}
+            return e!=nil||!macos.IsDatalessCloudPlaceholder(path)
+        }
+    }
 	var reads atomic.Uint64
 	arch.StartFile = func(string) { reads.Add(1) }
 	b.uploads.Store(0)

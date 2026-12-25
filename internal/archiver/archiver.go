@@ -177,6 +177,7 @@ type Options struct {
 
 	// NativeChanged vetoes parent reuse by object ID. Always visit every directory in this mode.
 	NativeChanged func(inode uint64) bool
+	BenchLinks bool
 
 	// ForceReadFiles rebuilds an uncertified baseline without trusting any
 	// parent file stat information, while preserving ancestry and statistics.
@@ -614,7 +615,11 @@ func (arch *Archiver) save(ctx context.Context, snPath, target string, previous 
 		index := arch.Options.FSEventsDirtyIndex
 		eventClean := index == nil || (fi.Links == 1 && shouldSkipDirCanonical(index, abstarget))
 		if changed := arch.Options.NativeChanged; changed != nil {
-			eventClean = index == nil && canReuseParentFile(fi, previous, arch.ChangeIgnoreFlags) && !changed(fi.Inode)
+			strict := canReuseParentFile(fi, previous, arch.ChangeIgnoreFlags)
+			if arch.Options.BenchLinks && previous != nil && fi.Links > 1 && fi.Links == previous.Links && previous.Error == "" && arch.ChangeIgnoreFlags==0 && fi.Inode!=0 && !fi.ChangeTime.IsZero() && !fi.ModTime.IsZero() {
+				strict = !fileChanged(fi,previous,0)
+			}
+			eventClean = index == nil && strict && !changed(fi.Inode)
 		}
 		if arch.Options.BootstrapParent {
 			eventClean = eventClean && index == nil && canReuseParentFile(fi, previous, arch.ChangeIgnoreFlags)

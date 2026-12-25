@@ -197,6 +197,11 @@ def sparse():
 def measured(variant,seed,mutate,short):
     seed()
     a=snapshot()
+    if os.getenv("STRATEGIES")=="shapes":
+        mutate(False)
+        if short:mutate(True)
+        pair(variant+"-first",a,snapshot())
+        return
     pair(variant+"-quiet",a,snapshot())
     mutate(False)
     if short:

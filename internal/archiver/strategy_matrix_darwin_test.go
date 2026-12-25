@@ -235,6 +235,37 @@ func TestNativeTimedPair(t *testing.T) {
 			}
 		}
 	}
+	if suite == "shapes" || suite == "filters" || suite == "links" || suite == "widewalk" || suite == "widenative" {
+		if native == nil {
+			t.Fatal("missing native plan")
+		}
+		if suite == "filters" {
+			for r, order := range [][]string{{"original", "split", "combined"}, {"combined", "split", "original"}} {
+				for _, m := range order {
+					modes = append(modes, fmt.Sprintf("speed_walk_%s_%d", m, r))
+				}
+			}
+		} else if suite == "widewalk" || suite == "widenative" {
+			kind := strings.TrimPrefix(suite, "wide")
+			for _, v := range []string{"baseline", "merged"} {
+				modes = append(modes, "speed_"+kind+"_"+v+"_0")
+			}
+		} else {
+			for r, order := range [][]string{{"baseline", "cached", "merged"}, {"merged", "cached", "baseline"}} {
+				for _, kind := range []string{"walk", "native"} {
+					for _, v := range order {
+						modes = append(modes, fmt.Sprintf("speed_%s_%s_%d", kind, v, r))
+					}
+					if kind == "native" {
+						modes = append(modes, fmt.Sprintf("speed_native_links_%d", r))
+					}
+				}
+				if suite == "links" {
+					break
+				}
+			}
+		}
+	}
 	if len(modes) == 1 {
 		if selection == "" {
 			t.Fatal("missing strategy group")
@@ -273,6 +304,10 @@ func TestNativeTimedPair(t *testing.T) {
 					o.NativeChanged = native.Contains
 				}
 				view.BenchMode = v[2]
+				if v[2] == "links" || v[2] == "split" || v[2] == "combined" {
+					view.BenchMode = "merged"
+				}
+				o.BenchLinks = v[2] == "links"
 				view.BenchOld = a
 			} else {
 				switch mode {
