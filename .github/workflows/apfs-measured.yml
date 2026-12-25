@@ -16,7 +16,7 @@ permissions:
 jobs:
   profiles:
     if: "!contains(github.event.head_commit.message, '[volume]')"
-    runs-on: macos-latest
+    runs-on: ${{ vars.CI_RUNNER == 'groundbox' && 'groundbox-macos' || 'macos-latest' }}
     timeout-minutes: 100
     strategy:
       fail-fast: false
