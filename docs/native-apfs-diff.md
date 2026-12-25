@@ -50,3 +50,20 @@ This branch changes only metadata-path exclusion lookup: it preserves the origin
 | v2 wide |3.96 / 19.07|12.63 / 22.17|12.34|
 
 The full CLI timings include snapshot acquisition and are noisy; no reliable end-to-end improvement is established. The isolated v2 lookup microbenchmark (four alternating rounds, 10,000 paths, same-volume synthetic mapping) reports median narrow 118.96 to 75.23 ms and wide 129.90 to 85.07 ms. This is approximately 37% and 35% less lookup time, respectively, not total backup time. Prefer the narrower v2 change for future validation; do not merge without verifying actual Monterey behavior and reproducing a benefit on realistic workloads, with strict mutation and metadata checks.
+
+### Larger controlled validation
+
+[Run 51808523395](https://github.com/sclsj/restic/actions/runs/51808523395) completed all three jobs. The exact baseline and v2 binaries were temporarily instrumented identically during CI; the source snapshot acquisition/mount and archive calls were timed separately. The CLI backed up 100,000 regular files, one changed, in narrow (100 files per directory) and wide (100,000 siblings) shapes. Two reversed-order incremental pairs used identical selected content and a pinned repository parent, with one forced control per shape. Selected node metadata and authenticated subtree ID were identical to forced every time. Independent forced restores found zero differences across 101,001 and 100,001 entries respectively; source manifests were unchanged. Ambient ancestor-only timestamp/subtree differences were separately recorded as expected. The comparisons used distinct snapshots of the unchanged source after the one mutation, not one shared mounted snapshot; snapshot acquisition therefore varies.
+
+| Shape / trial | Baseline setup / archive s | V2 setup / archive s | Baseline / V2 peak RSS MB |
+|---|---:|---:|---:|
+| narrow 0 | 1.04 / 16.94 | 11.56 / 7.89 | 99.1 / 102.9 |
+| narrow 1 | 17.90 / 6.48 | 8.03 / 6.73 | 101.8 / 102.4 |
+| wide 0 | 24.22 / 8.81 | 3.88 / 17.39 | 375.7 / 381.5 |
+| wide 1 | 14.20 / 10.72 | 13.94 / 10.22 | 385.1 / 378.4 |
+
+Forced narrow setup/archive/RSS was 2.98 s / 13.45 s / 179.7 MB and wide was 16.12 s / 14.55 s / 370.2 MB. Total measured wall (baseline → candidate) was narrow 19.39 → 20.97 s, 25.70 → 16.14 s; wide 34.60 → 22.98 s, 26.43 → 25.52 s. The archive alone varied significantly on identical workloads. No reliable end-to-end speedup or memory reduction is established. The repeat isolated metadata-filter microbenchmark median was narrow 103.47 → 71.04 ms and wide 113.99 → 91.69 ms. This is a targeted improvement in path lookup work only; a whole-drive speed estimate from it would be misleading.
+
+The separate two hosted macOS 15/26 jobs ran all 20 strategy modes, with existing 723-operation mutation workload and independent forced/restore checks. Guarded walk/native exactly matched forced, with zero byte/link mismatches across 1,539 restored entries. Raw device events still had 51 wrong file contents; events with writer detection missed five; the prior 17 restore metadata discrepancies remain on this pre-metadata-repair branch. Timed archive on macOS 26: walk 232.6 ms, forced 385.5 ms, raw event replay control 311.7 ms (incorrect); macOS 15: 260.9 ms, 391.9 ms, 172.8 ms (incorrect), excluding event acquisition. These are mutation-fixture timings, not the separate 100k CLI workload. The full CLI test did not claim a valid identical FSEvents cursor and therefore did not measure event-only there.
+
+**Conclusion:** keep v2 as an isolated candidate, not an approved production speedup. Do not broaden the lookup shortcut or weaken generation, live identity, or full-tree-walk safety checks. Large changes in snapshot preparation and archive timing dominate the relatively small verified metadata lookup improvement. No claim of Monterey 12.6.7 correctness or performance and no change-proportional subtree proof has been established.
