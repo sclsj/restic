@@ -18,7 +18,7 @@ permissions:
 jobs:
   codespell:
     name: Check for spelling errors
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER == 'groundbox' && 'groundbox-auto-codespell-ubuntu-2604' || 'ubuntu-latest' }}
 
     steps:
       - name: Checkout
