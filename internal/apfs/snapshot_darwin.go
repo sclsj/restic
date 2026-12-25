@@ -524,7 +524,7 @@ func NewSnapshotFS(base fs.FS, handle *SnapshotHandle) *SnapshotFS {
 
 // resolveChecked must never turn an uncovered path into a live filesystem read.
 // When opening a file, keep the generation samples only for this individual open.
-func (s *SnapshotFS) resolveChecked(name string, noFollow bool, file *snapshotFile) (string, error) {
+func (s *SnapshotFS) resolveChecked(name string, noFollow bool, file *snapshotFile, sampleLive bool) (string, error) {
 	abs, err := s.FS.Abs(name)
 	if err != nil {
 		return "", err
@@ -554,7 +554,7 @@ func (s *SnapshotFS) resolveChecked(name string, noFollow bool, file *snapshotFi
 	}
 	// The same no-follow lookup supplies the live device, object ID and generation.
 	// Keep the original mount checks for absent, denied and ambiguous names.
-	if file != nil && noFollow {
+	if file != nil && noFollow && sampleLive {
 		file.live = sampleGeneration(live)
 	}
 	if file == nil || file.live.device != h.sourceDeviceID {
@@ -660,12 +660,12 @@ func (s *SnapshotFS) ArchiveOnlyAncestor(name string) bool {
 // MetadataPath resolves metadata-only platform filters against the immutable
 // source. Never pass a live pathname to a snapshot-specific exclusion filter.
 func (s *SnapshotFS) MetadataPath(name string) (string, error) {
-	// Keep the same per-call source validation as OpenFile. A successful
+	// Keep the pre-existing live Lstat validation for exclusions. A successful
 	// no-follow-any identity query already establishes the frozen device,
 	// so the additional Lstat formerly issued for metadata-only filters
 	// is redundant. Do not cache live or frozen samples across calls.
 	checked := &snapshotFile{deviceID: s.Handle.deviceID, archiveDeviceID: s.Handle.sourceDeviceID}
-	p, err := s.resolveChecked(name, true, checked)
+	p, err := s.resolveChecked(name, true, checked, false)
 	if err != nil {
 		return "", err
 	}
@@ -686,7 +686,7 @@ func (s *SnapshotFS) MetadataPath(name string) (string, error) {
 
 func (s *SnapshotFS) OpenFile(name string, flag int, metadataOnly bool) (fs.File, error) {
 	checked := &snapshotFile{deviceID: s.Handle.deviceID, archiveDeviceID: s.Handle.sourceDeviceID}
-	resolved, err := s.resolveChecked(name, flag&fs.O_NOFOLLOW != 0, checked)
+	resolved, err := s.resolveChecked(name, flag&fs.O_NOFOLLOW != 0, checked, true)
 	if err != nil {
 		return nil, err
 	}
@@ -703,7 +703,7 @@ func (s *SnapshotFS) OpenFile(name string, flag int, metadataOnly bool) (fs.File
 }
 
 func (s *SnapshotFS) Lstat(name string) (*fs.ExtendedFileInfo, error) {
-	resolved, err := s.resolveChecked(name, true, nil)
+	resolved, err := s.resolveChecked(name, true, nil, false)
 	if err != nil {
 		return nil, err
 	}
