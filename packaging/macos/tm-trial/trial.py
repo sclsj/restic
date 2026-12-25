@@ -11,6 +11,7 @@ import plistlib
 import re
 import subprocess as sp
 import sys
+import time
 
 if not (__debug__ and sys.platform == "darwin" and os.geteuid() == 0 and
         os.getenv("RUNNER_ENVIRONMENT") == "github-hosted" and os.getenv("GITHUB_ACTIONS") == "true"
@@ -84,7 +85,7 @@ def backup():
     when = command(tm, "latestbackup", "-t", "-d", target).decode().strip()
     target_snaps = plistlib.loads(command("diskutil", "apfs", "listSnapshots", "-plist", target))
     print("DESTINATION", latest, when, target_snaps.get("Snapshots", []))
-    require(latest.is_absolute() and latest.is_dir(), "missing mounted backup")
+    require(latest.is_absolute(), "missing mounted path")
     stamp = re.search(r"\d{4}-\d{2}-\d{2}-\d{6}", snap["SnapshotName"])
     require(stamp and re.fullmatch(r"\d{4}-\d{2}-\d{2}-\d{6}", when) and
             latest.name == when+".backup", "unknown completion path")
@@ -92,6 +93,25 @@ def backup():
                  and x["SnapshotName"].endswith(".backup")]
     require(len(completed)==1 and completed[0]["SnapshotName"]=="com.apple.TimeMachine."+when+".backup",
             "ambiguous completed destination snapshot")
+    # tmutil can return a mount path before it is visible. If necessary use the
+    # unique new destination snapshot directly, read-only, in the excluded lab.
+    for _ in range(10):
+        try:
+            latest.stat()
+            break
+        except OSError as exc:
+            print("WAIT_MOUNT", exc.errno)
+            time.sleep(1)
+    else:
+        dest_pin = lab/("target-"+tag)
+        dest_pin.mkdir()
+        command("/sbin/mount_apfs", "-o", "ro,nobrowse", "-s", completed[0]["SnapshotName"], target, dest_pin)
+        require(dest_pin.is_mount() and os.statvfs(dest_pin).f_flag & os.ST_RDONLY, "unmounted target pin")
+        print("PIN_ROOT", [p.name for p in dest_pin.iterdir()][:20])
+        latest = dest_pin/(when+".backup")
+    require(latest.is_dir() and os.statvfs(latest).f_flag & os.ST_RDONLY, "no read-only destination")
+    require(inventory(target)[completed[0]["SnapshotUUID"]]["SnapshotXID"] == completed[0]["SnapshotXID"],
+            "destination snapshot lost")
     # Source snapshots are named at capture. The destination is renamed at completion.
     # Require the precise source stable mount and the copy to its in-progress path.
     trace = command("/usr/bin/log", "show", "--last", "22m", "--info", "--style", "compact",
