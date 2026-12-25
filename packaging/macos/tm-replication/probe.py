@@ -1,5 +1,6 @@
 """Hosted-only snapshot replication experiment. Never accept a target from the caller."""
 import collections
+import fcntl
 import ctypes as c
 import json
 import os
@@ -202,6 +203,21 @@ def native(a, b):
     sys.exit("Incomplete native control")
 
 
+def block_map(view, rel):
+    # Test-only F_LOG2PHYS_EXT on small non-sparse controls, one query per block.
+    p = view/"src"/rel
+    assert p.stat().st_size == 65536
+    offsets = []
+    with p.open("rb") as fd:
+        for pos in range(0, 65536, 4096):
+            data = fcntl.fcntl(fd, 65, struct.pack("=Iqq", 0, 4096, pos))
+            _, length, physical = struct.unpack("=Iqq", data)
+            if length < 4096 or physical <= 0:
+                raise ValueError("unavailable layout")
+            offsets.append(physical)
+    return offsets
+
+
 def compare(phase, a, b):
     assert a["SnapshotXID"] < b["SnapshotXID"]
     os.chdir(lab)
@@ -231,8 +247,12 @@ def compare(phase, a, b):
     print("FROZEN_WITNESSES", [k for k,v in controls.items() if all(v)])
     run("/sbin/umount", old)
     run("/sbin/umount", new)
+    replica_identity = {}
     def inspect(label, snap, expected, prev=None):
         device = transfer(label, snap, prev)
+        row = inventory(device)[snap["SnapshotUUID"].upper()]
+        replica_identity[label] = (info(device)["VolumeUUID"], row["SnapshotXID"])
+        print("REPLICA", label, snap["SnapshotUUID"], replica_identity[label])
         view = pin(device, snap, label)
         try:
             got = capture(view)
@@ -243,6 +263,23 @@ def compare(phase, a, b):
                 if set(fields)-{"atime","ctime","birth"}:
                     print("DIFFERENCE", label, json.dumps(name), fields)
             if prev:
+                prior = "seed" if label == "delta" else "delta"
+                retained = inventory(device)[prev["SnapshotUUID"].upper()]
+                print("RETAINED", prior, retained)
+                assert (info(device)["VolumeUUID"], retained["SnapshotXID"]) == replica_identity[prior]
+                earlier = pin(device, prev, "retained-"+prior)
+                try:
+                    assert capture(earlier) == (left if prior == "seed" else right)
+                    for control in ("control-quiet/data", "control-gap/data"):
+                        try:
+                            x, y = (block_map(root, control) for root in (earlier, view))
+                        except (OSError, ValueError) as err:
+                            print("NO_MAP", label, control, str(err))
+                            continue
+                        print("SHARED_BLOCKS", label, control, sum(u==v for u,v in zip(x,y)), len(x))
+                finally:
+                    run("/sbin/umount", earlier)
+            if label == "delta":
                 silent = []
                 for name,(absent,same) in controls.items():
                     if absent and same:
@@ -261,12 +298,21 @@ def compare(phase, a, b):
     fatal = {"type","presence","link","size","target","content"}
     assert not any(set(v)&fatal for v in seed.values()), "base has data errors"
     result = inspect("delta", b, right, a)
-    for snap in (a, b):
+    assert not seed and not result, "metadata or data discrepancy"
+    print("STRICT_RESULT", len(seed), len(result))
+    idle = pin(source, third, "idleSource")
+    idle_expected = capture(idle)
+    run("/sbin/umount", idle)
+    print("IDLE_SOURCE_DIFF", len(scope["check"](right, idle_expected)))
+    assert right == idle_expected, "no identical fixture baseline"
+    idle_errors = inspect("idle", third, idle_expected, b)
+    print("IDLE_RESULT", len(idle_errors))
+    assert not idle_errors
+    for snap in (a, b, third):
         assert inventory(source)[snap["SnapshotUUID"].upper()]["SnapshotXID"] == snap["SnapshotXID"]
     assert capture(pin(source, a, "recheckA")) == left, "source A changed"
     assert capture(pin(source, b, "recheckB")) == right, "source B changed"
-    print("STRICT_RESULT", len(seed), len(result))
-    assert not seed and not result, "metadata or data discrepancy"
+    print("ENDPOINTS_RECHECKED", len(left), len(right))
 
 
 class NoSampling:
@@ -277,6 +323,15 @@ class NoSampling:
 os.chdir(source)
 # Release writers only after both snapshots. Keep the exact A and B UUIDs.
 pairs = []
-mutations.run("mutation", snapshot, lambda *args: pairs.append(args), NoSampling(), lab)
+shots = []
+def endpoint():
+    current = snapshot()
+    shots.append(current)
+    if len(shots) == 2:
+        # Capture C before any writer gets closed after B. Check frozen equality.
+        shots.append(snapshot())
+    return current
+mutations.run("mutation", endpoint, lambda *args: pairs.append(args), NoSampling(), lab)
 pair, = pairs
+_, _, third = shots
 compare(*pair)
