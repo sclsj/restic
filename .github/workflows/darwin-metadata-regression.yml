@@ -25,3 +25,27 @@ jobs:
         run: |
           go build -o "$RUNNER_TEMP/restic" ./cmd/restic
           bash packaging/macos/test-restore-metadata.sh "$RUNNER_TEMP/restic"
+      - name: Checkout old stable reader
+        uses: actions/checkout@v4
+        with:
+          ref: 4a5f3af859ce950fa1249ec2d5679e392a3a2729
+          path: stable-checkout
+      - name: Build old stable reader
+        env:
+          CGO_ENABLED: "1"
+          MACOSX_DEPLOYMENT_TARGET: "12.0"
+        working-directory: stable-checkout
+        run: go build -o "$RUNNER_TEMP/restic-stable" ./cmd/restic
+      - name: Enable Time Machine on disposable host
+        run: |
+          service=system/com.apple.backupd
+          plist=/System/Library/LaunchDaemons/com.apple.backupd.plist
+          sudo -n launchctl enable "$service"
+          if ! sudo -n launchctl print "$service" >/dev/null 2>&1; then
+            sudo -n launchctl bootstrap system "$plist"
+          fi
+          sudo -n launchctl kickstart "$service"
+          sudo -n tmutil localsnapshot
+          sleep 2
+      - name: Verify all 17 attribute cases, APFS snapshot and two-way stable compatibility
+        run: sudo -n env GITHUB_ACTIONS=true bash packaging/macos/test-restore-metadata-snapshot.sh "$RUNNER_TEMP/restic" "$RUNNER_TEMP/restic-stable"
