@@ -66,8 +66,15 @@ static int metadata_flags(const char *path, unsigned int flags) {
     struct stat st;
     if (lstat(path, &st) != 0) return errno;
     if (st.st_flags == flags) return 0;
+    // These describe storage/security state, not ordinary user flags.
+    // Never fabricate that state on a restored inode.
+    const unsigned int state = UF_COMPRESSED | UF_DATAVAULT |
+        SF_FIRMLINK | SF_RESTRICTED | SF_SYNTHETIC;
+    if ((st.st_flags ^ flags) & state) return ENOTSUP;
     if (lchflags(path, flags) != 0) return errno;
-    return 0;
+    // chflags may preserve protected bits instead of reporting an error.
+    if (lstat(path, &st) != 0) return errno;
+    return st.st_flags == flags ? 0 : ENOTSUP;
 }
 */
 import "C"
@@ -132,7 +139,7 @@ func nodeRestoreFinalAttributes(node *data.Node, path string) error {
 	// Enabling immutable or append-only flags on the first hardlink would
 	// prevent the restorer from completing subsequent alias creation.
 	// Refuse those flags rather than silently claim successful preservation.
-	if node.Links > 1 && m.Flags & 0x00060006 != 0 { return fmt.Errorf("cannot safely restore restrictive flags on hardlinked file %q", path) }
-	if e := C.metadata_flags(cpath, C.uint(m.Flags)); e != 0 { return fmt.Errorf("restore flags %q: %w", path, syscall.Errno(e)) }
+	if node.Links > 1 && m.Flags & 0x00160006 != 0 { return fmt.Errorf("cannot safely restore restrictive flags on hardlinked file %q", path) }
+	if e := C.metadata_flags(cpath, C.uint(m.Flags)); e != 0 { return fmt.Errorf("restore flags %q (requested %#x; possible unsupported storage/security flags): %w", path, m.Flags, syscall.Errno(e)) }
 	return nil
 }
