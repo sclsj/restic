@@ -1,6 +1,8 @@
 package apfs
 
 import (
+	"fmt"
+	"time"
 	"os"
 	"path/filepath"
 	"syscall"
@@ -90,5 +92,53 @@ func TestSnapshotNoFollowBoundaries(t *testing.T) {
 	}
 	if got := sampleGeneration(filepath.Join(live, "file") + "\x00extra"); got != (generationSample{}) {
 		t.Fatal("NUL truncation")
+	}
+}
+
+func TestFilterMetadataLookupParity(t *testing.T) {
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil { t.Fatal(err) }
+	live, frozen := filepath.Join(root, "live"), filepath.Join(root, "frozen")
+	for _, p := range []string{live, frozen} {
+		if err := os.Mkdir(p, 0700); err != nil { t.Fatal(err) }
+	}
+	var st syscall.Stat_t
+	if err := syscall.Stat(root, &st); err != nil { t.Fatal(err) }
+	h := &SnapshotHandle{VolumePath: live, MountPoint: frozen, deviceID: uint64(st.Dev), sourceDeviceID: uint64(st.Dev)}
+	source := NewSnapshotFS(fs.NewLocal(), h)
+	old := func(name string) (string,error) {
+		p,err:=source.resolveChecked(name,true,nil,false)
+		if err!=nil{return "",err}
+		fi,err:=source.FS.Lstat(p)
+		if err!=nil{return "",err}
+		if fi.DeviceID!=source.Handle.deviceID {return "",fmt.Errorf("apfs: metadata outside snapshot")}
+		return p,nil
+	}
+	for _, width := range []int{100,10000} {
+		var paths []string
+		for i:=0;i<10000;i++ {
+			dir:=fmt.Sprintf("w%d/d%d",width,i/width)
+			if i%width==0 {
+				for _, p:=range []string{live,frozen} {if err:=os.MkdirAll(filepath.Join(p,dir),0700);err!=nil{t.Fatal(err)}}
+			}
+			name:=filepath.Join(dir,fmt.Sprintf("file-%06d",i))
+			for _,p:=range []string{live,frozen} {if err:=os.WriteFile(filepath.Join(p,name),[]byte("x"),0600);err!=nil{t.Fatal(err)}}
+			paths=append(paths,filepath.Join(live,name))
+		}
+		// Validate all resolved names before timing; same-volume synthetic fixture
+		// exercises the path-resolution cost without changing any backup decision.
+		for _,p:=range paths{
+			a,e:=old(p);b,f:=source.MetadataPath(p)
+			if e!=nil||f!=nil||a!=b {t.Fatalf("lookup parity failed %q: %s %v != %s %v",p,a,e,b,f)}
+		}
+		for round:=0;round<4;round++ {
+			order:=[]struct{name string;fn func(string)(string,error)}{{"baseline",old},{"candidate",source.MetadataPath}}
+			if round%2==1 {order[0],order[1]=order[1],order[0]}
+			for _,mode:=range order {
+				start:=time.Now()
+				for _,p:=range paths{if _,err:=mode.fn(p);err!=nil{t.Fatal(err)}}
+				fmt.Printf("FILTER_LOOKUP width=%d round=%d mode=%s paths=%d ms=%.3f\n",width,round,mode.name,len(paths),float64(time.Since(start))/1e6)
+			}
+		}
 	}
 }
