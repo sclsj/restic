@@ -7,6 +7,7 @@ from pathlib import Path
 import plistlib
 import re
 import struct
+import signal
 import subprocess as sp
 import sys
 import tempfile
@@ -131,7 +132,7 @@ def pin(device, snap, label):
 
 def transfer(label, end, previous=None):
     dst = replica()
-    args = ["/usr/sbin/asr", "restore", "--source", str(source), "--target", dst,
+    args = ["/usr/sbin/asr", "restore", "--source", "/dev/"+srcdev, "--target", dst,
             "--useReplication", "--erase", "--noprompt", "--verbose",
             "--toSnapshot", end["SnapshotUUID"]]
     assert end["SnapshotUUID"].upper() in inventory(source)
@@ -145,13 +146,25 @@ def transfer(label, end, previous=None):
     print("BEGIN_ASR", label, args)
     start = time.monotonic()
     before = image.stat().st_blocks*512
-    proc = sp.Popen(["/usr/bin/time", "-l", *args], cwd=lab, stdin=sp.DEVNULL)
+    proc = sp.Popen(["/usr/bin/time", "-l", *args], cwd=lab, stdin=sp.DEVNULL, start_new_session=True)
     high = before
+    check = 15
     while proc.poll() is None:
-        high = max(high, image.stat().st_blocks*512)
-        if time.monotonic()-start > 420:
+        elapsed = time.monotonic()-start
+        if elapsed > 180:
+            print("ASR_TIMEOUT", label, elapsed, flush=True)
+            os.killpg(proc.pid, signal.SIGTERM)
             sys.exit("ASR exceeded hosted budget")
-        time.sleep(.05)
+        if elapsed > check:
+            print("PENDING", label, elapsed, flush=True)
+            check += 45
+            try:
+                samples = sp.check_output(["ps","-ax","-o","pid,ppid,state,etime,time,comm"], timeout=5)
+                for line in samples.decode().splitlines():
+                    if line.endswith(("/asr", "/time", "/diskmanagementd")): print(line)
+            except sp.SubprocessError as e: print("ps", repr(e))
+        time.sleep(.2)
+        high = max(high, image.stat().st_blocks*512)
     print("ASR", label, "rc", proc.returncode, "wall_s", round(time.monotonic()-start, 3),
           "start_alloc", before, "end_alloc", image.stat().st_blocks*512, "sampled_high", high)
     assert proc.returncode == 0
@@ -207,6 +220,17 @@ def compare(phase, a, b):
         return data
     left, right = capture(old), capture(new)
     assert left.keys() != right.keys()
+    def identity(s):
+        return (s.st_ino, s.st_size, s.st_mtime_ns, s.st_ctime_ns)
+    controls = {}
+    for name in sorted(left.keys() & right.keys()):
+        if left[name].get("content") == right[name].get("content") or "content" not in right[name]:
+            continue
+        x, y = [(root/"src"/name).lstat() for root in (old, new)]
+        controls[name] = changed is not None and y.st_ino not in changed, identity(x) == identity(y)
+    print("FROZEN_WITNESSES", [k for k,v in controls.items() if all(v)])
+    run("/sbin/umount", old)
+    run("/sbin/umount", new)
     def inspect(label, snap, expected, prev=None):
         device = transfer(label, snap, prev)
         view = pin(device, snap, label)
@@ -220,13 +244,7 @@ def compare(phase, a, b):
                     print("DIFFERENCE", label, json.dumps(name), fields)
             if prev:
                 silent = []
-                for name in sorted(left.keys() & right.keys()):
-                    if left[name].get("content") == right[name].get("content"):
-                        continue
-                    x, y = [(root/"src"/name).lstat() for root in (old, new)]
-                    identity = lambda s: (s.st_ino, s.st_size, s.st_mtime_ns, s.st_ctime_ns)
-                    absent = changed is not None and y.st_ino not in changed
-                    same = identity(x) == identity(y)
+                for name,(absent,same) in controls.items():
                     if absent and same:
                         silent.append(name)
                     if absent or name.startswith(("sqlite/", "sparse-punch", "flush-", "control-gap")):
@@ -245,7 +263,8 @@ def compare(phase, a, b):
     result = inspect("delta", b, right, a)
     for snap in (a, b):
         assert inventory(source)[snap["SnapshotUUID"].upper()]["SnapshotXID"] == snap["SnapshotXID"]
-    assert capture(old) == left and capture(new) == right, "source changed"
+    assert capture(pin(source, a, "recheckA")) == left, "source A changed"
+    assert capture(pin(source, b, "recheckB")) == right, "source B changed"
     print("STRICT_RESULT", len(seed), len(result))
     assert not seed and not result, "metadata or data discrepancy"
 
@@ -256,4 +275,8 @@ class NoSampling:
 
 
 os.chdir(source)
-mutations.run("mutation", snapshot, compare, NoSampling(), lab)
+# Release writers only after both snapshots. Keep the exact A and B UUIDs.
+pairs = []
+mutations.run("mutation", snapshot, lambda *args: pairs.append(args), NoSampling(), lab)
+pair, = pairs
+compare(*pair)

@@ -8,7 +8,7 @@ permissions:
 jobs:
   replicate:
     runs-on: macos-15
-    timeout-minutes: 22
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
         with:
@@ -39,3 +39,8 @@ jobs:
           diskutil info /Volumes/TMProbeSource
           cd "$RUNNER_TEMP"
           sudo -n env GITHUB_ACTIONS=true RESTIC_EPHEMERAL_MAC=1 RUNNER_ENVIRONMENT=github-hosted RUNNER_TEMP="$RUNNER_TEMP" GITHUB_RUN_ID="$GITHUB_RUN_ID" "$(command -v python3)" -u "$GITHUB_WORKSPACE/packaging/macos/tm-replication/probe.py"
+
+      - name: Read ASR progress from the disposable VM
+        if: always()
+        run: |
+          sudo -n /usr/bin/log show --last 10m --style compact --info --predicate 'process == "asr"' | tail -100
