@@ -1,0 +1,47 @@
+name: Source-only APFS stream and range audit
+on:
+  push:
+    branches: [test/tm-apfs-path-evidence-20261224]
+    paths: [.github/workflows/tm-stream.yml, 'packaging/macos/tm-stream/**']
+permissions:
+  contents: read
+jobs:
+  measure:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-26]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 13
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Measure and audit source-side APFS records on an isolated volume
+        shell: bash
+        run: |
+          set -eu -o pipefail
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$GITHUB_REPOSITORY" = sclsj/restic
+          test "$GITHUB_REF" = refs/heads/test/tm-apfs-path-evidence-20261224
+          sw_vers
+          uname -m
+          shasum -a 256 /usr/sbin/asr
+          otool -tvV /usr/sbin/asr | grep 'stub for: _APFSStream' || true
+          python3 packaging/macos/tm-lab/instrument.py
+          ulimit -c 0
+          sudo -n launchctl enable system/com.apple.backupd
+          sudo -n launchctl print system/com.apple.backupd >/dev/null || sudo -n launchctl bootstrap system /System/Library/LaunchDaemons/com.apple.backupd.plist
+          sudo -n launchctl kickstart system/com.apple.backupd
+          test ! -e /Volumes/DeltaLabSource
+          container=$(diskutil info -plist /System/Volumes/Data | plutil -extract APFSContainerReference raw -)
+          [[ "$container" =~ ^disk[0-9]+$ ]]
+          sudo -n diskutil apfs addVolume "$container" APFS DeltaLabSource -quota 2g
+          test -d /Volumes/DeltaLabSource
+          diskutil info /Volumes/DeltaLabSource
+          cd "$RUNNER_TEMP"
+          sudo -n env GITHUB_ACTIONS=true GITHUB_REPOSITORY="$GITHUB_REPOSITORY" GITHUB_REF="$GITHUB_REF" RESTIC_EPHEMERAL_MAC=1 RUNNER_ENVIRONMENT=github-hosted RUNNER_TEMP="$RUNNER_TEMP" GITHUB_RUN_ID="$GITHUB_RUN_ID" "$(command -v python3)" -u "$GITHUB_WORKSPACE/packaging/macos/tm-stream/probe.py"
+
