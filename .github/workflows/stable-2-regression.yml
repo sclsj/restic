@@ -1,0 +1,147 @@
+name: Stable 2 frozen source regression
+on:
+  push:
+    branches: [test/stable-2-regression]
+    paths: [packaging/macos/regression/campaign.json]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+      candidate: ${{ steps.plan.outputs.candidate }}
+      fixtures: ${{ steps.plan.outputs.fixtures }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - id: plan
+        run: |
+          bash -n packaging/macos/regression/run.sh
+          python3 packaging/macos/regression/test_matrix.py
+          python3 packaging/macos/regression/matrix.py plan >> "$GITHUB_OUTPUT"
+
+  release-checks:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Require the complete release checks for the same commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CANDIDATE: ${{ needs.plan.outputs.candidate }}
+        run: |
+          set -eo pipefail
+          python3 packaging/macos/regression/evidence.py | tee -a "$GITHUB_STEP_SUMMARY"
+
+  fuzz:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.plan.outputs.candidate }}
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Test page validation and reuse rules under the race detector
+        run: |
+          set -eo pipefail
+          mkdir -p "$RUNNER_TEMP/reports"
+          go test -race -count=1 -v -run '^(TestNative|TestBootstrap|TestAuthenticatedAPFSDiffBaseline|FuzzNativePage)' ./internal/apfs ./internal/archiver ./internal/repository ./cmd/restic 2>&1 | tee "$RUNNER_TEMP/reports/race.log"
+      - name: Exercise the native change parser with random inputs
+        if: "!cancelled()"
+        run: |
+          set -eo pipefail
+          go test -run='^$' -fuzz='^FuzzNativePage$' -fuzztime=120s -parallel=2 ./internal/apfs 2>&1 | tee "$RUNNER_TEMP/reports/fuzz.log"
+          grep -q 'execs:' "$RUNNER_TEMP/reports/fuzz.log"
+      - name: Check Linux and Mac builds without cgo
+        if: "!cancelled()"
+        run: |
+          for arch in arm64 amd64; do
+            GOOS=darwin GOARCH="$arch" CGO_ENABLED=0 go build -o "$RUNNER_TEMP/restic-$arch" ./cmd/restic
+          done
+          CGO_ENABLED=0 go build -o "$RUNNER_TEMP/restic" ./cmd/restic
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: parser-evidence
+          path: |
+            ${{ runner.temp }}/reports/
+            internal/apfs/testdata/fuzz/FuzzNativePage/
+          retention-days: 30
+
+  compare:
+    needs: plan
+    name: ${{ matrix.scenario }} / ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 355
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    env:
+      CANDIDATE: ${{ needs.plan.outputs.candidate }}
+      FIXTURES: ${{ needs.plan.outputs.fixtures }}
+      SCENARIO: ${{ matrix.scenario }}
+      MACOSX_DEPLOYMENT_TARGET: "12.0"
+      CGO_ENABLED: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: packaging/macos/regression
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.CANDIDATE }}
+          path: candidate
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.FIXTURES }}
+          path: fixtures
+          persist-credentials: false
+          sparse-checkout: |
+            internal/archiver
+            packaging/macos
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: candidate/go.mod
+          cache-dependency-path: candidate/go.sum
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Compare three strategies on the same two snapshots
+        timeout-minutes: 345
+        run: bash packaging/macos/regression/run.sh
+      - name: Preserve completed and partial measurements
+        if: always()
+        run: |
+          out="$RUNNER_TEMP/native-results"
+          mkdir -p "$out"
+          sudo -n chown -R "$(id -u):$(id -g)" "$out"
+          if test -d "$RUNNER_TEMP/profiles"; then
+            sudo -n cp -R "$RUNNER_TEMP/profiles" "$out/"
+            sudo -n chown -R "$(id -u):$(id -g)" "$out/profiles"
+          fi
+          printf 'Source %s on %s\n' "$CANDIDATE" "$RUNNER_OS" >> "$GITHUB_STEP_SUMMARY"
+          if test -f "$out/result.log"; then
+            grep -E '^(NATIVE |FINISHED |RESULT |RESTORE |COUNTS |DARWIN_METADATA_OK |UNSUPPORTED |PAIR )' "$out/result.log" | cut -c1-210 >> "$GITHUB_STEP_SUMMARY" || true
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: stable2-${{ matrix.os }}-${{ matrix.scenario }}
+          path: ${{ runner.temp }}/native-results/
+          if-no-files-found: error
+          retention-days: 30

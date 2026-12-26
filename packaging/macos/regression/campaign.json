@@ -1,0 +1,13 @@
+{
+  "candidate": "93aaf3088e1984797d4bf9e8ee6331d33bd308b5",
+  "fixtures": "7c7a0a6adc796738d3608e971a39f3c2ff2c8358",
+  "macos-15": ["mutation-fuzz-571", "writers-series", "parallel-10000"],
+  "macos-26": [
+    "mutation-fuzz-571", "writers-series", "parallel-2000000",
+    "short", "short-single", "long", "locality", "mixed", "2tib",
+    "growth-short", "growth-long", "legacy-pilot", "scale-100000", "scale-500000",
+    "volume-short", "volume-long", "scale-10000000", "scale-10000000-paced",
+    "legacy-append", "legacy-large", "legacy-metadata", "legacy-minimal", "legacy-mixed",
+    "volume-short-warm", "volume-long-warm"
+  ]
+}

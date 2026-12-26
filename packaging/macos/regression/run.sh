@@ -1,0 +1,48 @@
+#!/bin/bash
+set -euo pipefail
+test "$RUNNER_ENVIRONMENT" = github-hosted
+test "$RUNNER_OS" = macOS
+test "$RUNNER_ARCH" = ARM64
+out="$RUNNER_TEMP/native-results"
+mkdir -p "$out"
+test "$(git -C candidate rev-parse HEAD)" = "$CANDIDATE"
+test "$(git -C fixtures rev-parse HEAD)" = "$FIXTURES"
+printf '%s\n' "$CANDIDATE" "$FIXTURES" "$SCENARIO" >"$out/revisions.txt"
+sw_vers | tee -a "$out/revisions.txt"
+(
+  cd candidate
+  go build -o "$RUNNER_TEMP/matrix-cli" ./cmd/restic
+  # Only test files enter the package. Build the production CLI first.
+  cp ../fixtures/internal/archiver/{apfs_workload,matrix_selection,native_matrix_fixtures,strategy_matrix}_darwin_test.go internal/archiver/
+  go test -c -o "$RUNNER_TEMP/native.test" ./internal/archiver
+  "$RUNNER_TEMP/native.test" -test.run '^TestVolumeParts$' -test.v | tee "$out/partition.log"
+  grep -q '^--- PASS: TestVolumeParts' "$out/partition.log"
+)
+clang -O2 -dynamiclib -framework CoreServices -framework CoreFoundation fixtures/packaging/macos/mapping-probe.c -o "$RUNNER_TEMP/mapping.dylib"
+sudo -n launchctl enable system/com.apple.backupd
+if ! sudo -n launchctl print system/com.apple.backupd >/dev/null; then
+  sudo -n launchctl bootstrap system /System/Library/LaunchDaemons/com.apple.backupd.plist
+fi
+sudo -n launchctl kickstart system/com.apple.backupd
+profiles="$PWD/fixtures/packaging/macos/profiles"
+profile="$SCENARIO"
+scale=control
+driver=native_matrix.py
+case "$profile" in
+  short|short-single|long) driver=run.py ;;
+  volume-*) driver=run.py; scale=volume; profile=${profile#volume-}; profile=${profile%-warm} ;;
+  writers-series) driver=writer_series.py ;;
+  parallel-*) driver=multi_writer.py; profile=${profile#parallel-} ;;
+esac
+# The old short/long driver also ran a pre-fix build under the bare case names.
+# A distinct control label runs only this candidate. Volume names select warm vs first.
+label="$SCENARIO"
+if [[ "$scale" == control && "$driver" == run.py ]]; then label="control-$SCENARIO"; fi
+py="$(command -v python3)"
+sudo -n env RESTIC_EPHEMERAL_MAC=1 GITHUB_ACTIONS=true RUNNER_TEMP="$RUNNER_TEMP" \
+  STRATEGIES=walk+native GOMEMLIMIT=3GiB SCENARIO="$label" MEASURED_SCALE="$scale" \
+  NATIVE_RUN=1 MEASURED_MINUTES=330 MATRIX_PYTHON="$py" \
+  MATRIX_VERIFY="$PWD/candidate/packaging/macos/check-darwin-metadata.py" \
+  MUTATION_VERIFIER="$profiles/verify_mutations.py" \
+  /usr/bin/time -l "$py" -u "$profiles/$driver" "$profile" 2>&1 | tee "$out/result.log"
+"$py" packaging/macos/regression/matrix.py "$SCENARIO" "$out/result.log"
