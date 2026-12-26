@@ -304,21 +304,15 @@ func mkfifo(path string, mode uint32) (err error) {
 func NodeRestoreMetadata(node *data.Node, path string, warn func(msg string), xattrSelectFilter func(xattrName string) bool, ownershipByName bool) error {
 	err := nodeRestoreMetadata(node, path, warn, xattrSelectFilter, ownershipByName)
 	if err != nil {
-		// It is common to have permission errors for folders like /home
-		// unless you're running as root, so ignore those.
-		if _, darwinMetadata := node.GenericAttributes[data.TypeDarwinFileMetadata]; !darwinMetadata && os.Geteuid() > 0 && errors.Is(err, os.ErrPermission) {
-			debug.Log("not running as root, ignoring permission error for %v: %v",
-				path, err)
-			return nil
+		// Non-root restores commonly cannot take ownership of files or change permissions on existing directories.
+		if os.Geteuid() <= 0 || !errors.Is(err, os.ErrPermission) {
+			debug.Log("restoreMetadata(%s) error %v", path, err)
+			return err
 		}
-		debug.Log("restoreMetadata(%s) error %v", path, err)
+		debug.Log("not running as root, ignoring permission error for %v: %v", path, err)
 	}
 
-	if err != nil {
-		return err
-	}
-	// Apply ACLs and restrictive flags only after standard restoration has
-	// succeeded; errors from final attributes must never be suppressed.
+	// Even after an ignored ownership error, apply final attributes and report any failure, including permission errors.
 	return nodeRestoreFinalAttributes(node, path)
 }
 

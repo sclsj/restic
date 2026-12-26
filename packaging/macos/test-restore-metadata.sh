@@ -1,5 +1,6 @@
 #!/bin/bash
 set -euo pipefail
+checker="$(cd "$(dirname "$0")" && pwd)/check-darwin-metadata.py"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 export RESTIC_PASSWORD=synthetic-metadata
@@ -15,9 +16,10 @@ ln -s dir/data "$tmp/source/alias"
 chmod +a "everyone allow read,readattr" "$tmp/source/dir/data"
 chmod +a "everyone allow list,readattr" "$tmp/source/dir"
 chflags hidden,nodump "$tmp/source/dir/data"
-touch -h -t 202012251234 "$tmp/source/alias"
+python3 "$checker" --seed source/alias source/dir/data source/dir
 "$bin" backup source
-"$bin" restore latest --target "$tmp/restore"
+"$bin" restore latest --target "$tmp/restore" --verify
+python3 "$checker" source restore/source
 python3 - "$tmp/source" "$tmp/restore/source" <<'PY'
 import os, subprocess, sys
 from pathlib import Path
@@ -26,7 +28,6 @@ for name in ("dir","dir/data","alias","hardlink"):
     x,y=a/name,b/name
     xs,ys=x.lstat(),y.lstat()
     assert xs.st_flags==ys.st_flags,(name,xs.st_flags,ys.st_flags)
-    assert xs.st_birthtime==ys.st_birthtime,(name,xs.st_birthtime,ys.st_birthtime)
     assert xs.st_mtime_ns==ys.st_mtime_ns,(name,xs.st_mtime_ns,ys.st_mtime_ns)
     def acl(p):
         return subprocess.check_output(["/bin/ls","-led",p],text=True).splitlines()[1:]

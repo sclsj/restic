@@ -1,6 +1,7 @@
 #!/bin/bash
 # Runs only on disposable GitHub-hosted macOS (creates local snapshots).
 set -euo pipefail
+checker="$(cd "$(dirname "$0")" && pwd)/check-darwin-metadata.py"
 test "$GITHUB_ACTIONS" = true
 test "$(id -u)" = 0
 BIN="$1"
@@ -41,9 +42,11 @@ for i,flag in enumerate((0x8000,0x8000,0x8000,1,8,0x10000,0x40)):
     assert os.lstat(path).st_flags == flag,(path,os.lstat(path).st_flags)
 PY
 for i in $(seq 0 7); do touch -h -t 202012251234 "src/link-$i"; done
+python3 "$checker" --seed src/link-0 src/acl-file/data src/acl-dir
 sleep 2
 backup
 "$BIN" restore latest --target "$ROOT/new" --verify
+python3 "$checker" src new/src
 "$OLD" restore latest --target "$ROOT/new-with-old" --verify
 cmp src/acl-file/data new-with-old/src/acl-file/data
 python3 - <<'PY'
@@ -64,7 +67,6 @@ for x in [a,*a.rglob('*')]:
     y=b/x.relative_to(a)
     xs,ys=x.lstat(),y.lstat()
     assert stat.S_IFMT(xs.st_mode)==stat.S_IFMT(ys.st_mode),x
-    assert xs.st_birthtime==ys.st_birthtime,(x,xs.st_birthtime,ys.st_birthtime)
     if x.is_symlink(): assert os.readlink(x)==os.readlink(y)
     elif x.is_file(): assert x.read_bytes()==y.read_bytes()
 assert (b/'acl-file/data').stat().st_ino==(b/'hardlink').stat().st_ino
