@@ -137,7 +137,7 @@ func (c *DataCoverage) resolve(ctx context.Context, req ResolveRequest, prev Dat
 		req.ForceFullScan = true
 	}
 	req.InvalidateCacheMarkers = excludeCaches
-	plan := ResolveIncrementalPlan(ctx, req, deps)
+	plan := resolveHistory(ctx, req, deps)
 	if scheduled {
 		plan.Reason = fmt.Sprintf("periodic full read after %d accelerated backups", maxIncrements)
 	} else if prev.Recheck == nil && !req.HasParentSnapshot {
@@ -160,5 +160,5 @@ func (c *DataCoverage) resolve(ctx context.Context, req ResolveRequest, prev Dat
 			plan.DirtyIndex.addEntry(DirtyEntry{Path: p, MustScanSubDirs: true})
 		}
 	}
-	return plan
+	return finishPlan(req, plan)
 }

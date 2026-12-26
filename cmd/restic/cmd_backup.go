@@ -967,10 +967,11 @@ func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, te
 			SourceBoundary:    apfsCursorBound,
 			SourceVolumeUUID:  apfsCursorVolumeUUID,
 			SavedCursor:       savedCursor,
+			AllowMetadataUpgrade: apfsHandle != nil && opts.FSEventsBootstrapWAL == "" && strictParentScope(opts, canonicalTargets, parentSnapshot),
 		}
 		if dataEvents {
 			fseventsPlan = dataCoverage.ResolveDataVolume(ctx, request, dataBaseline, opts.ExcludeCaches)
-			if fseventsPlan.DirtyIndex != nil && !dataCoverage.Unchanged(fseventsPlan.VolumeUUID) {
+			if (fseventsPlan.DirtyIndex != nil || fseventsPlan.ParentInvalidations != nil) && !dataCoverage.Unchanged(fseventsPlan.VolumeUUID) {
 				fseventsCoverageOK = false
 				apfsCursorBound = 0
 			}
@@ -989,6 +990,10 @@ func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, te
 			fseventsPlan.ShouldCommitID=0
 		}
 		fseventsDirtyIndex = fseventsPlan.DirtyIndex
+		if fseventsPlan.ParentInvalidations != nil {
+			bootstrapParent = true
+			bootstrapInvalidations = fseventsPlan.ParentInvalidations
+		}
 		if dataEvents && missingBaseline && fseventsCoverageOK && fseventsPlan.NextCursor != 0 &&
 			fseventsDirtyIndex == nil && canBootstrapParent(opts, targets, parentSnapshot) {
 			bootstrapParent = true
@@ -1069,7 +1074,7 @@ func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, te
 			if cacheDir=="" {if c,e:=os.UserCacheDir();e==nil{cacheDir=filepath.Join(c,"restic","apfs-diff")}}
 			if cacheDir!="" && snapshotDiffVolume!="" {
 				snapshotDiffPath=filepath.Join(cacheDir,"restic-apfs-diff-"+repo.Config().ID.String()+"-"+snapshotDiffSelection+".enc")
-				if !opts.Force && fseventsDirtyIndex==nil && parentSnapshot!=nil && parentSnapshot.ID()!=nil {
+				if !opts.Force && !bootstrapParent && fseventsDirtyIndex==nil && parentSnapshot!=nil && parentSnapshot.ID()!=nil {
 					var base fsevents.CursorState
 					if err:=json.Unmarshal(repo.LoadAPFSDiffBaseline(snapshotDiffPath,snapshotDiffSelection),&base);err!=nil {base=fsevents.CursorState{}}
 					if apfs.SnapshotDiffBaselineMatches(base,parentSnapshot.ID().String(),snapshotDiffSelection,snapshotDiffVolume) && base.APFSSnapshotUUID!=apfsHandle.UUID {
@@ -1472,8 +1477,11 @@ func useDataEvents(opts BackupOptions, targets []string, resume string) bool {
 // Require an exact parent scope even if the caller manually selected a
 // snapshot or relaxed the usual host/path grouping. Every path is visited.
 func canBootstrapParent(opts BackupOptions, targets []string, parent *data.Snapshot) bool {
-	return opts.FSEventsBootstrap && useDataEvents(opts, targets, "") &&
-		!opts.Force && !opts.IgnoreInode && !opts.IgnoreCtime && !opts.RequireResume &&
+	return opts.FSEventsBootstrap && useDataEvents(opts, targets, "") && strictParentScope(opts, targets, parent)
+}
+
+func strictParentScope(opts BackupOptions, targets []string, parent *data.Snapshot) bool {
+	return !opts.Force && !opts.WithAtime && !opts.IgnoreInode && !opts.IgnoreCtime && !opts.RequireResume &&
 		parent != nil && parent.Tree != nil && !parent.Tree.IsNull() && parent.ID() != nil &&
 		!parent.ID().IsNull() && opts.Host != "" && parent.Hostname == opts.Host && slices.Equal(parent.Paths, targets)
 }

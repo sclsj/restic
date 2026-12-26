@@ -73,3 +73,47 @@ assert (b/'acl-file/data').stat().st_ino==(b/'hardlink').stat().st_ino
 print('METADATA_17_AND_COMPATIBILITY_OK')
 PY
 "$BIN" check --read-data
+
+# Stable 1 cannot record these attributes. Leave the source untouched between versions and require a fresh tree even with --skip-if-unchanged.
+export RESTIC_REPOSITORY="$ROOT/upgrade-repo"
+export RESTIC_CACHE_DIR="$ROOT/upgrade-cache"
+mkdir -p quiet/nested
+printf 'quiet data\n' > quiet/nested/data
+printf 'other data\n' > quiet/nested/other
+chmod +a "everyone allow read,readattr" quiet/nested/data
+chflags hidden quiet/nested/other
+ln -s data quiet/nested/link
+python3 "$checker" --seed quiet/nested/data quiet/nested/link quiet/nested
+"$OLD" init
+upgrade_backup() {
+    sleep 3
+    "$1" backup --use-fs-snapshot --use-fsevents --fsevents-autostart=false --resume=false --no-scan --exclude-tm-excluded=false --one-file-system --skip-if-unchanged quiet
+}
+check_cursor() {
+    python3 - "$RESTIC_CACHE_DIR" "$1" "$2" "$BIN" <<'PY'
+import json, subprocess, sys
+from pathlib import Path
+cache,version,count,cli=sys.argv[1:]
+cursor,=Path(cache).glob("restic-fsevents-cursor-*.json")
+saved=json.loads(cursor.read_bytes())
+snaps=json.loads(subprocess.check_output([cli,"snapshots","--json"]))
+assert len(snaps)==int(count),snaps
+assert saved["baseline_version"]==int(version) and saved["event_id"]>0,saved
+assert saved["snapshot_id"]==max(snaps,key=lambda s:s["time"])["id"],saved
+print("UPGRADE_CURSOR_OK",version,saved["mode"],count)
+PY
+}
+upgrade_backup "$OLD"
+check_cursor 5 1
+upgrade_backup "$BIN" | tee upgrade.log
+grep -F 'fsevents [parent-scan]: refreshing Darwin metadata' upgrade.log
+grep -E 'fsevents bootstrap: [1-9][0-9]* files reused' upgrade.log
+check_cursor 6 2
+"$BIN" restore latest --target "$ROOT/upgraded" --verify
+python3 "$checker" quiet upgraded/quiet
+cmp quiet/nested/data upgraded/quiet/nested/data
+cmp quiet/nested/other upgraded/quiet/nested/other
+upgrade_backup "$BIN" | tee after-upgrade.log
+grep -F 'fsevents [disk-history]' after-upgrade.log
+"$BIN" check --read-data
+echo STABLE_METADATA_UPGRADE_OK

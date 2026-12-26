@@ -49,6 +49,24 @@ func TestDeviceHistoryCoverage(t *testing.T) {
 	if !p.DirtyIndex.ShouldSkipDir(apfsDataVolumePrefix + "/Users/u/clean") {
 		t.Fatal("unrelated sibling rescanned")
 	}
+	req.AllowMetadataUpgrade = true
+	prev.Cursor.BaselineVersion = 5
+	upgrade := resolve()
+	if upgrade.Mode != ModeParentScan || upgrade.DirtyIndex != nil || upgrade.ParentInvalidations == nil {
+		t.Fatalf("expected upgrade walk: %+v", upgrade)
+	}
+	for _, path := range []string{"/Volumes/current/file", "/Volumes/removed/file", "/Users/u/old-cache/deep", "/Users/u/cache/child", "/Users/u/cloud2/item"} {
+		if upgrade.ParentInvalidations.ShouldSkipDir(path) {
+			t.Errorf("upgrade missed %s", path)
+		}
+	}
+	prev.Recheck["relative"] = true
+	if invalid := resolve(); invalid.Mode != ModeFullScanFallback || invalid.ParentInvalidations != nil {
+		t.Fatalf("invalid upgrade dependency: %+v", invalid)
+	}
+	delete(prev.Recheck, "relative")
+	prev.Cursor.BaselineVersion = BaselineVersion
+	req.AllowMetadataUpgrade = false
 	c.RecheckParent(apfsDataVolumePrefix + "/.fseventsd")
 	c.RecheckParent(apfsDataVolumePrefix + "/Users/u/cloud/x")
 	c.RecheckCache(apfsDataVolumePrefix + "/Users/u/cache")

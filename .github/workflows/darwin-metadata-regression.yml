@@ -51,6 +51,7 @@ jobs:
         run: |
           test "$RUNNER_ENVIRONMENT" = github-hosted
           go build -o "$RUNNER_TEMP/restic" ./cmd/restic
+          go test ./internal/fsevents -run '^Test(MetadataUpgrade|DeviceHistoryCoverage)$'
           go test ./internal/fs -run '^TestNodeRestore'
           bash packaging/macos/test-restore-metadata.sh "$RUNNER_TEMP/restic"
       - name: Check non-root restores and Darwin without cgo
