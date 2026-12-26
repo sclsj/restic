@@ -1,0 +1,42 @@
+name: Stable 2 synthetic missing change signals
+on:
+  push:
+    branches: [test/stable-2-regression]
+    paths:
+      - .github/workflows/stable-2-evidence.yml
+      - packaging/macos/regression/testdata/silent_evidence_test.go
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  model:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - id: revision
+        run: echo "sha=$(jq -er .candidate packaging/macos/regression/campaign.json)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.revision.outputs.sha }}
+          path: candidate
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: candidate/go.mod
+          cache-dependency-path: candidate/go.sum
+      - name: Inject equal observations over two byte streams and check published data
+        run: |
+          set -euo pipefail
+          cp packaging/macos/regression/testdata/silent_evidence_test.go candidate/internal/archiver/
+          cd candidate
+          go test -count=1 -v -run '^TestSilentEvidenceModel$' ./internal/archiver 2>&1 | tee "$RUNNER_TEMP/model.log"
+          grep -q '^--- PASS: TestSilentEvidenceModel' "$RUNNER_TEMP/model.log"
+          grep -E 'EVIDENCE |NEGATIVE CONTROL' "$RUNNER_TEMP/model.log" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: synthetic-evidence
+          path: ${{ runner.temp }}/model.log
