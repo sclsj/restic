@@ -1,0 +1,154 @@
+name: Darwin metadata regression
+on:
+  push:
+    branches: [feature/darwin-restore-metadata-20261225, fix/darwin-restore-metadata-v2]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  portable:
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [linux, windows, freebsd]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Build the CLI and filesystem tests
+        env:
+          GOOS: ${{ matrix.target }}
+          GOARCH: amd64
+          CGO_ENABLED: "0"
+        run: |
+          go build -o "$RUNNER_TEMP/restic" ./cmd/restic
+          go test -c -o "$RUNNER_TEMP/fs.test" ./internal/fs
+      - name: Run native Linux filesystem tests with cgo
+        if: matrix.target == 'linux'
+        run: CGO_ENABLED=1 go test ./internal/fs
+  metadata:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15, macos-26]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Compile and check metadata roundtrip
+        env:
+          CGO_ENABLED: "1"
+          MACOSX_DEPLOYMENT_TARGET: "12.0"
+        run: |
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          go build -o "$RUNNER_TEMP/restic" ./cmd/restic
+          go test ./internal/fsevents -run '^Test(MetadataUpgrade|DeviceHistoryCoverage)$'
+          go test ./internal/fs -run '^TestNodeRestore'
+          bash packaging/macos/test-restore-metadata.sh "$RUNNER_TEMP/restic"
+      - name: Check non-root restores and Darwin without cgo
+        run: |
+          CGO_ENABLED=0 go build -o "$RUNNER_TEMP/restic-nocgo" ./cmd/restic
+          bash packaging/macos/test-restore-metadata-nonroot.sh "$RUNNER_TEMP/restic" "$RUNNER_TEMP/restic-nocgo"
+      - name: Checkout old stable reader
+        uses: actions/checkout@v4
+        with:
+          ref: 4a5f3af859ce950fa1249ec2d5679e392a3a2729
+          path: stable-checkout
+      - name: Build old stable reader
+        env:
+          CGO_ENABLED: "1"
+          MACOSX_DEPLOYMENT_TARGET: "12.0"
+        working-directory: stable-checkout
+        run: go build -o "$RUNNER_TEMP/restic-stable" ./cmd/restic
+      - name: Enable Time Machine on disposable host
+        run: |
+          service=system/com.apple.backupd
+          plist=/System/Library/LaunchDaemons/com.apple.backupd.plist
+          sudo -n launchctl enable "$service"
+          if ! sudo -n launchctl print "$service" >/dev/null 2>&1; then
+            sudo -n launchctl bootstrap system "$plist"
+          fi
+          sudo -n launchctl kickstart "$service"
+          sudo -n tmutil localsnapshot
+          sleep 2
+      - name: Verify all 17 attribute cases, APFS snapshot and two-way stable compatibility
+        run: sudo -n env GITHUB_ACTIONS=true PATH="$PATH" bash packaging/macos/test-restore-metadata-snapshot.sh "$RUNNER_TEMP/restic" "$RUNNER_TEMP/restic-stable"
+  mutations:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15, macos-26]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "12.0"
+      CGO_ENABLED: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Build the candidate before adding external tests
+        run: |
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          go build -o "$RUNNER_TEMP/matrix-cli" ./cmd/restic
+      - name: Fetch the pinned mutation fixture
+        uses: actions/checkout@v4
+        with:
+          ref: 4815d0b96371581b8b355aaeced2fcbd3c0ac127
+          path: fixture
+          persist-credentials: false
+          sparse-checkout: |
+            internal/archiver
+            packaging/macos
+      - name: Build test harness against the candidate's production sources
+        run: |
+          cp fixture/internal/archiver/{apfs_workload,matrix_selection,native_matrix_fixtures,strategy_matrix}_darwin_test.go internal/archiver/
+          clang -O2 -dynamiclib -framework CoreServices -framework CoreFoundation fixture/packaging/macos/mapping-probe.c -o "$RUNNER_TEMP/mapping.dylib"
+          go test -c -o "$RUNNER_TEMP/native.test" ./internal/archiver
+          "$RUNNER_TEMP/native.test" -test.run '^TestVolumeParts$' -test.v
+      - name: Verify forced, walk and native restores against a frozen endpoint
+        run: |
+          set -euo pipefail
+          sudo -n launchctl enable system/com.apple.backupd
+          if ! sudo -n launchctl print system/com.apple.backupd >/dev/null; then
+            sudo -n launchctl bootstrap system /System/Library/LaunchDaemons/com.apple.backupd.plist
+          fi
+          sudo -n launchctl kickstart system/com.apple.backupd
+          mkdir -p "$RUNNER_TEMP/native-results"
+          log="$RUNNER_TEMP/native-results/result.log"
+          profiles="$PWD/fixture/packaging/macos/profiles"
+          sudo -n env RESTIC_EPHEMERAL_MAC=1 GITHUB_ACTIONS=true RUNNER_TEMP="$RUNNER_TEMP" STRATEGIES=walk+native GOMEMLIMIT=3GiB SCENARIO=mutation-fuzz-9127 MATRIX_PYTHON="$(command -v python3)" MATRIX_VERIFY="$PWD/packaging/macos/check-darwin-metadata.py" MUTATION_VERIFIER="$profiles/verify_mutations.py" "$(command -v python3)" -u "$profiles/native_matrix.py" mutation-fuzz-9127 2>&1 | tee "$log"
+          grep -E '^FINISHED .*modes=3 failed=false' "$log"
+          for mode in forced walk native; do
+            grep -E "^RESULT .*mode=$mode equal=true fallback=false " "$log"
+            grep -E "^RESTORE $mode entries [1-9][0-9]* byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 " "$log"
+          done
+          test "$(grep -c '^DARWIN_METADATA_OK ' "$log")" -eq 3
+      - name: Collect comparison evidence
+        if: always()
+        run: |
+          if test -d "$RUNNER_TEMP/native-results"; then
+            sudo -n chown -R "$(id -u):$(id -g)" "$RUNNER_TEMP/native-results"
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: darwin-metadata-${{ matrix.runner }}
+          path: ${{ runner.temp }}/native-results/
+          retention-days: 14

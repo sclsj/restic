@@ -12,7 +12,7 @@ import (
 type IncrementalMode string
 
 const (
-	// ModeParentScan visits all source paths without trusting event history.
+	// ModeParentScan visits all source paths. Events may veto individual file reuse.
 	ModeParentScan IncrementalMode = "parent-scan"
 	// ModeLiveDaemon uses fine-grained file-level events from a running restic fseventsd daemon.
 	ModeLiveDaemon IncrementalMode = "live-daemon"
@@ -38,6 +38,7 @@ const (
 // ResolveRequest describes the backup context needed to select an FSEvents strategy.
 type ResolveRequest struct {
 	InvalidateCacheMarkers bool
+	AllowMetadataUpgrade bool // fresh immutable source with strict file identity checks
 	Targets           []string
 	Selection         string
 	HasParentSnapshot bool
@@ -58,6 +59,7 @@ type ResolveResult struct {
 	Mode           IncrementalMode
 	Reason         string
 	DirtyIndex     *DirtyPathIndex
+	ParentInvalidations *DirtyPathIndex // vetoes only, never authorizes a directory skip
 	DirtyCount     int
 	NextCursor     uint64
 	VolumeUUID     string
@@ -138,7 +140,7 @@ func baselineRejection(req ResolveRequest, volumeUUID string, currentID uint64) 
 		return "no parent snapshot"
 	case c.Incomplete:
 		return "previous baseline was incomplete"
-	case c.BaselineVersion != BaselineVersion:
+	case c.BaselineVersion != BaselineVersion && !(c.BaselineVersion == 5 && req.AllowMetadataUpgrade && req.SnapshotSource):
 		return "missing or obsolete baseline certificate"
 	case req.ParentSnapshotID == "" || c.SnapshotID != req.ParentSnapshotID:
 		return "baseline certificate belongs to a different parent"
@@ -159,6 +161,22 @@ func baselineRejection(req ResolveRequest, volumeUUID string, currentID uint64) 
 // and complete event coverage. A parent timestamp is deliberately NOT a
 // substitute: timestamps prove neither completeness nor equivalent selection.
 func ResolveIncrementalPlan(ctx context.Context, req ResolveRequest, deps ResolverDeps) ResolveResult {
+	return finishPlan(req, resolveHistory(ctx, req, deps))
+}
+
+// A v5 certificate predates Darwin metadata capture. Even with complete history, every node must be rebuilt. Apply this after adding Data volume dependencies.
+func finishPlan(req ResolveRequest, plan ResolveResult) ResolveResult {
+	if req.SavedCursor.BaselineVersion != BaselineVersion && plan.DirtyIndex != nil {
+		plan.Mode = ModeParentScan
+		plan.Reason = "refreshing Darwin metadata on all paths with " + plan.Reason
+		plan.ParentInvalidations = plan.DirtyIndex
+		plan.DirtyIndex = nil
+		plan.ShouldCommitID = 0
+	}
+	return plan
+}
+
+func resolveHistory(ctx context.Context, req ResolveRequest, deps ResolverDeps) ResolveResult {
 	var curUUID string
 	if len(req.Targets) > 0 && deps.GetVolumeUUID != nil {
 		for _, target := range req.Targets {
@@ -264,6 +282,7 @@ func ClampCursorForAPFSSnapshot(plan *ResolveResult, preSnapshotCursor uint64, h
 		plan.Mode = ModeFullScanFallback
 		plan.Reason = "unknown immutable source boundary"
 		plan.DirtyIndex = nil
+		plan.ParentInvalidations = nil
 		plan.DirtyCount = 0
 		plan.NextCursor = 0
 		plan.ShouldCommitID = 0
