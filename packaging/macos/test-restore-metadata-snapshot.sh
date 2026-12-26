@@ -87,7 +87,8 @@ python3 "$checker" --seed quiet/nested/data quiet/nested/link quiet/nested
 "$OLD" init
 upgrade_backup() {
     sleep 3
-    "$1" backup --use-fs-snapshot --use-fsevents --fsevents-autostart=false --resume=false --no-scan --exclude-tm-excluded=false --one-file-system --skip-if-unchanged quiet
+    # Stable 1 only honors the explicit flag for its FSEvents cursor directory.
+    "$1" backup --cache-dir "$RESTIC_CACHE_DIR" --use-fs-snapshot --use-fsevents --fsevents-autostart=false --resume=false --no-scan --exclude-tm-excluded=false --one-file-system --skip-if-unchanged quiet
 }
 check_cursor() {
     python3 - "$RESTIC_CACHE_DIR" "$1" "$2" "$BIN" <<'PY'
