@@ -32,6 +32,7 @@ jobs:
           shasum -a 256 /usr/sbin/asr
           otool -tvV /usr/sbin/asr | grep 'stub for: _APFSStream' || true
           python3 packaging/macos/tm-lab/instrument.py
+          clang -O3 -march=armv8-a+crc -dynamiclib packaging/macos/tm-stream/crc.c -o "$RUNNER_TEMP/crc.dylib"
           ulimit -c 0
           sudo -n launchctl enable system/com.apple.backupd
           sudo -n launchctl print system/com.apple.backupd >/dev/null || sudo -n launchctl bootstrap system /System/Library/LaunchDaemons/com.apple.backupd.plist
