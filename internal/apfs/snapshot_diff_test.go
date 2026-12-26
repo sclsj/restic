@@ -4,6 +4,7 @@ package apfs
 
 import (
 	"bytes"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -32,7 +33,17 @@ func (f normalizedDiffFile) ToNode(ignore bool,warn func(string,...any))(*data.N
 	// Model the same logical inode and timestamps in two mounted snapshots.
 	// This is deliberately stronger than normal stat equality for the mutation.
 	n.Name=f.name;n.Inode=42;n.ModTime=time.Unix(100,0);n.ChangeTime=n.ModTime;n.AccessTime=n.ModTime
-	return n,nil
+	// These are separately created fixture files. Normalize creation time too, while preserving differences in ACLs and flags.
+	if raw, ok := n.GenericAttributes[data.TypeDarwinFileMetadata]; ok {
+		var attrs map[string]json.RawMessage
+		if err := json.Unmarshal(raw, &attrs); err != nil {
+			return nil, err
+		}
+		attrs["birth_sec"] = json.RawMessage("100")
+		attrs["birth_nsec"] = json.RawMessage("0")
+		n.GenericAttributes[data.TypeDarwinFileMetadata], err = json.Marshal(attrs)
+	}
+	return n,err
 }
 
 func TestSnapshotDiffEqualSizeAndRenames(t *testing.T){

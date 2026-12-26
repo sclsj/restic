@@ -44,3 +44,13 @@ if "$nocgo" restore latest --target unsupported >unsupported.log 2>&1; then
 fi
 grep 'cannot restore Darwin metadata .* without cgo' unsupported.log
 echo "FINAL_METADATA_DENIAL_OK"
+
+
+# An absolute target includes macOS-protected temp ancestors as structural containers. Restore selected metadata strictly without applying those ancestors' protection flags.
+chmod +a "everyone allow list,readattr" source
+chflags hidden source
+"$bin" backup "$tmp/source"
+"$bin" restore latest --target absolute --verify
+python3 "$checker" source "absolute$tmp/source"
+cmp source/data "absolute$tmp/source/data"
+echo ABSOLUTE_TARGET_RESTORE_OK

@@ -978,6 +978,8 @@ func (arch *Archiver) dirPathToNode(snPath, target string) (node *data.Node, err
 	if node.Type != data.NodeTypeDir {
 		return nil, errors.Errorf("path is not a directory: %q", target)
 	}
+	// Only structural ancestors pass through dirPathToNode. Applying their ACLs or protected flags (such as SF_NOUNLINK on a macOS temp parent) to restore containers can make an otherwise ordinary subtree impossible to restore.
+	delete(node.GenericAttributes, data.TypeDarwinFileMetadata)
 	return node, err
 }
 
