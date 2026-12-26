@@ -113,7 +113,14 @@ def snapshot():
 
 def invoke(test,phase,**kwargs):
     env=dict(os.environ,NATIVE_PHASE=phase,**kwargs)
-    subprocess.run([binary,"-test.run","^"+test+"$","-test.timeout","340m","-test.v"],env=env,check=True)
+    builds=[("integrated",binary)]
+    if test=="TestNativeTimedPair" and os.environ["SCENARIO"] in ("short","long"):
+        builds.insert(0,("previous",runner/"before.test"))
+        if iteration%2:
+            builds.reverse()
+    for label,executable in builds:
+        print("BUILD",label,phase,flush=True)
+        subprocess.run([executable,"-test.run","^"+test+"$","-test.timeout","340m","-test.v"],env=env,check=True)
 
 def pair(phase,a,b,archive=True,sparse=False):
     global iteration

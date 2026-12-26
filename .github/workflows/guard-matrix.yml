@@ -34,6 +34,17 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.13'
+      - name: Checkout the pre-metadata traversal for matched active-profile comparisons
+        if: matrix.scenario == 'short' || matrix.scenario == 'long'
+        uses: actions/checkout@v4
+        with:
+          ref: 2e541d427bacf05c6e173f6321b9e389c07070f9
+          path: before-metadata
+          persist-credentials: false
+      - name: Build the earlier benchmark separately
+        if: matrix.scenario == 'short' || matrix.scenario == 'long'
+        working-directory: before-metadata
+        run: go test -c -o "$RUNNER_TEMP/before.test" ./internal/archiver
       - name: Build actual candidate and isolated tests
         run: |
           set -euo pipefail
@@ -62,7 +73,12 @@ jobs:
           esac
           log="$RUNNER_TEMP/native-results/result.log"
           sudo -n env RESTIC_EPHEMERAL_MAC=1 GITHUB_ACTIONS=true RUNNER_TEMP="$RUNNER_TEMP" STRATEGIES="$STRATEGIES" GOMEMLIMIT=3GiB SCENARIO="$SCENARIO" MEASURED_SCALE="$scale" NATIVE_RUN=1 MEASURED_MINUTES=330 MATRIX_PYTHON="$(command -v python3)" MATRIX_VERIFY="$PWD/packaging/macos/profiles/verify_mutations.py" "$(command -v python3)" -u "$driver" "$profile" 2>&1 | tee "$log"
-          grep -q '^FINISHED ' "$log"
+          expected=1
+          case "$SCENARIO" in short) expected=8 ;; long) expected=6 ;; esac
+          test "$(grep -c '^FINISHED .*modes=3 failed=false' "$log")" -eq "$expected"
+          for mode in forced walk native; do
+            test "$(grep -c "^RESULT .*mode=$mode equal=true fallback=false " "$log")" -eq "$expected"
+          done
       - name: Summarize actual outcomes
         if: always()
         run: |
