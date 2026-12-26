@@ -106,7 +106,7 @@ def native(a, b):
     t = time.monotonic()
     last = cursor = 0
     changed = {}
-    for page in range(100):
+    for page in range(4096):
         ids, tags = (c.c_uint64*1000)(), (c.c_ubyte*1000)()
         req = c.create_string_buffer(struct.pack("=QQIIQQQ", a["SnapshotXID"], b["SnapshotXID"],
             1000, 0, c.addressof(ids), c.addressof(tags), cursor), 48)
@@ -187,6 +187,7 @@ class Decoder:
         self.save = save
         self.payload = {}
         self.private = {}
+        self.owner_stream = {}
         self.key_ids = set()
         self.dirs = set()
         self.inodes = set()
@@ -247,6 +248,7 @@ class Decoder:
                     if op == 7:
                         assert v >= 16
                         private, = struct.unpack_from("<Q",buf,pos+5+k+8)
+                        if private: self.owner_stream[oid]=private
                         if private and private != oid:
                             self.private.setdefault(private,set()).add(oid)
                         self.inodes.add(oid)
@@ -346,6 +348,7 @@ def discover(dec,mount):
         try:
             paths, st = aliases(mount, fid, oid)
         except (OSError, ValueError, RuntimeError) as exc:
+            if str(exc)=="identity": print("ID_MISMATCH",mount.name,oid)
             errors[str(exc) if isinstance(exc,ValueError) else str(getattr(exc,"errno","other"))] += 1
             continue
         for path in paths:
@@ -355,11 +358,31 @@ def discover(dec,mount):
                 resolved[name] = oid
     print("RESOLVE",mount.name,len(resolved),dict(errors), "diagnostic_only")
     return resolved
+def moved_children(mounts, found):
+    # Expand descendants only for moved directories. Never follow symlinks.
+    index = [{v:k for k,v in group.items()} for group in found]
+    for oid in index[0].keys() & index[1].keys():
+        if index[0][oid] == index[1][oid]: continue
+        for i,root in enumerate(mounts):
+            q=root/"src"/index[i][oid]
+            if not stat.S_ISDIR(q.lstat().st_mode): continue
+            print("MOVED_DIR",i,repr(index[i][oid]))
+            def failed(e): raise e
+            for top,dirs,files in os.walk(q,onerror=failed):
+                for name in dirs+files:
+                    p=Path(top)/name
+                    rel=unicodedata.normalize("NFC",str(p.relative_to(root/"src")))
+                    found[i][rel]=p.lstat().st_ino
+    return found
+
+
 def fixture_oracle(a, b, dec):
     old,new = pin(source,a,"A"),pin(source,b,"B")
     ids = native(a,b)
     assert ids is not None
     found = measure("lookup_AB",lambda:[discover(dec,m) for m in (old,new)])
+    measure("moved_descendants",lambda:moved_children((old,new),found))
+    known_old = {oid:path for path,oid in found[0].items()}
     script = (profiles/"verify_mutations.py").read_text().split("expected=manifest(a)")[0]
     scope = {}
     sys.argv = ["verify", old/"src", new/"src", "stream"]
@@ -374,7 +397,8 @@ def fixture_oracle(a, b, dec):
     bad = []
     detached = []
     no_inode = []
-    candidates = dec.candidates()
+    renamed = []
+    private_ids = []
     for name, fields in differences.items():
         exists = [i for i,rows in enumerate((l,r)) if name in rows]
         if any(name not in found[i] for i in exists): lost.append(name)
@@ -392,26 +416,34 @@ def fixture_oracle(a, b, dec):
                 prior = bytearray(p.read_bytes())
                 if (x.st_size,x.st_mtime_ns,x.st_ctime_ns) == (y.st_size,y.st_mtime_ns,y.st_ctime_ns) and oid not in ids:
                     silent.append(name)
-        if name not in found[1] or oid not in candidates:
+        if oid in known_old and known_old[oid] != name:
+            oldpath = old/"src"/known_old[oid]
+            if stat.S_ISREG(oldpath.lstat().st_mode):
+                prior = bytearray(oldpath.read_bytes())
+                renamed.append(name)
+        if found[1].get(name)!=oid:
             detached.append(name)
         if oid not in dec.inodes:
             no_inode.append(name)
         # Independent test with B EOF as oracle. Never use this as a skip plan.
-        # Scope is ordinary uncompressed data with dstream ID == inode.
+        # A different stream ID must be resolved through the inode update.
+        sid=dec.owner_stream.get(oid,oid)
+        if sid!=oid: private_ids.append(name)
         del prior[y.st_size:]
         prior.extend(bytes(y.st_size-len(prior)))
-        ranges = dec.ranges.get(oid,[])
+        ranges = dec.ranges.get(sid,[])
         for op,off,n in ranges:
             if off>=y.st_size: continue
             length = min(n,y.st_size-off)
             if op == 9:
-                prior[off:off+length] = dec.payload[oid,off][:length]
+                prior[off:off+length] = dec.payload[sid,off][:length]
             elif op in (10, 12):
                 prior[off:off+length] = bytes(length)
         matches = hashlib.sha256(prior).hexdigest() == r[name]["content"]
         if not matches: bad.append(name)
         if name in silent or name.startswith(("sparse-punch","clone-","sqlite/","flush-write-held","hardlink-write")) or not matches:
-            print("PATCH",repr(name),"silent",name in silent,"inode_op",oid in dec.inodes,"ranges",ranges[:5],"ok",matches)
+            print("PATCH",repr(name),"silent",name in silent,"inode_op",oid in dec.inodes,"sid_changed",sid!=oid,"ranges",ranges[:5],"ok",matches)
+    print("OLD_NAME",len(renamed),"DISTINCT_STREAM",len(private_ids))
     print("COVERAGE",json.dumps(dict(content=len(content),silent=len(silent),no_inode=len(no_inode),
           silent_patched=len(set(silent)-set(bad)),not_resolved=detached[:12],unresolved_count=len(detached),
           patch_failures=len(bad),examples=bad[:20],all_fields_unresolved=len(lost),unresolved_examples=lost[:14])))
@@ -424,18 +456,19 @@ class NoSampling:
     use_maximum = writable_fds = regions = region_query
 
 
-assert not (source/"src").exists()
-os.chdir(source)
-pairs = []
-mutations.run("mutation-fuzz-9127", snapshot, lambda *args:pairs.append(args), NoSampling(), lab)
-_, a, b = pairs[0]
-os.chdir(lab)
-dec = Decoder(save=True)
-try:
-    length = stream(a,b,dec.feed,"decode_and_buffer")
-finally:
-    dec.report()
-assert length == dec.n and dec.done and not dec.tail
-bad, detached, lost = fixture_oracle(a, b, dec)
-print("DIAGNOSTIC_ONLY", "unproven_range_or_path", bool(bad or detached or lost or dec.flags))
-assert not (bad or detached or lost or dec.flags), "incomplete as a standalone feed, fallback required"
+if __name__=="__main__":
+    assert not (source/"src").exists()
+    os.chdir(source)
+    pairs = []
+    mutations.run("mutation-fuzz-9127", snapshot, lambda *args:pairs.append(args), NoSampling(), lab)
+    _, a, b = pairs[0]
+    os.chdir(lab)
+    dec = Decoder(save=True)
+    try:
+        length = stream(a,b,dec.feed,"decode_and_buffer")
+    finally:
+        dec.report()
+    assert length == dec.n and dec.done and not dec.tail
+    bad, detached, lost = fixture_oracle(a, b, dec)
+    print("DIAGNOSTIC_ONLY", "unproven_range_or_path", bool(bad or detached or lost or dec.flags))
+    assert not (bad or detached or lost or dec.flags), "incomplete as a standalone feed, fallback required"
