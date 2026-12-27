@@ -20,7 +20,7 @@ type shadowIndex struct {
  db *bolt.DB
  tx *bolt.Tx
  rows uint64
- excluded map[uint64]string
+ excluded map[uint64][]string
  external map[string]bool
 }
 
@@ -28,7 +28,7 @@ var shadowBucket=[]byte("inode-to-selected-name")
 func openShadow(file string) (*shadowIndex,error) {
  db,err:=bolt.Open(file,0600,nil)
  if err!=nil{return nil,err}
- idx:=&shadowIndex{db:db,excluded:map[uint64]string{},external:map[string]bool{}}
+ idx:=&shadowIndex{db:db,excluded:map[uint64][]string{},external:map[string]bool{}}
  idx.tx,err=db.Begin(true)
  if err!=nil{db.Close();return nil,err}
  _,err=idx.tx.CreateBucket(shadowBucket)

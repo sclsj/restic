@@ -30,14 +30,14 @@ if ! sudo -n launchctl print system/com.apple.backupd >/dev/null; then
 fi
 sudo -n launchctl kickstart system/com.apple.backupd
 profiles="$PWD/fixtures/packaging/macos/profiles"
-if [[ "$SCENARIO" = challenge || "$SCENARIO" = unexclude || "$SCENARIO" = forkgap ]]; then
+if [[ "$SCENARIO" = challenge || "$SCENARIO" = unexclude || "$SCENARIO" = forkgap || "$SCENARIO" = forkids ]]; then
   python3 - "$profiles/native_matrix.py" <<'PY'
 import sys
 from pathlib import Path
 p=Path(sys.argv[1])
 anchor='    elif name=="smoke":'
 assert p.read_text().count(anchor)==1
-p.write_text(p.read_text().replace(anchor,'    elif name in ("challenge","unexclude","forkgap"):exec(Path(os.environ["CHALLENGE" if name=="challenge" else "EDGES"]).read_text())\n'+anchor))
+p.write_text(p.read_text().replace(anchor,'    elif name in ("challenge","unexclude","forkgap","forkids"):exec(Path(os.environ["CHALLENGE" if name=="challenge" else "EDGES"]).read_text())\n'+anchor))
 PY
 fi
 if [[ "$SCENARIO" = split ]]; then

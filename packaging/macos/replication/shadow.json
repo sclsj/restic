@@ -1,23 +1,15 @@
 {
   "cases": {
     "macos-26": [
-      "challenge",
-      "unexclude"
+      "forkids"
+    ],
+    "macos-15": [
+      "forkids"
     ]
   },
-  "large": [
-    "parallel-2000000",
-    "short",
-    "long",
-    "writers-series",
-    "2tib"
-  ],
+  "large": [],
   "required": [
-    161049725432,
-    161049725451,
-    161049725474,
-    161051501827,
-    161051501855,
-    161051501945
+    161052173556,
+    161053173997
   ]
 }

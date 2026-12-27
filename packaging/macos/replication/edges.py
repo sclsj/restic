@@ -27,6 +27,15 @@ else:
     p=root/"forks"/"file"
     p.write_bytes(b"unmodified ordinary fork")
     suffix="/..namedfork/rsrc"
+    if name=="forkids":
+        z=snapshot()
+        os.environ.update(ZERO_NAME=z["SnapshotName"],ZERO_UUID=z["SnapshotUUID"])
+        for j in range(64):
+            d=root/"forks"/f"bucket-{j}"
+            d.mkdir()
+            other=d/"sibling"
+            other.write_bytes(b"same data fork")
+            with open(str(other)+suffix,"wb") as f:f.write(bytes([j])*131072)
     with open(str(p)+suffix,"wb") as f:f.write(b"F"*131072)
     a=snapshot()
     with open(str(p)+suffix,"r+b",buffering=0) as f:

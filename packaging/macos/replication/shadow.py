@@ -121,13 +121,14 @@ if phase=="unexclude" {
     if e!=nil{panic(e)}
     rel,e:=filepath.Rel(root,item)
     if e!=nil{panic(e)}
-    opt.ShadowSeed.excluded[st.Sys().(*syscall.Stat_t).Ino]=filepath.Join("/src",rel)
+    oid:=st.Sys().(*syscall.Stat_t).Ino
+    opt.ShadowSeed.excluded[oid]=append(opt.ShadowSeed.excluded[oid],filepath.Join("/src",rel))
    }
    return false
  }
 }''')
 edit(arch,'arch.summary.ItemStats.Add(s)','''arch.summary.ItemStats.Add(s)
- if idx:=arch.Options.ShadowSeed;idx!=nil&&current!=nil&&os.Getenv("NATIVE_PHASE")=="forkgap" {
+ if idx:=arch.Options.ShadowSeed;idx!=nil&&current!=nil&&(os.Getenv("NATIVE_PHASE")=="forkgap"||os.Getenv("NATIVE_PHASE")=="forkids") {
   for _,attr:=range current.ExtendedAttributes{
    if len(attr.Value)>1024{idx.external[path.Clean(item)]=true}
   }
@@ -141,12 +142,74 @@ if phase=="forkgap"||phase=="unexclude"{
   for ;name!="/";name=filepath.Dir(name){plan.marked[name]=true}
  }
  for name:=range index.external{watch(name)}
- for id,name:=range index.excluded{if delta.Contains(id){watch(name)}}
+ for id,names:=range index.excluded{if delta.Contains(id){for _,name:=range names{watch(name)}}}
  fmt.Printf("WATCH phase=%s omitted=%d external=%d extra=%d\\n",phase,len(index.excluded),len(index.external),len(plan.marked)-len(noDeps.marked))
 }
 planMeter.end(phase,"indexed","plan")''')
 edit(strategy,'if unjoined!=nil{modes=', 'if noDeps!=nil{modes=append(modes,"omit-deps")}\nif unjoined!=nil{modes=')
 edit(strategy,'case "indexed","neighborhood","omit-owners","omit-delta":','case "indexed","neighborhood","omit-owners","omit-delta","omit-deps":')
 edit(strategy,'if mode=="omit-owners"{copyPlan=*unjoined}', 'if mode=="omit-owners"{copyPlan=*unjoined}\n if mode=="omit-deps"{copyPlan=*noDeps}')
-edit(strategy,'if mutation || phase == "challenge"', 'if mutation || phase=="forkgap" || phase=="unexclude" || phase == "challenge"')
-edit(check,'if case in ("challenge","split","smoke","parallel-10000"', 'if case in ("forkgap","unexclude","challenge","split","smoke","parallel-10000"')
+edit(strategy,'if mutation || phase == "challenge"', 'if mutation || phase=="forkids" || phase=="forkgap" || phase=="unexclude" || phase == "challenge"')
+edit(check,'if case in ("challenge","split","smoke","parallel-10000"', 'if case in ("forkids","forkgap","unexclude","challenge","split","smoke","parallel-10000"')
+
+# Read only the xattr stream links. Keep neither names from other files nor payloads.
+edit(api,"ids                    []uint64","""ids []uint64
+ ShadowForks map[uint64][]uint64
+ ShadowWritten map[uint64]bool""")
+edit(api,"p := new(ReplicationChanges)","""p := new(ReplicationChanges)
+p.ShadowForks=make(map[uint64][]uint64)
+p.ShadowWritten=make(map[uint64]bool)""")
+edit(api,"case 4, 5, 6, 7, 8, 10, 11, 12, 13:",'''case 4:
+ if op==7 && k>10 && string(buf[n+10:n+k])=="com.apple.ResourceFork\\x00" && v>=12 && le.Uint16(buf[n+k:])&1!=0 {
+   sid:=le.Uint64(buf[n+k+4:])
+   if sid==0||len(p.ShadowForks)>100000{return nil,errors.New("resource fork budget or identity")}
+   p.ShadowForks[id]=append(p.ShadowForks[id],sid)
+ }
+case 5, 6, 7, 8, 10, 11, 12, 13:''')
+edit(api,"p.Payload += length","""if len(p.ShadowWritten)>1000000{return nil,errors.New("write diagnostic budget")}
+p.ShadowWritten[sid]=true
+p.Payload += length""")
+with api.open("a") as f:
+    f.write("""
+func ShadowSample(path string)uint64{_,sid:=sampleOwner(path);return sid}
+func(p *ReplicationChanges) ShadowAddOwner(id uint64)error{
+ if err:=p.add(id);err!=nil{return err}
+ p.compact()
+ return nil
+}
+""")
+edit(strategy,'planMeter:=repStart()',r'''var ordinary *shadowPlan
+if phase=="forkids"{
+ ordinary,e=index.plan(delta,phase,"omit-deps")
+ workloadOK(t,e)
+ z:=mount("ZERO")
+ pre:=repStart()
+ prior,err:=apfs.CompareReplication(ctx,z,a)
+ workloadOK(t,err)
+ pre.end(phase,"prior","discovery")
+ found,matched,written,repeated,attr,ordinaryIDs,available:=0,0,0,0,0,0,0
+ for name:=range index.external{
+  p:=a.ResolveSnapshotPath(filepath.Join(src,strings.TrimPrefix(name,"/src/")))
+  info,err:=os.Lstat(p)
+  workloadOK(t,err)
+  id:=info.Sys().(*syscall.Stat_t).Ino
+  for _,sid:=range prior.ShadowForks[id]{
+   found++
+   got:=apfs.ShadowSample(p+"/..namedfork/rsrc")
+   if got!=0{available++}
+   if got==sid{attr++}
+   if got==id{ordinaryIDs++}
+   if delta.ShadowWritten[sid]{written++}
+   if len(delta.ShadowForks[id])>0{repeated++}
+   if delta.Contains(sid){
+    matched++
+    workloadOK(t,delta.ShadowAddOwner(id))
+   }
+  }
+ }
+ fmt.Printf("FORK_IDS baseline=%d matched=%d writes=%d repeated=%d getattr_ok=%d exact_sid=%d inode_only=%d prior_bytes=%d\n",found,matched,written,repeated,available,attr,ordinaryIDs,prior.Bytes)
+ if found!=65 || matched!=1 || written!=1{t.Fatal("fork ID hypothesis did not hold")}
+}
+planMeter:=repStart()''')
+edit(strategy,'"github.com/restic/restic/internal/apfs"','"syscall"\n "github.com/restic/restic/internal/apfs"')
+edit(strategy,'var noDeps *shadowPlan','noDeps:=ordinary')
