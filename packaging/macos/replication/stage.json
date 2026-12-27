@@ -1,1 +1,25 @@
-{"stage":"smoke-1"}
+{
+  "required": [
+    160898654279,
+    160899800790,
+    160899800803,
+    160899800830,
+    160899053748,
+    160899053501
+  ],
+  "cases": {
+    "macos-26": [
+      "scale-100000",
+      "growth-short",
+      "growth-long",
+      "short",
+      "long",
+      "2tib",
+      "writers-series",
+      "parallel-10000",
+      "parallel-2000000",
+      "mutation-fuzz-571",
+      "split"
+    ]
+  }
+}

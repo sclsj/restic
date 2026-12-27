@@ -16,11 +16,34 @@ static int counters(uint64_t *r, uint64_t *w, int64_t *rss) {
 import "C"
 import (
  "fmt"
+ "os/exec"
+ "regexp"
+ "strconv"
  "time"
  "syscall"
 )
-type repMeter struct{r,w C.uint64_t; rss C.int64_t; start time.Time; cpu int64}
+type repMeter struct{dr,dw int64;r,w C.uint64_t; rss C.int64_t; start time.Time; cpu int64}
+var ioBytes=regexp.MustCompile(`"Bytes \((Read|Write)\)"\s*=\s*([0-9]+)`)
+func disks()(int64,int64){
+ raw,err:=exec.Command("/usr/sbin/ioreg","-r","-c","IOBlockStorageDriver","-d","1","-l").Output()
+ if err!=nil{return -1,-1}
+ var read,write int64
+ var nr,nw int
+ for _,pair:=range ioBytes.FindAllSubmatch(raw,-1){
+  n,e:=strconv.ParseInt(string(pair[2]),10,64)
+  if e!=nil{return -1,-1}
+  if string(pair[1])=="Read" {read+=n;nr++}else{write+=n;nw++}
+ }
+ if nr==0||nr!=nw{return -1,-1}
+ return read,write
+}
 func repStart()repMeter{
+ dr,dw:=disks()
+ m:=repSample()
+ m.dr,m.dw=dr,dw
+ return m
+}
+func repSample()repMeter{
  var m repMeter
  if C.counters(&m.r,&m.w,&m.rss)!=0{panic("missing proc_pid_rusage")}
  var ru syscall.Rusage
@@ -30,6 +53,8 @@ func repStart()repMeter{
  return m
 }
 func (m repMeter) end(phase,mode,step string) {
- n:=repStart()
- fmt.Printf("RESOURCE phase=%s mode=%s step=%s ms=%.3f cpu_ms=%.3f read_B=%d write_B=%d rss_B=%d\n",phase,mode,step,float64(n.start.Sub(m.start))/1e6,float64(n.cpu-m.cpu)/1e6,n.r-m.r,n.w-m.w,n.rss)
+ n:=repSample()
+ dr,dw:=disks()
+ if m.dr<0||dr<m.dr||dw<m.dw{dr,dw=-1,-1}else{dr-=m.dr;dw-=m.dw}
+ fmt.Printf("RESOURCE phase=%s mode=%s step=%s ms=%.3f cpu_ms=%.3f read_B=%d write_B=%d rss_B=%d driver_read_B=%d driver_write_B=%d\n",phase,mode,step,float64(n.start.Sub(m.start))/1e6,float64(n.cpu-m.cpu)/1e6,n.r-m.r,n.w-m.w,n.rss,dr,dw)
 }

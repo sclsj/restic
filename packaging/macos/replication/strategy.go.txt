@@ -60,7 +60,9 @@ type unguardedFile struct {
 	dev uint64
 }
 
-func (f unguardedFile) ReplicationStream(ino uint64)uint64{return f.File.(interface{ReplicationStream(uint64)uint64}).ReplicationStream(ino)}
+func (f unguardedFile) ReplicationStream(ino uint64) uint64 {
+	return f.File.(interface{ ReplicationStream(uint64) uint64 }).ReplicationStream(ino)
+}
 func (f unguardedFile) ArchiveDeviceID() uint64 { return f.dev }
 func (f unguardedFile) OSFile() *os.File        { return f.File.(interface{ OSFile() *os.File }).OSFile() }
 func (s matrixSource) OpenFile(name string, flag int, metadataOnly bool) (fs.File, error) {
@@ -84,10 +86,12 @@ func matrixNodes(t *testing.T, r *repository.Repository, s *data.Snapshot) map[s
 func matrixRestore(t *testing.T, root string, s *data.Snapshot, b *apfs.SnapshotHandle, mode string) {
 	dir := t.TempDir()
 	tool := filepath.Join(os.Getenv("RUNNER_TEMP"), "matrix-cli")
-	sparse:=strings.HasPrefix(os.Getenv("NATIVE_PHASE"),"2tib-")
-    cmd := exec.CommandContext(t.Context(), tool, "--no-cache", "-r", filepath.Join(root, "repo"), "restore", s.ID().String(), "--target", dir, "--verify")
-	if sparse {cmd.Args[len(cmd.Args)-1]="--sparse"}
-    cmd.Env = append(os.Environ(), "RESTIC_PASSWORD="+testenv.TestPassword)
+	sparse := strings.HasPrefix(os.Getenv("NATIVE_PHASE"), "2tib-") || strings.HasPrefix(os.Getenv("NATIVE_PHASE"), "growth-")
+	cmd := exec.CommandContext(t.Context(), tool, "--no-cache", "-r", filepath.Join(root, "repo"), "restore", s.ID().String(), "--target", dir, "--verify")
+	if sparse {
+		cmd.Args[len(cmd.Args)-1] = "--sparse"
+	}
+	cmd.Env = append(os.Environ(), "RESTIC_PASSWORD="+testenv.TestPassword)
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatalf("restore %s: %s: %v", mode, out, err)
@@ -95,9 +99,11 @@ func matrixRestore(t *testing.T, root string, s *data.Snapshot, b *apfs.Snapshot
 	src, err := filepath.Abs("src")
 	workloadOK(t, err)
 	cmp := exec.CommandContext(t.Context(), os.Getenv("MATRIX_PYTHON"), os.Getenv("MATRIX_VERIFY"), b.ResolveSnapshotPath(src), filepath.Join(dir, "src"), mode)
-	cmp.Env=append(os.Environ(),"FROZEN_OLD="+os.Getenv("FROZEN_OLD"))
-    if sparse{cmp.Env=append(cmp.Env,"MUTATION_VERIFIER="+os.Getenv("SPARSE_VERIFY"))}
-    cmp.Stdout = os.Stdout
+	cmp.Env = append(os.Environ(), "FROZEN_OLD="+os.Getenv("FROZEN_OLD"))
+	if sparse {
+		cmp.Env = append(cmp.Env, "MUTATION_VERIFIER="+os.Getenv("SPARSE_VERIFY"))
+	}
+	cmp.Stdout = os.Stdout
 	cmp.Stderr = os.Stderr
 	workloadOK(t, cmp.Run())
 }
@@ -127,9 +133,9 @@ func TestNativeTimedPair(t *testing.T) {
 		t.Cleanup(func() { workloadOK(t, h.Cleanup()) })
 		return h
 	}
-	tm:=repStart()
+	tm := repStart()
 	a, b := mount("OLD"), mount("NEW")
-	tm.end(phase,"shared","mount")
+	tm.end(phase, "shared", "mount")
 	old, frozen := apfs.NewSnapshotFS(fs.NewLocal(), a), apfs.NewSnapshotFS(fs.NewLocal(), b)
 	src, err := filepath.Abs("src")
 	workloadOK(t, err)
@@ -175,9 +181,9 @@ func TestNativeTimedPair(t *testing.T) {
 		workloadOK(t, json.Unmarshal([]byte(raw), &sampled))
 	}
 	start := time.Now()
-	nc:=repStart()
+	nc := repStart()
 	native, ne := apfs.CompareNative(ctx, a, b)
-	nc.end(phase,"native","discovery")
+	nc.end(phase, "native", "discovery")
 	fmt.Printf("NATIVE phase=%s ms=%.3f accepted=%t err=%v\n", phase, float64(time.Since(start))/1e6, ne == nil, ne)
 	if ne == nil {
 		fmt.Printf("RAW phase=%s pages=%d added=%d modified=%d removed=%d\n", phase, native.Pages, native.Added, native.Modified, native.Deleted)
@@ -210,28 +216,30 @@ func TestNativeTimedPair(t *testing.T) {
 	workloadOK(t, a.ValidateSource(ctx))
 	workloadOK(t, b.ValidateSource(ctx))
 	r, backend := workloadRepo(t)
-	ownerPath:=filepath.Join(t.TempDir(),"owners")
-    seedOwners,e:=apfs.StageOwners(ownerPath,nil)
-    workloadOK(t,e)
-    defer seedOwners.Abort()
-    old.CollectOwners=true
-    parent,_:=measuredRun(t,r,backend,nil,Options{ForceReadFiles:true,APFSSparse:true,ReplicationOwners:seedOwners},"seed",phase,matrixSource{old,false})
-    sm:=repStart()
-    seal,e:=seedOwners.Commit(ctx,seedOwners.Files)
-    fmt.Printf("MAPPING phase=%s mode=seed files=%d rows=%d missing=%d bytes=%d err=%v\n",phase,seedOwners.Files,seedOwners.Rows,seedOwners.Missing,seedOwners.Rows*32,e)
-    workloadOK(t,e)
-    sm.end(phase,"seed","commit")
-    dt:=repStart()
-    delta,re:=apfs.CompareReplication(ctx,a,b)
-    dt.end(phase,"replication","discovery")
-    if re!=nil{fmt.Printf("FALLBACK phase=%s reason=%v\n",phase,re)}
-    if re==nil{
-        before:=delta.Count()
-        jt:=repStart()
-        re=delta.JoinOwners(ctx,ownerPath,seal)
-        jt.end(phase,"replication","join")
-        fmt.Printf("STREAM phase=%s bytes=%d payload=%d ranges=%d ids=%d joined=%d err=%v\n",phase,delta.Bytes,delta.Payload,delta.Ranges,before,delta.Count()-before,re)
-    }
+	ownerPath := filepath.Join(t.TempDir(), "owners")
+	seedOwners, e := apfs.StageOwners(ownerPath, nil)
+	workloadOK(t, e)
+	defer seedOwners.Abort()
+	old.CollectOwners = true
+	parent, seedSummary := measuredRun(t, r, backend, nil, Options{ForceReadFiles: true, APFSSparse: true, ReplicationOwners: seedOwners}, "seed", phase, matrixSource{old, false})
+	sm := repStart()
+	seal, e := seedOwners.Commit(ctx, uint64(seedSummary.Files.New+seedSummary.Files.Changed+seedSummary.Files.Unchanged))
+	fmt.Printf("MAPPING phase=%s mode=seed files=%d rows=%d missing=%d bytes=%d err=%v\n", phase, seedOwners.Files, seedOwners.Rows, seedOwners.Missing, seedOwners.Rows*32, e)
+	workloadOK(t, e)
+	sm.end(phase, "seed", "commit")
+	dt := repStart()
+	delta, re := apfs.CompareReplication(ctx, a, b)
+	dt.end(phase, "replication", "discovery")
+	if re != nil {
+		fmt.Printf("FALLBACK phase=%s reason=%v\n", phase, re)
+	}
+	if re == nil {
+		before := delta.Count()
+		jt := repStart()
+		re = delta.JoinOwners(ctx, ownerPath, seal)
+		jt.end(phase, "replication", "join")
+		fmt.Printf("STREAM phase=%s bytes=%d payload=%d ranges=%d ids=%d joined=%d err=%v\n", phase, delta.Bytes, delta.Payload, delta.Ranges, before, delta.Count()-before, re)
+	}
 	modes := []string{"forced"}
 	if suite == "all" || suite == "walk" {
 		modes = append(modes, "native", "native-raw", "walk", "legacy-stat", "bootstrap", "historical-bootstrap", "clone")
@@ -248,10 +256,12 @@ func TestNativeTimedPair(t *testing.T) {
 		}
 		modes = append(modes, wantedModes...)
 	}
-	fault:=phase=="mutation-fuzz-9127" || phase=="split"
-    planned:=len(modes)
-    if fault && re==nil{modes=append(modes,"silent-walk","silent-native","silent-replication")}
-    var oracle restic.ID
+	fault := phase == "mutation-fuzz-9127" || phase == "split"
+	planned := len(modes)
+	if fault && re == nil {
+		modes = append(modes, "silent-walk", "silent-native", "silent-replication")
+	}
+	var oracle restic.ID
 	var oracleRepo *repository.Repository
 	outer := t
 	compactOracle := phase == "legacy-append" || phase == "legacy-large"
@@ -263,9 +273,9 @@ func TestNativeTimedPair(t *testing.T) {
 			if mode == "forced" && !compactOracle {
 				owner = outer
 			}
-			ft:=repStart()
-            fork, storage := growthFork(owner, backend)
-            ft.end(phase,mode,"fork")
+			ft := repStart()
+			fork, storage := growthFork(owner, backend)
+			ft.end(phase, mode, "fork")
 			o := Options{APFSSparse: true}
 			raw := false
 			fallback := false
@@ -281,17 +291,22 @@ func TestNativeTimedPair(t *testing.T) {
 			case "forced":
 				o.ForceReadFiles = true
 			case "walk", "clone":
-            case "silent-walk","silent-native":
-                raw=true
-                if mode=="silent-native"{o.NativeChanged=func(uint64)bool{return false}}
-            case "replication","silent-replication":
-                raw=mode=="silent-replication"
-                if re!=nil {fallback=true;o.ForceReadFiles=true} else {
-                    o.ReplicationOwners,e=apfs.StageOwners(filepath.Join(t.TempDir(),"next"),delta)
-                    workloadOK(t,e)
-                    defer o.ReplicationOwners.Abort()
-                    o.NativeChanged=delta.Contains
-                }
+			case "silent-walk", "silent-native":
+				raw = true
+				if mode == "silent-native" {
+					o.NativeChanged = func(uint64) bool { return false }
+				}
+			case "replication", "silent-replication":
+				raw = mode == "silent-replication"
+				if re != nil {
+					fallback = true
+					o.ForceReadFiles = true
+				} else {
+					o.ReplicationOwners, e = apfs.StageOwners(filepath.Join(t.TempDir(), "next"), delta)
+					workloadOK(t, e)
+					defer o.ReplicationOwners.Abort()
+					o.NativeChanged = delta.Contains
+				}
 			case "legacy-stat":
 				raw = true
 			case "native", "native-raw":
@@ -362,15 +377,15 @@ func TestNativeTimedPair(t *testing.T) {
 					defer o.ReferenceCache.Close()
 				}
 			}
-			frozen.CollectOwners=o.ReplicationOwners!=nil
-            snap,_:=measuredRun(t,fork,storage,parent,o,mode,phase,matrixSource{frozen,raw})
-            if idx:=o.ReplicationOwners;idx!=nil {
-                mt:=repStart()
-                _,err:=idx.Commit(ctx,idx.Files)
-                mt.end(phase,mode,"commit")
-                fmt.Printf("MAPPING phase=%s mode=%s files=%d rows=%d missing=%d bytes=%d positive=%d err=%v\n",phase,mode,idx.Files,idx.Rows,idx.Missing,idx.Rows*32,idx.Hits,err)
-                workloadOK(t,err)
-            }
+			frozen.CollectOwners = o.ReplicationOwners != nil
+			snap, archived := measuredRun(t, fork, storage, parent, o, mode, phase, matrixSource{frozen, raw})
+			if idx := o.ReplicationOwners; idx != nil {
+				mt := repStart()
+				_, err := idx.Commit(ctx, uint64(archived.Files.New+archived.Files.Changed+archived.Files.Unchanged))
+				mt.end(phase, mode, "commit")
+				fmt.Printf("MAPPING phase=%s mode=%s files=%d rows=%d missing=%d bytes=%d positive=%d err=%v\n", phase, mode, idx.Files, idx.Rows, idx.Missing, idx.Rows*32, idx.Hits, err)
+				workloadOK(t, err)
+			}
 			if mode == "forced" {
 				oracle = *snap.Tree
 				if compactOracle {
@@ -435,21 +450,27 @@ func TestNativeTimedPair(t *testing.T) {
 				bad, diff, layout = compareMatrixTrees(t, oracleRepo, fork, oracle, *snap.Tree)
 			}
 			equal := diff == 0
-            if strings.HasPrefix(mode,"silent-") {
-                fmt.Printf("SUPPRESSED phase=%s mode=%s differences=%d examples=%.400q\n",phase,mode,diff,bad)
-                if mode=="silent-replication" && !equal {t.Error("unprotected under suppression")}
-                return
-            }
-            if fallback {t.Error("fallback is not a replication result")}
+			if strings.HasPrefix(mode, "silent-") {
+				fmt.Printf("SUPPRESSED phase=%s mode=%s differences=%d examples=%.400q\n", phase, mode, diff, bad)
+				if mode == "silent-replication" && !equal {
+					t.Error("unprotected under suppression")
+				}
+				return
+			}
+			if fallback {
+				t.Error("fallback is not a replication result")
+			}
 			fmt.Printf("RESULT phase=%s mode=%s equal=%t fallback=%t tree_equal=%t rechunked=%d differences=%d tree=%s diff=%q\n", phase, mode, equal, fallback, *snap.Tree == oracle, layout, diff, snap.Tree.String(), bad)
-			if phase=="mutation-fuzz-9127" { t.Setenv("FROZEN_OLD",a.ResolveSnapshotPath(src)) }
-            if mutation || phase=="split" || phase=="smoke" || phase=="parallel-10000" || strings.HasPrefix(phase,"2tib-") {
+			if phase == "mutation-fuzz-9127" {
+				t.Setenv("FROZEN_OLD", a.ResolveSnapshotPath(src))
+			}
+			if mutation || phase == "split" || phase == "smoke" || phase == "parallel-10000" || strings.HasPrefix(phase, "2tib-") || strings.HasPrefix(phase,"growth-") {
 				matrixRestore(t, storage.root, snap, b, mode)
 			}
 			if !equal && (mode == "replication" || mode == "native" || mode == "walk" || mode == "bootstrap" || mode == "historical-bootstrap" || mode == "snapshot-diff" || mode == "clone" || mode == "native-events-writers") {
 				t.Errorf("candidate mismatch %s", mode)
 			}
-			if (mode=="replication" || mode == "native") && mutation {
+			if (mode == "replication" || mode == "native") && mutation {
 				repository.TestCheckRepo(t, fork)
 			}
 		}) && mode == "forced" {

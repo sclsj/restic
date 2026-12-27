@@ -5,76 +5,54 @@ on:
     paths: [packaging/macos/replication/stage.json]
 permissions:
   contents: read
+  actions: read
 jobs:
-  smoke:
-    name: ${{ matrix.scenario }} / ${{ matrix.os }}
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 355
-    strategy:
-      fail-fast: false
-      matrix:
-        include: [{"os":"macos-15","scenario":"smoke"}]
-    env:
-      CANDIDATE: ${{ github.sha }}
-      FIXTURES: 7c7a0a6adc796738d3608e971a39f3c2ff2c8358
-      SCENARIO: ${{ matrix.scenario }}
-      MACOSX_DEPLOYMENT_TARGET: "12.0"
-      CGO_ENABLED: "1"
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    outputs:
+      cases: ${{ steps.plan.outputs.cases }}
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ env.CANDIDATE }}
-          path: candidate
           persist-credentials: false
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ env.FIXTURES }}
-          path: fixtures
-          persist-credentials: false
-          sparse-checkout: |
-            internal/archiver
-            packaging/macos
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: candidate/go.mod
-          cache-dependency-path: candidate/go.sum
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.13'
-      - name: Compare four strategies on the same two snapshots
-        timeout-minutes: 345
-        run: bash candidate/packaging/macos/replication/run.sh
-      - name: Preserve completed and partial measurements
-        if: always()
+      - id: plan
+        working-directory: packaging/macos/replication
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          out="$RUNNER_TEMP/native-results"
-          mkdir -p "$out"
-          sudo -n chown -R "$(id -u):$(id -g)" "$out"
-          if test -d "$RUNNER_TEMP/profiles"; then
-            sudo -n cp -R "$RUNNER_TEMP/profiles" "$out/"
-            sudo -n chown -R "$(id -u):$(id -g)" "$out/profiles"
-          fi
-          printf 'Source %s on %s\n' "$CANDIDATE" "$RUNNER_OS" >> "$GITHUB_STEP_SUMMARY"
-          if test -f "$out/result.log"; then
-            grep -E '^(RESOURCE |MAPPING |SUPPRESSED |STREAM |WITNESSES |NATIVE |FINISHED |RESULT |RESTORE |COUNTS |DARWIN_METADATA_OK |UNSUPPORTED |PAIR )' "$out/result.log" | cut -c1-210 >> "$GITHUB_STEP_SUMMARY" || true
-          fi
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: replication-${{ matrix.os }}-${{ matrix.scenario }}
-          path: ${{ runner.temp }}/native-results/
-          if-no-files-found: error
-          retention-days: 30
-
-  adversarial:
-    needs: smoke
+          set -eu
+          bash -n run.sh
+          python3 -B - <<'PY'
+          import ast, json, os, subprocess
+          from pathlib import Path
+          from matrix import phases
+          for p in Path(".").glob("*.py"):
+              ast.parse(p.read_text())
+          config=json.loads(Path("stage.json").read_text())
+          for job in config["required"]:
+              assert type(job)==int
+              info=json.loads(subprocess.check_output(["gh","api",f"repos/sclsj/restic/actions/jobs/{job}"]))
+              assert info["status"]=="completed" and info["conclusion"]=="success", job
+              print("gate passed",job,info["name"],info["head_sha"])
+          cases=[]
+          for runner,names in config["cases"].items():
+              assert runner in ("macos-15","macos-26") and len(set(names))==len(names)
+              for name in names:
+                  phases(name)
+                  cases.append(dict(os=runner,scenario=name))
+          assert cases
+          with open(os.environ["GITHUB_OUTPUT"],"a") as f:
+              print("cases="+json.dumps({"include":cases}),file=f)
+          PY
+  compare:
+    needs: plan
     name: ${{ matrix.scenario }} / ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 355
     strategy:
       fail-fast: false
-      matrix:
-        include: [{"os":"macos-15","scenario":"split"},{"os":"macos-15","scenario":"mutation-fuzz-9127"},{"os":"macos-26","scenario":"mutation-fuzz-9127"}]
+      matrix: ${{ fromJSON(needs.plan.outputs.cases) }}
     env:
       CANDIDATE: ${{ github.sha }}
       FIXTURES: 7c7a0a6adc796738d3608e971a39f3c2ff2c8358

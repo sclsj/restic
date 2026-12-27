@@ -83,6 +83,10 @@ def check(case, log):
             if not re.match(r"^RESTORE (forced|walk|native|replication) entries [1-9][0-9]* byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 ", line):
                 raise ValueError(line[:360])
             restore.append((current, line.split()[1]))
+        elif line.startswith("SPARSE_VERIFIED "):
+            if case not in ("2tib","growth-short","growth-long"):
+                raise ValueError(line)
+            restore.append((current,line.split()[1]))
         elif line.startswith("DARWIN_METADATA_OK "):
             metadata += 1
         elif line.startswith("FINISHED "):
@@ -93,7 +97,7 @@ def check(case, log):
     keys = [(p, mode) for p in expected for mode in MODES]
     if done != expected or queries != expected or set(results) != set(keys):
         raise ValueError(f"missing, duplicate or unexpected phases: {done}, queries {queries}, results {list(results)}")
-    if case in ("split","smoke","parallel-10000","2tib") or case.startswith(("writers-", "mutation-")):
+    if case in ("split","smoke","parallel-10000","2tib","growth-short","growth-long") or case.startswith(("writers-", "mutation-")):
         if Counter(restore) != Counter(keys) or metadata != len(keys):
             raise ValueError("missing independent restore/metadata checks")
     if case.startswith("mutation-"):
@@ -108,6 +112,10 @@ def check(case, log):
         if line.startswith("RESOURCE "):
             row = fields(line)
             resources[row["phase"],row["mode"],row["step"]] = row
+    if any(line.startswith("FALLBACK ") for line in log.splitlines()):
+        raise ValueError("fallback, not a replication performance result")
+    if len(re.findall(r"^MAPPING .* mode=(seed|replication) .* missing=0 .*err=<nil>",log,re.M))!=2*len(expected):
+        raise ValueError("missing mapping or incomplete identities")
     report = []
     for phase, mode in keys:
         row = metrics[phase, mode]
