@@ -1,0 +1,56 @@
+BuildVersion:		25G342
+SNAPSHOT 9094 seconds 3.025
+SNAPSHOT 9115 seconds 4.32
+FORK bytes_changed 1 stat_equal True
+PAIR forkgap archive True free_GiB 93.46
+RESOURCE phase=forkgap mode=shared step=mount ms=337.972 cpu_ms=19.965 read_B=0 write_B=0 rss_B=15286272 driver_read_B=2076672 driver_write_B=1003520
+RESOURCE phase=forkgap mode=native step=discovery ms=37285.380 cpu_ms=9190.347 read_B=841547776 write_B=0 rss_B=43581440 driver_read_B=905817088 driver_write_B=11726848
+RESOURCE phase=forkgap mode=seed step=archive ms=162.293 cpu_ms=88.949 read_B=589824 write_B=32768 rss_B=56115200 driver_read_B=774144 driver_write_B=1175552
+BACKEND phase=forkgap mode=seed load_ms=0.000 save_ms=24.207
+WORKLOAD mode=seed phase=forkgap ms=162.279 cpu_ms=92.314 allocated=67082840 opens=149 reads=145 logical=1320 new_data=197 blobs=2 puts=4 sent=6307 gets=0 received=0 clone_hits=0 clone_bytes=0 ref_hits=0 ref_misses=0 disk=28672
+MAPPING phase=forkgap mode=seed files=145 rows=0 missing=0 bytes=0 err=<nil>
+INDEX phase=forkgap rows=149 bytes=131072
+RESOURCE phase=forkgap mode=seed step=commit ms=4.846 cpu_ms=1.335 read_B=0 write_B=81920 rss_B=56213504 driver_read_B=16384 driver_write_B=581632
+RESOURCE phase=forkgap mode=replication step=discovery ms=34588.238 cpu_ms=11130.499 read_B=927727616 write_B=0 rss_B=61652992 driver_read_B=965910528 driver_write_B=15482880
+RESOURCE phase=forkgap mode=replication step=join ms=0.619 cpu_ms=0.502 read_B=4096 write_B=0 rss_B=61652992 driver_read_B=114688 driver_write_B=0
+STREAM phase=forkgap bytes=83156071 payload=83054592 ranges=1566 ids=432 joined=0 err=<nil>
+PLAN phase=forkgap mode=indexed ids=432 hits=0 marked=1 parents=0 ms=0.460
+PLAN phase=forkgap mode=omit-deps ids=432 hits=0 marked=1 parents=0 ms=0.028
+WATCH phase=forkgap omitted=0 external=1 extra=2
+RESOURCE phase=forkgap mode=indexed step=plan ms=0.609 cpu_ms=0.649 read_B=0 write_B=0 rss_B=61702144 driver_read_B=8192 driver_write_B=0
+RESOURCE phase=forkgap mode=forced step=fork ms=62.406 cpu_ms=54.333 read_B=77824 write_B=0 rss_B=61997056 driver_read_B=131072 driver_write_B=0
+RESOURCE phase=forkgap mode=forced step=archive ms=146.559 cpu_ms=93.871 read_B=610304 write_B=16384 rss_B=109101056 driver_read_B=790528 driver_write_B=1122304
+BACKEND phase=forkgap mode=forced load_ms=0.716 save_ms=9.482
+WORKLOAD mode=forced phase=forkgap ms=146.547 cpu_ms=98.524 allocated=68127200 opens=149 reads=145 logical=1320 new_data=0 blobs=0 puts=3 sent=3216 gets=5 received=4932 clone_hits=0 clone_bytes=0 ref_hits=0 ref_misses=0 disk=40960
+RESULT phase=forkgap mode=forced equal=true fallback=false tree_equal=true rechunked=0 differences=0 tree=9444aec8824f315b2b9b9a99af147814bf9c032325c2f2305b02f1d229573e5c diff=[]
+RESTORE forced entries 148 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+DARWIN_METADATA_OK 149 entries including root, ACLs, flags, birth_ns and mtime_ns
+RESOURCE phase=forkgap mode=walk step=fork ms=89.567 cpu_ms=71.237 read_B=12288 write_B=4096 rss_B=109166592 driver_read_B=180224 driver_write_B=4096
+RESOURCE phase=forkgap mode=walk step=archive ms=162.951 cpu_ms=86.304 read_B=8192 write_B=16384 rss_B=109215744 driver_read_B=225280 driver_write_B=1699840
+BACKEND phase=forkgap mode=walk load_ms=0.811 save_ms=24.887
+WORKLOAD mode=walk phase=forkgap ms=162.926 cpu_ms=93.463 allocated=41806104 opens=149 reads=0 logical=1320 new_data=0 blobs=0 puts=3 sent=3200 gets=5 received=4932 clone_hits=0 clone_bytes=0 ref_hits=0 ref_misses=0 disk=40960
+RESULT phase=forkgap mode=walk equal=true fallback=false tree_equal=true rechunked=0 differences=0 tree=9444aec8824f315b2b9b9a99af147814bf9c032325c2f2305b02f1d229573e5c diff=[]
+RESTORE walk entries 148 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+DARWIN_METADATA_OK 149 entries including root, ACLs, flags, birth_ns and mtime_ns
+RESOURCE phase=forkgap mode=indexed step=fork ms=63.416 cpu_ms=63.145 read_B=12288 write_B=4096 rss_B=109264896 driver_read_B=204800 driver_write_B=4096
+RESOURCE phase=forkgap mode=indexed step=archive ms=164.507 cpu_ms=51.583 read_B=8192 write_B=16384 rss_B=109297664 driver_read_B=1095680 driver_write_B=1265664
+BACKEND phase=forkgap mode=indexed load_ms=2.474 save_ms=41.496
+WORKLOAD mode=indexed phase=forkgap ms=164.485 cpu_ms=60.983 allocated=32702360 opens=3 reads=1 logical=24 new_data=0 blobs=0 puts=3 sent=3117 gets=3 received=2313 clone_hits=0 clone_bytes=0 ref_hits=0 ref_misses=0 disk=40960
+SHADOW phase=forkgap mode=indexed visited_dirs=2 listed=52 reused_dirs=2 reused_leaves=48 rejected=false differences=0 sample=[]
+RESULT phase=forkgap mode=indexed equal=true fallback=false tree_equal=true rechunked=0 differences=0 tree=9444aec8824f315b2b9b9a99af147814bf9c032325c2f2305b02f1d229573e5c diff=[]
+RESTORE indexed entries 148 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+DARWIN_METADATA_OK 149 entries including root, ACLs, flags, birth_ns and mtime_ns
+RESOURCE phase=forkgap mode=neighborhood step=fork ms=62.177 cpu_ms=45.592 read_B=12288 write_B=0 rss_B=109297664 driver_read_B=73728 driver_write_B=274432
+RESOURCE phase=forkgap mode=neighborhood step=archive ms=120.041 cpu_ms=41.741 read_B=8192 write_B=16384 rss_B=120782848 driver_read_B=1093632 driver_write_B=1744896
+BACKEND phase=forkgap mode=neighborhood load_ms=0.471 save_ms=24.362
+WORKLOAD mode=neighborhood phase=forkgap ms=120.017 cpu_ms=45.807 allocated=58286744 opens=51 reads=49 logical=456 new_data=0 blobs=0 puts=3 sent=3118 gets=3 received=2313 clone_hits=0 clone_bytes=0 ref_hits=0 ref_misses=0 disk=40960
+SHADOW phase=forkgap mode=neighborhood visited_dirs=2 listed=52 reused_dirs=2 reused_leaves=0 rejected=false differences=0 sample=[]
+RESULT phase=forkgap mode=neighborhood equal=true fallback=false tree_equal=true rechunked=0 differences=0 tree=9444aec8824f315b2b9b9a99af147814bf9c032325c2f2305b02f1d229573e5c diff=[]
+RESTORE neighborhood entries 148 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+DARWIN_METADATA_OK 149 entries including root, ACLs, flags, birth_ns and mtime_ns
+RESOURCE phase=forkgap mode=omit-deps step=fork ms=65.296 cpu_ms=45.446 read_B=12288 write_B=4096 rss_B=120799232 driver_read_B=303104 driver_write_B=147456
+RESOURCE phase=forkgap mode=omit-deps step=archive ms=92.214 cpu_ms=7.260 read_B=8192 write_B=0 rss_B=120799232 driver_read_B=434176 driver_write_B=114688
+BACKEND phase=forkgap mode=omit-deps load_ms=1.528 save_ms=0.000
+SHADOW phase=forkgap mode=omit-deps visited_dirs=1 listed=3 reused_dirs=3 reused_leaves=0 rejected=true differences=1 sample=[/src/forks/file]
+FINISHED phase=forkgap modes=4 failed=false
+Verified 4 results on 1 frozen pairs.

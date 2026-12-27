@@ -1,0 +1,53 @@
+BuildVersion:		25G342
+SNAPSHOT 9103 seconds 0.864
+SNAPSHOT 9123 seconds 0.731
+PAIR smoke archive True free_GiB 93.47
+RESOURCE phase=smoke mode=shared step=mount ms=339.827 cpu_ms=18.848 read_B=0 write_B=0 rss_B=15351808 driver_read_B=6602752 driver_write_B=0
+RESOURCE phase=smoke mode=native step=discovery ms=27810.913 cpu_ms=7227.439 read_B=841351168 write_B=0 rss_B=44335104 driver_read_B=964049920 driver_write_B=29958144
+RESOURCE phase=smoke mode=seed step=archive ms=45.129 cpu_ms=18.604 read_B=20480 write_B=24576 rss_B=54673408 driver_read_B=61440 driver_write_B=1019904
+BACKEND phase=smoke mode=seed load_ms=0.000 save_ms=8.700
+WORKLOAD mode=seed phase=smoke ms=45.120 cpu_ms=20.420 allocated=53818336 opens=5 reads=3 logical=6 new_data=169 blobs=2 puts=4 sent=2259 gets=0 received=0 clone_hits=0 clone_bytes=0 ref_hits=0 ref_misses=0 disk=24576
+MAPPING phase=smoke mode=seed files=3 rows=2 missing=0 bytes=64 err=<nil>
+INDEX phase=smoke rows=5 bytes=131072
+RESOURCE phase=smoke mode=seed step=commit ms=3.167 cpu_ms=0.847 read_B=0 write_B=86016 rss_B=54837248 driver_read_B=12288 driver_write_B=569344
+RESOURCE phase=smoke mode=replication step=discovery ms=20658.700 cpu_ms=7498.167 read_B=934477824 write_B=0 rss_B=57114624 driver_read_B=964218880 driver_write_B=12627968
+RESOURCE phase=smoke mode=replication step=join ms=0.301 cpu_ms=0.217 read_B=8192 write_B=0 rss_B=57131008 driver_read_B=8192 driver_write_B=0
+STREAM phase=smoke bytes=91090992 payload=91054080 ranges=1131 ids=81 joined=0 err=<nil>
+PLAN phase=smoke mode=indexed ids=81 hits=2 marked=3 parents=1 ms=0.100
+RESOURCE phase=smoke mode=indexed step=plan ms=0.135 cpu_ms=0.136 read_B=0 write_B=0 rss_B=57147392 driver_read_B=0 driver_write_B=0
+RESOURCE phase=smoke mode=forced step=fork ms=48.008 cpu_ms=27.272 read_B=86016 write_B=0 rss_B=57278464 driver_read_B=180224 driver_write_B=0
+RESOURCE phase=smoke mode=forced step=archive ms=55.567 cpu_ms=17.384 read_B=40960 write_B=24576 rss_B=82558976 driver_read_B=180224 driver_write_B=1327104
+BACKEND phase=smoke mode=forced load_ms=9.654 save_ms=13.733
+WORKLOAD mode=forced phase=smoke ms=55.560 cpu_ms=19.064 allocated=37015184 opens=5 reads=3 logical=6 new_data=83 blobs=1 puts=4 sent=1756 gets=3 received=1101 clone_hits=0 clone_bytes=0 ref_hits=0 ref_misses=0 disk=40960
+RESULT phase=smoke mode=forced equal=true fallback=false tree_equal=true rechunked=0 differences=0 tree=3399fc5cb7220925ff01c0218302ceeabea7918e8cc97dfddaae68e1735f1b91 diff=[]
+RESTORE forced entries 4 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+DARWIN_METADATA_OK 5 entries including root, ACLs, flags, birth_ns and mtime_ns
+RESOURCE phase=smoke mode=walk step=fork ms=32.623 cpu_ms=19.385 read_B=12288 write_B=4096 rss_B=82558976 driver_read_B=49152 driver_write_B=4096
+RESOURCE phase=smoke mode=walk step=archive ms=42.022 cpu_ms=14.897 read_B=4096 write_B=24576 rss_B=99352576 driver_read_B=57344 driver_write_B=1089536
+BACKEND phase=smoke mode=walk load_ms=0.199 save_ms=8.712
+WORKLOAD mode=walk phase=smoke ms=42.012 cpu_ms=17.043 allocated=45357632 opens=5 reads=2 logical=6 new_data=83 blobs=1 puts=4 sent=1755 gets=3 received=1101 clone_hits=0 clone_bytes=0 ref_hits=0 ref_misses=0 disk=40960
+RESULT phase=smoke mode=walk equal=true fallback=false tree_equal=true rechunked=0 differences=0 tree=3399fc5cb7220925ff01c0218302ceeabea7918e8cc97dfddaae68e1735f1b91 diff=[]
+RESTORE walk entries 4 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+DARWIN_METADATA_OK 5 entries including root, ACLs, flags, birth_ns and mtime_ns
+RESOURCE phase=smoke mode=indexed step=fork ms=15.201 cpu_ms=16.653 read_B=12288 write_B=0 rss_B=99385344 driver_read_B=28672 driver_write_B=0
+RESOURCE phase=smoke mode=indexed step=archive ms=45.190 cpu_ms=13.357 read_B=4096 write_B=24576 rss_B=99401728 driver_read_B=24576 driver_write_B=1183744
+BACKEND phase=smoke mode=indexed load_ms=0.252 save_ms=9.139
+WORKLOAD mode=indexed phase=smoke ms=45.181 cpu_ms=15.650 allocated=45360248 opens=3 reads=2 logical=2 new_data=83 blobs=1 puts=4 sent=1662 gets=2 received=769 clone_hits=0 clone_bytes=0 ref_hits=0 ref_misses=0 disk=40960
+SHADOW phase=smoke mode=indexed visited_dirs=1 listed=3 reused_dirs=1 reused_leaves=0 rejected=false differences=0 sample=[]
+RESULT phase=smoke mode=indexed equal=true fallback=false tree_equal=true rechunked=0 differences=0 tree=3399fc5cb7220925ff01c0218302ceeabea7918e8cc97dfddaae68e1735f1b91 diff=[]
+RESTORE indexed entries 4 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+DARWIN_METADATA_OK 5 entries including root, ACLs, flags, birth_ns and mtime_ns
+RESOURCE phase=smoke mode=neighborhood step=fork ms=15.025 cpu_ms=16.425 read_B=12288 write_B=4096 rss_B=99401728 driver_read_B=40960 driver_write_B=4096
+RESOURCE phase=smoke mode=neighborhood step=archive ms=40.300 cpu_ms=11.959 read_B=4096 write_B=24576 rss_B=99401728 driver_read_B=114688 driver_write_B=1228800
+BACKEND phase=smoke mode=neighborhood load_ms=0.215 save_ms=9.673
+WORKLOAD mode=neighborhood phase=smoke ms=40.289 cpu_ms=13.710 allocated=45351328 opens=4 reads=2 logical=2 new_data=83 blobs=1 puts=4 sent=1661 gets=3 received=1101 clone_hits=0 clone_bytes=0 ref_hits=0 ref_misses=0 disk=40960
+SHADOW phase=smoke mode=neighborhood visited_dirs=2 listed=4 reused_dirs=0 reused_leaves=1 rejected=false differences=0 sample=[]
+RESULT phase=smoke mode=neighborhood equal=true fallback=false tree_equal=true rechunked=0 differences=0 tree=3399fc5cb7220925ff01c0218302ceeabea7918e8cc97dfddaae68e1735f1b91 diff=[]
+RESTORE neighborhood entries 4 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+DARWIN_METADATA_OK 5 entries including root, ACLs, flags, birth_ns and mtime_ns
+RESOURCE phase=smoke mode=omit-delta step=fork ms=15.359 cpu_ms=16.770 read_B=12288 write_B=4096 rss_B=99434496 driver_read_B=28672 driver_write_B=4096
+RESOURCE phase=smoke mode=omit-delta step=archive ms=29.330 cpu_ms=2.503 read_B=4096 write_B=0 rss_B=99434496 driver_read_B=16384 driver_write_B=0
+BACKEND phase=smoke mode=omit-delta load_ms=0.284 save_ms=0.000
+SHADOW phase=smoke mode=omit-delta visited_dirs=1 listed=3 reused_dirs=1 reused_leaves=2 rejected=true differences=2 sample=["/src/file" "/src/second"]
+FINISHED phase=smoke modes=4 failed=false
+Verified 4 results on 1 frozen pairs.

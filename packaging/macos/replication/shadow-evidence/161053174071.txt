@@ -1,0 +1,50 @@
+BuildVersion:		25G342
+SNAPSHOT 9135 seconds 13.097
+SNAPSHOT 9153 seconds 0.263
+CHALLENGE wide=8192 moved=1 exchanged=2 boundary=2 detached=1
+PAIR challenge archive True free_GiB 93.43
+RESOURCE phase=challenge mode=shared step=mount ms=319.988 cpu_ms=23.074 read_B=0 write_B=0 rss_B=15204352 driver_read_B=1376256 driver_write_B=507904
+RESOURCE phase=challenge mode=native step=discovery ms=40825.831 cpu_ms=10135.698 read_B=844726272 write_B=0 rss_B=34865152 driver_read_B=909369344 driver_write_B=13299712
+RESOURCE phase=challenge mode=seed step=archive ms=1530.994 cpu_ms=1909.730 read_B=34279424 write_B=2953216 rss_B=128679936 driver_read_B=36089856 driver_write_B=4317184
+BACKEND phase=challenge mode=seed load_ms=0.000 save_ms=15.098
+WORKLOAD mode=seed phase=challenge ms=1530.982 cpu_ms=1913.873 allocated=220612112 opens=8339 reads=8263 logical=688698 new_data=705441 blobs=8202 puts=4 sent=1509966 gets=0 received=0 clone_hits=0 clone_bytes=0 ref_hits=0 ref_misses=0 disk=1531904
+MAPPING phase=challenge mode=seed files=8263 rows=5 missing=0 bytes=160 err=<nil>
+INDEX phase=challenge rows=8339 bytes=1048576
+RESOURCE phase=challenge mode=seed step=commit ms=8.579 cpu_ms=5.091 read_B=0 write_B=1003520 rss_B=128761856 driver_read_B=24576 driver_write_B=1474560
+RESOURCE phase=challenge mode=replication step=discovery ms=24709.030 cpu_ms=8267.015 read_B=922124288 write_B=0 rss_B=136134656 driver_read_B=954637312 driver_write_B=4763648
+RESOURCE phase=challenge mode=replication step=join ms=0.247 cpu_ms=0.290 read_B=0 write_B=0 rss_B=136134656 driver_read_B=4096 driver_write_B=0
+STREAM phase=challenge bytes=73710045 payload=73670656 ranges=1109 ids=102 joined=1 err=<nil>
+PLAN phase=challenge mode=indexed ids=103 hits=25 marked=30 parents=16 ms=0.364
+RESOURCE phase=challenge mode=indexed step=plan ms=0.445 cpu_ms=0.473 read_B=0 write_B=0 rss_B=136232960 driver_read_B=16384 driver_write_B=0
+RESOURCE phase=challenge mode=forced step=fork ms=60.006 cpu_ms=71.581 read_B=368640 write_B=0 rss_B=139476992 driver_read_B=417792 driver_write_B=0
+RESOURCE phase=challenge mode=forced step=archive ms=2267.060 cpu_ms=2736.363 read_B=34742272 write_B=991232 rss_B=181010432 driver_read_B=37138432 driver_write_B=3469312
+BACKEND phase=challenge mode=forced load_ms=4.582 save_ms=21.689
+WORKLOAD mode=forced phase=challenge ms=2267.033 cpu_ms=2741.170 allocated=167683936 opens=8339 reads=8263 logical=688747 new_data=480 blobs=5 puts=4 sent=488154 gets=50 received=491905 clone_hits=0 clone_bytes=0 ref_hits=0 ref_misses=0 disk=2031616
+RESULT phase=challenge mode=forced equal=true fallback=false tree_equal=true rechunked=0 differences=0 tree=e1b4b3f84ab78571b6e4e0bcf22a3a2e14b691fc1448a0fd650602ba3534c86a diff=[]
+RESTORE forced entries 8338 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+DARWIN_METADATA_OK 8339 entries including root, ACLs, flags, birth_ns and mtime_ns
+RESOURCE phase=challenge mode=walk step=fork ms=118.706 cpu_ms=99.255 read_B=311296 write_B=0 rss_B=181043200 driver_read_B=405504 driver_write_B=0
+RESOURCE phase=challenge mode=walk step=archive ms=1135.407 cpu_ms=1060.282 read_B=512000 write_B=991232 rss_B=181682176 driver_read_B=1863680 driver_write_B=2588672
+BACKEND phase=challenge mode=walk load_ms=5.227 save_ms=40.299
+WORKLOAD mode=walk phase=challenge ms=1135.260 cpu_ms=1086.770 allocated=129247992 opens=8339 reads=62 logical=688747 new_data=480 blobs=5 puts=4 sent=488158 gets=50 received=491905 clone_hits=0 clone_bytes=0 ref_hits=0 ref_misses=0 disk=2031616
+RESULT phase=challenge mode=walk equal=true fallback=false tree_equal=true rechunked=0 differences=0 tree=e1b4b3f84ab78571b6e4e0bcf22a3a2e14b691fc1448a0fd650602ba3534c86a diff=[]
+RESTORE walk entries 8338 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+DARWIN_METADATA_OK 8339 entries including root, ACLs, flags, birth_ns and mtime_ns
+RESOURCE phase=challenge mode=indexed step=fork ms=75.119 cpu_ms=75.520 read_B=311296 write_B=0 rss_B=181682176 driver_read_B=401408 driver_write_B=12259328
+RESOURCE phase=challenge mode=indexed step=archive ms=610.493 cpu_ms=548.841 read_B=507904 write_B=991232 rss_B=206422016 driver_read_B=1060864 driver_write_B=2203648
+BACKEND phase=challenge mode=indexed load_ms=17.601 save_ms=27.523
+WORKLOAD mode=indexed phase=challenge ms=610.476 cpu_ms=555.028 allocated=99994360 opens=126 reads=62 logical=655883 new_data=480 blobs=5 puts=4 sent=488064 gets=12 received=478059 clone_hits=0 clone_bytes=0 ref_hits=0 ref_misses=0 disk=2031616
+SHADOW phase=challenge mode=indexed visited_dirs=63 listed=8326 reused_dirs=12 reused_leaves=8189 rejected=false differences=0 sample=[]
+RESULT phase=challenge mode=indexed equal=true fallback=false tree_equal=true rechunked=0 differences=0 tree=e1b4b3f84ab78571b6e4e0bcf22a3a2e14b691fc1448a0fd650602ba3534c86a diff=[]
+RESTORE indexed entries 8338 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+DARWIN_METADATA_OK 8339 entries including root, ACLs, flags, birth_ns and mtime_ns
+RESOURCE phase=challenge mode=neighborhood step=fork ms=62.272 cpu_ms=78.986 read_B=311296 write_B=12288 rss_B=206471168 driver_read_B=327680 driver_write_B=147456
+RESOURCE phase=challenge mode=neighborhood step=archive ms=1268.087 cpu_ms=2133.511 read_B=507904 write_B=991232 rss_B=210288640 driver_read_B=1765376 driver_write_B=4370432
+BACKEND phase=challenge mode=neighborhood load_ms=4.180 save_ms=88.047
+WORKLOAD mode=neighborhood phase=challenge ms=1268.068 cpu_ms=2138.145 allocated=183158912 opens=8327 reads=8251 logical=688639 new_data=480 blobs=5 puts=4 sent=488054 gets=24 received=481995 clone_hits=0 clone_bytes=0 ref_hits=0 ref_misses=0 disk=2031616
+SHADOW phase=challenge mode=neighborhood visited_dirs=75 listed=8338 reused_dirs=0 reused_leaves=12 rejected=false differences=0 sample=[]
+RESULT phase=challenge mode=neighborhood equal=true fallback=false tree_equal=true rechunked=0 differences=0 tree=e1b4b3f84ab78571b6e4e0bcf22a3a2e14b691fc1448a0fd650602ba3534c86a diff=[]
+RESTORE neighborhood entries 8338 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+DARWIN_METADATA_OK 8339 entries including root, ACLs, flags, birth_ns and mtime_ns
+FINISHED phase=challenge modes=4 failed=false
+Verified 4 results on 1 frozen pairs.

@@ -1,0 +1,63 @@
+BuildVersion:		24H241
+SNAPSHOT 7528 seconds 17.246
+SNAPSHOT 7556 seconds 17.701
+SNAPSHOT 7571 seconds 26.704
+FORK bytes_changed 1 stat_equal True
+PAIR forkids archive True free_GiB 41.8
+RESOURCE phase=forkids mode=shared step=mount ms=240.476 cpu_ms=16.915 read_B=0 write_B=0 rss_B=12009472 driver_read_B=909312 driver_write_B=20480
+RESOURCE phase=forkids mode=native step=discovery ms=43911.681 cpu_ms=9781.001 read_B=997937152 write_B=0 rss_B=30064640 driver_read_B=1083042816 driver_write_B=88051712
+RESOURCE phase=forkids mode=seed step=archive ms=188.735 cpu_ms=179.240 read_B=9375744 write_B=98304 rss_B=88080384 driver_read_B=9474048 driver_write_B=1564672
+BACKEND phase=forkids mode=seed load_ms=0.000 save_ms=16.455
+WORKLOAD mode=seed phase=forkids ms=188.669 cpu_ms=182.271 allocated=148513832 opens=277 reads=209 logical=2216 new_data=293 blobs=3 puts=4 sent=42722 gets=0 received=0 clone_hits=0 clone_bytes=0 ref_hits=0 ref_misses=0 disk=61440
+MAPPING phase=forkids mode=seed files=209 rows=0 missing=0 bytes=0 err=<nil>
+INDEX phase=forkids rows=277 bytes=131072
+RESOURCE phase=forkids mode=seed step=commit ms=4.577 cpu_ms=0.906 read_B=0 write_B=81920 rss_B=88195072 driver_read_B=0 driver_write_B=638976
+RESOURCE phase=forkids mode=replication step=discovery ms=35983.781 cpu_ms=9809.123 read_B=1041031168 write_B=28672 rss_B=92979200 driver_read_B=1071566848 driver_write_B=22798336
+RESOURCE phase=forkids mode=replication step=join ms=0.770 cpu_ms=0.387 read_B=8192 write_B=0 rss_B=92995584 driver_read_B=8192 driver_write_B=4096
+STREAM phase=forkids bytes=40664680 payload=40079360 ranges=546 ids=3287 joined=0 err=<nil>
+PLAN phase=forkids mode=omit-deps ids=3287 hits=0 marked=1 parents=0 ms=0.643
+RESOURCE phase=forkids mode=prior step=discovery ms=36745.592 cpu_ms=10243.363 read_B=1144336384 write_B=0 rss_B=97959936 driver_read_B=1208478720 driver_write_B=36610048
+FD_ATTR method=fork-path readable=0 matches_sid=0 matches_inode=0 changed_hits=0
+FD_ATTR method=fork-no-follow readable=0 matches_sid=0 matches_inode=0 changed_hits=0
+FD_ATTR method=fork-fd readable=65 matches_sid=0 matches_inode=65 changed_hits=0
+FD_ATTR method=fork-fstat readable=65 matches_sid=0 matches_inode=65 changed_hits=0
+FD_ATTR method=ordinary-path readable=65 matches_sid=0 matches_inode=65 changed_hits=0
+FORK_IDS baseline=65 matched=1 writes=1 repeated=0 getattr_ok=0 exact_sid=0 inode_only=0 prior_bytes=144378382
+PLAN phase=forkids mode=indexed ids=3288 hits=1 marked=3 parents=1 ms=0.303
+RESOURCE phase=forkids mode=indexed step=plan ms=0.409 cpu_ms=0.358 read_B=0 write_B=0 rss_B=97976320 driver_read_B=4096 driver_write_B=0
+RESOURCE phase=forkids mode=forced step=fork ms=64.705 cpu_ms=51.404 read_B=73728 write_B=0 rss_B=98009088 driver_read_B=126976 driver_write_B=417792
+RESOURCE phase=forkids mode=forced step=archive ms=309.809 cpu_ms=403.550 read_B=9445376 write_B=24576 rss_B=136609792 driver_read_B=9707520 driver_write_B=1265664
+BACKEND phase=forkids mode=forced load_ms=4.533 save_ms=11.341
+WORKLOAD mode=forced phase=forkids ms=309.790 cpu_ms=408.976 allocated=181304432 opens=277 reads=209 logical=2216 new_data=0 blobs=0 puts=3 sent=6910 gets=69 received=36018 clone_hits=0 clone_bytes=0 ref_hits=0 ref_misses=0 disk=77824
+RESULT phase=forkids mode=forced equal=true fallback=false tree_equal=true rechunked=0 differences=0 tree=9571f7c23f89d35410964e0431583fd1d09b00966570e7d7e41d2c95617afa06 diff=[]
+RESTORE forced entries 276 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+DARWIN_METADATA_OK 277 entries including root, ACLs, flags, birth_ns and mtime_ns
+RESOURCE phase=forkids mode=walk step=fork ms=17.683 cpu_ms=20.068 read_B=12288 write_B=8192 rss_B=136642560 driver_read_B=24576 driver_write_B=8192
+RESOURCE phase=forkids mode=walk step=archive ms=259.605 cpu_ms=238.300 read_B=40960 write_B=24576 rss_B=136691712 driver_read_B=3002368 driver_write_B=1826816
+BACKEND phase=forkids mode=walk load_ms=2.960 save_ms=17.145
+WORKLOAD mode=walk phase=forkids ms=259.506 cpu_ms=242.119 allocated=146273304 opens=277 reads=0 logical=2216 new_data=0 blobs=0 puts=3 sent=6922 gets=69 received=36018 clone_hits=0 clone_bytes=0 ref_hits=0 ref_misses=0 disk=77824
+RESULT phase=forkids mode=walk equal=true fallback=false tree_equal=true rechunked=0 differences=0 tree=9571f7c23f89d35410964e0431583fd1d09b00966570e7d7e41d2c95617afa06 diff=[]
+RESTORE walk entries 276 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+DARWIN_METADATA_OK 277 entries including root, ACLs, flags, birth_ns and mtime_ns
+RESOURCE phase=forkids mode=indexed step=fork ms=18.970 cpu_ms=21.634 read_B=12288 write_B=0 rss_B=136757248 driver_read_B=28672 driver_write_B=0
+RESOURCE phase=forkids mode=indexed step=archive ms=63.625 cpu_ms=22.738 read_B=40960 write_B=24576 rss_B=136806400 driver_read_B=57344 driver_write_B=1417216
+BACKEND phase=forkids mode=indexed load_ms=0.582 save_ms=13.000
+WORKLOAD mode=indexed phase=forkids ms=63.614 cpu_ms=27.959 allocated=33083544 opens=3 reads=1 logical=24 new_data=0 blobs=0 puts=3 sent=6821 gets=3 received=6012 clone_hits=0 clone_bytes=0 ref_hits=0 ref_misses=0 disk=77824
+SHADOW phase=forkids mode=indexed visited_dirs=2 listed=116 reused_dirs=66 reused_leaves=48 rejected=false differences=0 sample=[]
+RESULT phase=forkids mode=indexed equal=true fallback=false tree_equal=true rechunked=0 differences=0 tree=9571f7c23f89d35410964e0431583fd1d09b00966570e7d7e41d2c95617afa06 diff=[]
+RESTORE indexed entries 276 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+DARWIN_METADATA_OK 277 entries including root, ACLs, flags, birth_ns and mtime_ns
+RESOURCE phase=forkids mode=neighborhood step=fork ms=25.862 cpu_ms=27.553 read_B=12288 write_B=4096 rss_B=136822784 driver_read_B=28672 driver_write_B=4096
+RESOURCE phase=forkids mode=neighborhood step=archive ms=267.981 cpu_ms=231.527 read_B=40960 write_B=24576 rss_B=136822784 driver_read_B=602112 driver_write_B=1347584
+BACKEND phase=forkids mode=neighborhood load_ms=3.464 save_ms=24.866
+WORKLOAD mode=neighborhood phase=forkids ms=267.966 cpu_ms=234.365 allocated=128877816 opens=115 reads=49 logical=456 new_data=0 blobs=0 puts=3 sent=6821 gets=67 received=33386 clone_hits=0 clone_bytes=0 ref_hits=0 ref_misses=0 disk=77824
+SHADOW phase=forkids mode=neighborhood visited_dirs=66 listed=180 reused_dirs=2 reused_leaves=64 rejected=false differences=0 sample=[]
+RESULT phase=forkids mode=neighborhood equal=true fallback=false tree_equal=true rechunked=0 differences=0 tree=9571f7c23f89d35410964e0431583fd1d09b00966570e7d7e41d2c95617afa06 diff=[]
+RESTORE neighborhood entries 276 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+DARWIN_METADATA_OK 277 entries including root, ACLs, flags, birth_ns and mtime_ns
+RESOURCE phase=forkids mode=omit-deps step=fork ms=39.294 cpu_ms=32.821 read_B=12288 write_B=0 rss_B=136855552 driver_read_B=9498624 driver_write_B=16384
+RESOURCE phase=forkids mode=omit-deps step=archive ms=59.425 cpu_ms=5.019 read_B=24576 write_B=0 rss_B=136871936 driver_read_B=131072 driver_write_B=0
+BACKEND phase=forkids mode=omit-deps load_ms=0.479 save_ms=0.000
+SHADOW phase=forkids mode=omit-deps visited_dirs=1 listed=3 reused_dirs=3 reused_leaves=0 rejected=true differences=1 sample=[/src/forks/file]
+FINISHED phase=forkids modes=4 failed=false
+Verified 4 results on 1 frozen pairs.

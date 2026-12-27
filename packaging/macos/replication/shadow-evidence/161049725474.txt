@@ -1,0 +1,58 @@
+BuildVersion:		25G342
+SNAPSHOT 9218 seconds 13.882
+SNAPSHOT 9254 seconds 18.32
+COUNTS 723 applied 722 sampled_paths 68 Counter({'random': 384, 'map': 64, 'io': 56, 'xattr': 26, 'resize': 24, 'attr': 22, 'name': 21, 'flush': 20, 'perm': 18, 'regrow': 15, 'symlink': 9, 'hardlink': 9, 'owner': 8, 'time': 8, 'copyfile': 8, 'sparse': 7, 'clone': 7, 'restored-mtime': 7, 'flags': 5, 'control': 3, 'acl': 2})
+PAIR mutation-fuzz-9127 archive True free_GiB 93.41
+RESOURCE phase=mutation-fuzz-9127 mode=shared step=mount ms=302.821 cpu_ms=24.612 read_B=0 write_B=0 rss_B=15187968 driver_read_B=3072000 driver_write_B=16384
+RESOURCE phase=mutation-fuzz-9127 mode=native step=discovery ms=44519.803 cpu_ms=10874.604 read_B=843866112 write_B=0 rss_B=39452672 driver_read_B=895237120 driver_write_B=28241920
+RESOURCE phase=mutation-fuzz-9127 mode=seed step=archive ms=442.104 cpu_ms=534.622 read_B=49311744 write_B=700416 rss_B=69337088 driver_read_B=49782784 driver_write_B=1945600
+BACKEND phase=mutation-fuzz-9127 mode=seed load_ms=0.000 save_ms=20.769
+WORKLOAD mode=seed phase=mutation-fuzz-9127 ms=442.094 cpu_ms=538.030 allocated=93761088 opens=1534 reads=762 logical=49786960 new_data=1079 blobs=6 puts=4 sent=357807 gets=0 received=0 clone_hits=0 clone_bytes=0 ref_hits=0 ref_misses=0 disk=376832
+MAPPING phase=mutation-fuzz-9127 mode=seed files=762 rows=23 missing=0 bytes=736 err=<nil>
+INDEX phase=mutation-fuzz-9127 rows=1534 bytes=262144
+RESOURCE phase=mutation-fuzz-9127 mode=seed step=commit ms=13.583 cpu_ms=3.983 read_B=4096 write_B=217088 rss_B=70336512 driver_read_B=32768 driver_write_B=663552
+RESOURCE phase=mutation-fuzz-9127 mode=replication step=discovery ms=35631.787 cpu_ms=10479.322 read_B=954556416 write_B=0 rss_B=76693504 driver_read_B=1007325184 driver_write_B=44118016
+RESOURCE phase=mutation-fuzz-9127 mode=replication step=join ms=1.008 cpu_ms=0.323 read_B=8192 write_B=0 rss_B=76840960 driver_read_B=114688 driver_write_B=0
+STREAM phase=mutation-fuzz-9127 bytes=108836215 payload=108343296 ranges=2896 ids=2749 joined=1 err=<nil>
+PLAN phase=mutation-fuzz-9127 mode=indexed ids=2750 hits=1024 marked=1433 parents=722 ms=1.320
+RESOURCE phase=mutation-fuzz-9127 mode=indexed step=plan ms=1.352 cpu_ms=1.353 read_B=0 write_B=0 rss_B=77283328 driver_read_B=45056 driver_write_B=0
+RESOURCE phase=mutation-fuzz-9127 mode=forced step=fork ms=62.930 cpu_ms=72.061 read_B=94208 write_B=0 rss_B=78544896 driver_read_B=229376 driver_write_B=0
+RESOURCE phase=mutation-fuzz-9127 mode=forced step=archive ms=695.950 cpu_ms=733.236 read_B=34361344 write_B=909312 rss_B=130351104 driver_read_B=35094528 driver_write_B=2985984
+BACKEND phase=mutation-fuzz-9127 mode=forced load_ms=47.342 save_ms=33.462
+WORKLOAD mode=forced phase=mutation-fuzz-9127 ms=695.937 cpu_ms=739.474 allocated=102107504 opens=1540 reads=765 logical=35710318 new_data=88983 blobs=494 puts=4 sent=473179 gets=761 received=296554 clone_hits=0 clone_bytes=0 ref_hits=0 ref_misses=0 disk=860160
+RESULT phase=mutation-fuzz-9127 mode=forced equal=true fallback=false tree_equal=true rechunked=0 differences=0 tree=e16066c9ab78065e19e84052bbb72553759005e00d5722f60bc09e2e611276e1 diff=[]
+RESTORE forced entries 1539 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+WITNESSES forced verified 71 changed 71 silent_changed 26 unchanged []
+DARWIN_METADATA_OK 1540 entries including root, ACLs, flags, birth_ns and mtime_ns
+RESOURCE phase=mutation-fuzz-9127 mode=walk step=fork ms=32.490 cpu_ms=39.417 read_B=40960 write_B=208896 rss_B=137887744 driver_read_B=393216 driver_write_B=208896
+RESOURCE phase=mutation-fuzz-9127 mode=walk step=archive ms=279.876 cpu_ms=478.319 read_B=311296 write_B=909312 rss_B=151355392 driver_read_B=1298432 driver_write_B=2338816
+BACKEND phase=mutation-fuzz-9127 mode=walk load_ms=21.511 save_ms=35.226
+WORKLOAD mode=walk phase=mutation-fuzz-9127 ms=279.853 cpu_ms=482.951 allocated=110093240 opens=1540 reads=712 logical=35710318 new_data=88983 blobs=494 puts=4 sent=473149 gets=761 received=296554 clone_hits=0 clone_bytes=0 ref_hits=0 ref_misses=0 disk=860160
+RESULT phase=mutation-fuzz-9127 mode=walk equal=true fallback=false tree_equal=true rechunked=0 differences=0 tree=e16066c9ab78065e19e84052bbb72553759005e00d5722f60bc09e2e611276e1 diff=[]
+RESTORE walk entries 1539 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+WITNESSES walk verified 71 changed 71 silent_changed 26 unchanged []
+DARWIN_METADATA_OK 1540 entries including root, ACLs, flags, birth_ns and mtime_ns
+RESOURCE phase=mutation-fuzz-9127 mode=indexed step=fork ms=41.398 cpu_ms=44.678 read_B=40960 write_B=36864 rss_B=154238976 driver_read_B=266240 driver_write_B=172032
+RESOURCE phase=mutation-fuzz-9127 mode=indexed step=archive ms=306.476 cpu_ms=453.878 read_B=311296 write_B=909312 rss_B=171393024 driver_read_B=868352 driver_write_B=2424832
+BACKEND phase=mutation-fuzz-9127 mode=indexed load_ms=33.950 save_ms=34.102
+WORKLOAD mode=indexed phase=mutation-fuzz-9127 ms=306.460 cpu_ms=457.547 allocated=109245784 opens=1442 reads=712 logical=32298350 new_data=88983 blobs=494 puts=4 sent=472996 gets=720 received=286521 clone_hits=0 clone_bytes=0 ref_hits=0 ref_misses=0 disk=860160
+SHADOW phase=mutation-fuzz-9127 mode=indexed visited_dirs=725 listed=1509 reused_dirs=40 reused_leaves=28 rejected=false differences=0 sample=[]
+RESULT phase=mutation-fuzz-9127 mode=indexed equal=true fallback=false tree_equal=true rechunked=0 differences=0 tree=e16066c9ab78065e19e84052bbb72553759005e00d5722f60bc09e2e611276e1 diff=[]
+RESTORE indexed entries 1539 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+WITNESSES indexed verified 71 changed 71 silent_changed 26 unchanged []
+DARWIN_METADATA_OK 1540 entries including root, ACLs, flags, birth_ns and mtime_ns
+RESOURCE phase=mutation-fuzz-9127 mode=neighborhood step=fork ms=31.458 cpu_ms=39.939 read_B=40960 write_B=167936 rss_B=171491328 driver_read_B=73728 driver_write_B=167936
+RESOURCE phase=mutation-fuzz-9127 mode=neighborhood step=archive ms=284.875 cpu_ms=464.569 read_B=315392 write_B=1126400 rss_B=171606016 driver_read_B=643072 driver_write_B=3047424
+BACKEND phase=mutation-fuzz-9127 mode=neighborhood load_ms=23.843 save_ms=40.872
+WORKLOAD mode=neighborhood phase=mutation-fuzz-9127 ms=284.856 cpu_ms=469.770 allocated=110251896 opens=1509 reads=739 logical=34006382 new_data=88983 blobs=494 puts=4 sent=473020 gets=760 received=296500 clone_hits=0 clone_bytes=0 ref_hits=0 ref_misses=0 disk=860160
+SHADOW phase=mutation-fuzz-9127 mode=neighborhood visited_dirs=765 listed=1539 reused_dirs=1 reused_leaves=30 rejected=false differences=0 sample=[]
+RESULT phase=mutation-fuzz-9127 mode=neighborhood equal=true fallback=false tree_equal=true rechunked=0 differences=0 tree=e16066c9ab78065e19e84052bbb72553759005e00d5722f60bc09e2e611276e1 diff=[]
+RESTORE neighborhood entries 1539 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+WITNESSES neighborhood verified 71 changed 71 silent_changed 26 unchanged []
+DARWIN_METADATA_OK 1540 entries including root, ACLs, flags, birth_ns and mtime_ns
+RESOURCE phase=mutation-fuzz-9127 mode=omit-delta step=fork ms=29.235 cpu_ms=31.791 read_B=40960 write_B=0 rss_B=171622400 driver_read_B=401408 driver_write_B=0
+RESOURCE phase=mutation-fuzz-9127 mode=omit-delta step=archive ms=78.658 cpu_ms=37.357 read_B=81920 write_B=94208 rss_B=171687936 driver_read_B=131072 driver_write_B=897024
+BACKEND phase=mutation-fuzz-9127 mode=omit-delta load_ms=0.489 save_ms=13.722
+SHADOW phase=mutation-fuzz-9127 mode=omit-delta visited_dirs=3 listed=727 reused_dirs=723 reused_leaves=0 rejected=true differences=1032 sample=["/src/acl-dir" "/src/acl-file/data" "/src/attr-birth-fd/data" "/src/attr-birth-path/data" "/src/attr-finder-fd
+FINISHED phase=mutation-fuzz-9127 modes=4 failed=false
+Verified 4 results on 1 frozen pairs.

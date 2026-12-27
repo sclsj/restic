@@ -1,0 +1,41 @@
+BuildVersion:		25G342
+SNAPSHOT 9392 seconds 4.772
+SNAPSHOT 9425 seconds 6.079
+PAIR parallel-2000000 archive True free_GiB 85.29
+RESOURCE phase=parallel-2000000 mode=shared step=mount ms=213.398 cpu_ms=12.567 read_B=278528 write_B=0 rss_B=15335424 driver_read_B=1998848 driver_write_B=4096
+RESOURCE phase=parallel-2000000 mode=native step=discovery ms=38790.695 cpu_ms=11952.153 read_B=1476861952 write_B=0 rss_B=44236800 driver_read_B=1566154752 driver_write_B=114044928
+RESOURCE phase=parallel-2000000 mode=seed step=archive ms=232055.706 cpu_ms=367938.999 read_B=9257881600 write_B=863256576 rss_B=1019936768 driver_read_B=9541111808 driver_write_B=1277362176
+BACKEND phase=parallel-2000000 mode=seed load_ms=0.000 save_ms=534.206
+WORKLOAD mode=seed phase=parallel-2000000 ms=232055.693 cpu_ms=367942.185 allocated=39018567608 opens=2020746 reads=2000256 logical=65048576 new_data=228000456 blobs=2000002 puts=26 sent=419977098 gets=0 received=0 clone_hits=0 clone_bytes=0 ref_hits=0 ref_misses=0 disk=420040704
+MAPPING phase=parallel-2000000 mode=seed files=2000256 rows=64 missing=0 bytes=2048 err=<nil>
+INDEX phase=parallel-2000000 rows=2020746 bytes=203112448
+RESOURCE phase=parallel-2000000 mode=seed step=commit ms=7.560 cpu_ms=3.343 read_B=0 write_B=2215936 rss_B=1019985920 driver_read_B=0 driver_write_B=2748416
+RESOURCE phase=parallel-2000000 mode=replication step=discovery ms=46815.478 cpu_ms=14367.376 read_B=1627820032 write_B=0 rss_B=1020690432 driver_read_B=1699991552 driver_write_B=14589952
+RESOURCE phase=parallel-2000000 mode=replication step=join ms=0.580 cpu_ms=0.485 read_B=4096 write_B=0 rss_B=1020690432 driver_read_B=204800 driver_write_B=0
+STREAM phase=parallel-2000000 bytes=147343882 payload=147144704 ranges=2067 ids=1021 joined=0 err=<nil>
+PLAN phase=parallel-2000000 mode=indexed ids=1021 hits=224 marked=481 parents=224 ms=2.761
+RESOURCE phase=parallel-2000000 mode=indexed step=plan ms=2.833 cpu_ms=2.881 read_B=0 write_B=0 rss_B=1021231104 driver_read_B=184320 driver_write_B=0
+RESOURCE phase=parallel-2000000 mode=forced step=fork ms=1498.432 cpu_ms=3841.299 read_B=73850880 write_B=0 rss_B=1095417856 driver_read_B=82284544 driver_write_B=729088
+RESOURCE phase=parallel-2000000 mode=forced step=archive ms=304876.469 cpu_ms=439533.006 read_B=9382305792 write_B=229376 rss_B=1095467008 driver_read_B=9769335808 driver_write_B=146321408
+BACKEND phase=parallel-2000000 mode=forced load_ms=1099.889 save_ms=26.059
+WORKLOAD mode=forced phase=parallel-2000000 ms=304876.459 cpu_ms=439540.750 allocated=28151426456 opens=2020746 reads=2000256 logical=65048576 new_data=504 blobs=6 puts=4 sent=110399 gets=20491 received=117437388 clone_hits=0 clone_bytes=0 ref_hits=0 ref_misses=0 disk=420163584
+RESULT phase=parallel-2000000 mode=forced equal=true fallback=false tree_equal=true rechunked=0 differences=0 tree=a3ca96a51da44de6972b4eaec7669a4f4eacaf36fc17c69437c36283a228b8e6 diff=[]
+RESOURCE phase=parallel-2000000 mode=walk step=fork ms=1563.654 cpu_ms=3663.962 read_B=73814016 write_B=49152 rss_B=1412333568 driver_read_B=77885440 driver_write_B=77824
+RESOURCE phase=parallel-2000000 mode=walk step=archive ms=138636.660 cpu_ms=130816.361 read_B=757366784 write_B=229376 rss_B=1426522112 driver_read_B=957466624 driver_write_B=68517888
+BACKEND phase=parallel-2000000 mode=walk load_ms=928.275 save_ms=26.498
+WORKLOAD mode=walk phase=parallel-2000000 ms=138636.605 cpu_ms=130820.563 allocated=14594086344 opens=2020746 reads=224 logical=65048576 new_data=504 blobs=6 puts=4 sent=110409 gets=20491 received=117437388 clone_hits=0 clone_bytes=0 ref_hits=0 ref_misses=0 disk=420163584
+RESULT phase=parallel-2000000 mode=walk equal=true fallback=false tree_equal=true rechunked=0 differences=0 tree=a3ca96a51da44de6972b4eaec7669a4f4eacaf36fc17c69437c36283a228b8e6 diff=[]
+RESOURCE phase=parallel-2000000 mode=indexed step=fork ms=1301.870 cpu_ms=3461.223 read_B=73822208 write_B=53248 rss_B=1467187200 driver_read_B=77082624 driver_write_B=1228800
+RESOURCE phase=parallel-2000000 mode=indexed step=archive ms=137.336 cpu_ms=124.254 read_B=131072 write_B=229376 rss_B=1467203584 driver_read_B=421888 driver_write_B=1830912
+BACKEND phase=parallel-2000000 mode=indexed load_ms=8.510 save_ms=25.897
+WORKLOAD mode=indexed phase=parallel-2000000 ms=137.324 cpu_ms=129.145 allocated=62197584 opens=481 reads=224 logical=917504 new_data=504 blobs=6 puts=4 sent=110308 gets=258 received=101556 clone_hits=0 clone_bytes=0 ref_hits=0 ref_misses=0 disk=420163584
+SHADOW phase=parallel-2000000 mode=indexed visited_dirs=257 listed=513 reused_dirs=33 reused_leaves=0 rejected=false differences=0 sample=[]
+RESULT phase=parallel-2000000 mode=indexed equal=true fallback=false tree_equal=true rechunked=0 differences=0 tree=a3ca96a51da44de6972b4eaec7669a4f4eacaf36fc17c69437c36283a228b8e6 diff=[]
+RESOURCE phase=parallel-2000000 mode=neighborhood step=fork ms=1434.350 cpu_ms=3206.998 read_B=73736192 write_B=49152 rss_B=1467203584 driver_read_B=75284480 driver_write_B=163840
+RESOURCE phase=parallel-2000000 mode=neighborhood step=archive ms=97.530 cpu_ms=101.630 read_B=131072 write_B=229376 rss_B=1467203584 driver_read_B=245760 driver_write_B=1839104
+BACKEND phase=parallel-2000000 mode=neighborhood load_ms=5.897 save_ms=13.865
+WORKLOAD mode=neighborhood phase=parallel-2000000 ms=97.516 cpu_ms=107.983 allocated=62151312 opens=481 reads=224 logical=917504 new_data=504 blobs=6 puts=4 sent=110312 gets=258 received=101556 clone_hits=0 clone_bytes=0 ref_hits=0 ref_misses=0 disk=420163584
+SHADOW phase=parallel-2000000 mode=neighborhood visited_dirs=257 listed=513 reused_dirs=33 reused_leaves=0 rejected=false differences=0 sample=[]
+RESULT phase=parallel-2000000 mode=neighborhood equal=true fallback=false tree_equal=true rechunked=0 differences=0 tree=a3ca96a51da44de6972b4eaec7669a4f4eacaf36fc17c69437c36283a228b8e6 diff=[]
+FINISHED phase=parallel-2000000 modes=4 failed=false
+Verified 4 results on 1 frozen pairs.

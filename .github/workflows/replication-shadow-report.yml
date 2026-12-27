@@ -1,0 +1,56 @@
+name: Validate shadow archive evidence
+on:
+  push:
+    branches: [test/apfs-replication-shadow-20261227]
+    paths:
+      - .github/workflows/replication-shadow-report.yml
+      - docs/apfs-replication-shadow.md
+      - packaging/macos/replication/shadow-report.mjs
+      - packaging/macos/replication/shadow.tsv
+      - packaging/macos/replication/shadow-evidence/*.txt
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Regenerate measurements and inspect equality and rejection evidence
+        run: |
+          set -eu
+          node packaging/macos/replication/shadow-report.mjs > "$RUNNER_TEMP/results.tsv"
+          diff -u packaging/macos/replication/shadow.tsv "$RUNNER_TEMP/results.tsv"
+          python3 - <<'PY'
+          import pathlib,re,csv
+          p=pathlib.Path("packaging/macos/replication")
+          docs=pathlib.Path("docs/apfs-replication-shadow.md")
+          for link in re.findall(r'\]\((\.\./[^)]+)\)',docs.read_text()):
+              assert (docs.parent/link).exists(),link
+          rows=list(csv.DictReader((p/'shadow.tsv').open(),delimiter='\t'))
+          for x in rows:
+              assert re.fullmatch('[a-f0-9]{64}',x['tree'])
+          lines=[]
+          for j in sorted({x["job"] for x in rows}):
+              lines.extend((p/'shadow-evidence'/(j+'.txt')).read_text().splitlines())
+          omitted=[x for x in lines if x.startswith("SHADOW ") and "mode=omit-" in x]
+          assert omitted and all('rejected=true' in x for x in omitted)
+          assert any('mode=omit-owners' in x for x in omitted)
+          assert any('phase=forkids mode=omit-deps' in x for x in omitted)
+          assert any('phase=unexclude mode=omit-deps' in x for x in omitted)
+          chain=(p/'shadow-evidence/chain-161063721296.txt').read_text().splitlines()
+          assert 'CHAIN_OK' in chain and sum(x.startswith("CHAIN phase=") for x in chain)==3
+          def count(s,lines):
+              return sum(x.startswith(s) for x in lines)
+          for group in (lines,chain):
+              assert count(("RESTORE ","SPARSE_VERIFIED "),group)==count("DARWIN_METADATA_OK ",group)
+              assert all("byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 " in x for x in group if x.startswith("RESTORE "))
+          print('Verified',len(rows)//4,'four-way pairs,',len(omitted),'withheld proposals,',count("DARWIN_METADATA_OK ",lines),'matrix restores and',count("DARWIN_METADATA_OK ",chain),'chain restores.')
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shadow-measurements
+          path: ${{ runner.temp }}/results.tsv
