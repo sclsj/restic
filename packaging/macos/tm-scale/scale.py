@@ -2,6 +2,7 @@
 import ctypes as c
 import struct
 import mmap
+import time
 import os
 from pathlib import Path
 import sys
@@ -26,11 +27,13 @@ failures = []
 
 
 def trial(label, p, offset, length):
+    time.sleep(6)
     a = snapshot()
     if length == 1:
         with p.open("r+b", buffering=0) as f:
             mapped = mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_WRITE, trackfd=False)
         mapped[offset] ^= 255
+        mapped.flush()
         b = snapshot()
         mapped.close()
     else:
