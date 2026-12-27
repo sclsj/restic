@@ -1,0 +1,443 @@
+{
+  "build": "24H241",
+  "evidence": [
+    "FREE usage(total=52000002048, used=4379910144, free=47620091904) {'used': 569344, 'container_free': 47620091904, 'source_free': 47620091904}",
+    "PROFILE long-tiny {'parents': 84669, 'grandparents': 23656, 'siblings': 343996, 'all_changed': 305845, 'in_new': 207559, 'new_dirs': 56639, 'gone_dirs': 1825, 'reached': 697003, 'linked': 50126, 'quiet': 48119} {'added': 232340, 'removed': 27517, 'replaced': 52281, 'grew': 821, 'shrank': 127, 'same': 4933, 'ctime': 50958} current 745122 prior 540299",
+    "SEED_SPACE {'used': 2355716096, 'container_free': 45264302080, 'source_free': 45264302080}",
+    "CAPTURE {'LimitingContainerShrink': True, 'Purgeable': True, 'RevertTo': False, 'RootTo': False, 'SnapshotName': 'com.apple.TimeMachine.2026-12-27-001303.local', 'SnapshotUUID': '071ED5C9-6BD7-43DC-AC3A-36C0A37F6EA6', 'SnapshotXID': 7689} wall_s 31.009915207999995",
+    "EDIT_SPACE {'used': 3898544128, 'container_free': 43604025344, 'source_free': 43602845696}",
+    "CAPTURE {'LimitingContainerShrink': True, 'Purgeable': True, 'RevertTo': False, 'RootTo': False, 'SnapshotName': 'com.apple.TimeMachine.2026-12-27-001406.local', 'SnapshotUUID': 'BA143493-8F5D-412D-892F-171ABFFF72BD', 'SnapshotXID': 7875} wall_s 6.625236417000025",
+    "CAPTURE {'LimitingContainerShrink': True, 'Purgeable': True, 'RevertTo': False, 'RootTo': False, 'SnapshotName': 'com.apple.TimeMachine.2026-12-27-001408.local', 'SnapshotUUID': '4B108630-DBB2-4358-A02E-956BD400D03D', 'SnapshotXID': 7882} wall_s 0.5076396669999781",
+    "PREPARE 0x0 True",
+    "HEADER 052c317c3b0000000000000000000000000000000000100000071ed5c96bd743dcac3a36c0a37f6ea6ba1434938f5d412d892f171abfff72bd UUID offsets 25 41",
+    "STREAM 1450008273 693 wall 15.093787750000018 cpu 4.308969 process_rss 28737536",
+    "PREPARE 0x0 True",
+    "HEADER 052c317c3b0000000000000000000000000000000000100000071ed5c96bd743dcac3a36c0a37f6ea6ba1434938f5d412d892f171abfff72bd UUID offsets 25 41",
+    "CHECKSUM 0x9e0de1ad 0x9e0de1ad",
+    "STREAM 1450008273 693 wall 15.105677832999987 cpu 6.7312449999999995 process_rss 344276992",
+    "DECODE 1450008273 Counter({7: 1108190, 9: 326967, 8: 190779, 10: 79807, 5: 1, 12: 1, 6: 1}) Counter({(7, 3): 431873, (7, 9): 364239, (7, 6): 283373, (8, 3): 81631, (8, 6): 79805, (8, 9): 29343, (7, 4): 22733, (7, 5): 2986, (7, 12): 2986}) tail 0",
+    "CATEGORIES 431873 81631 67303 7 unsupported_ops []",
+    "RANGES 406387 writes 1344356352",
+    "PAYLOAD long-tiny total 1450008273 by_op {9: 1344356352, 10: 327106560, 12: 24576}",
+    "ID_MISMATCH A 3",
+    "RESOLVE A 150718 {'identity': 1, '2': 362753} diagnostic_only",
+    "ID_MISMATCH B 3",
+    "RESOLVE B 433088 {'identity': 1, '2': 81639} diagnostic_only",
+    "NATIVE_CONTROL 513496 wall_s 14.024727083000016",
+    "CENSUS {'dirs': 153811, 'regular': 745122} e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "CENSUS {'dirs': 153811, 'regular': 745122, 'logical_read': 23867001} 7c95835d9f50080c41c79c840dded65faef8eeedf513f39d304c75a34b713c08",
+    "PREPARE 0x0 True",
+    "HEADER 052c317c3b0000000000000000000000000000000000100000071ed5c96bd743dcac3a36c0a37f6ea6ba1434938f5d412d892f171abfff72bd UUID offsets 25 41",
+    "CHECKSUM 0x9e0de1ad 0x9e0de1ad",
+    "STREAM 1450008273 693 wall 20.410954875000016 cpu 7.238637000000001 process_rss 342769664",
+    "FORCED_RANGE_AUDIT {'regular_B': 745122, 'B_bytes': 23017209, 'A_bytes': 13930841, 'new_or_changed_regular_ids': 326313, 'additional_aliases': 26556} []",
+    "PREPARE 0x0 True",
+    "HEADER 052c317c3b0000000000000000000000000000000000100000ba1434938f5d412d892f171abfff72bd4b108630dbb24358a02e956bd400d03d UUID offsets 25 41",
+    "STREAM 413741 1 wall 10.168642625000075 cpu 3.1088579999999997 process_rss 26918912",
+    "PREPARE 0x0 True",
+    "HEADER 052c317c3b0000000000000000000000000000000000100000ba1434938f5d412d892f171abfff72bd4b108630dbb24358a02e956bd400d03d UUID offsets 25 41",
+    "CHECKSUM 0x87bb6ff8 0x87bb6ff8",
+    "STREAM 413741 1 wall 11.749967292000065 cpu 3.7296720000000003 process_rss 27639808",
+    "DECODE 413741 Counter({7: 32, 9: 19, 5: 1, 6: 1}) Counter({(7, 6): 13, (7, 3): 12, (7, 9): 7}) tail 0",
+    "CATEGORIES 12 0 1 3 unsupported_ops []",
+    "RANGES 14 writes 409600",
+    "PAYLOAD long-tiny-quiet total 413741 by_op {9: 409600, 10: 0, 12: 0}",
+    "RESOLVE A 1 {'2': 11} diagnostic_only",
+    "RESOLVE B 1 {'2': 4} diagnostic_only",
+    "NATIVE_CONTROL 8 wall_s 9.46453033299997"
+  ],
+  "metrics": {
+    "edit": {
+      "driver_rw": {
+        "4294967776": [
+          218946560,
+          1842896896
+        ],
+        "4294968058": [
+          8192,
+          0
+        ]
+      },
+      "maxrss": 73678848,
+      "process_rw": [
+        107540480,
+        1336578048
+      ],
+      "ru_oublock": 0,
+      "sys_s": 33.162086,
+      "user_s": 3.8431699999999998,
+      "wall_ns": 54335430625
+    },
+    "long-tiny-drain": {
+      "driver_rw": {
+        "4294967776": [
+          1756602368,
+          7905280
+        ],
+        "4294968058": [
+          0,
+          0
+        ]
+      },
+      "maxrss": 28737536,
+      "process_rw": [
+        1746931712,
+        0
+      ],
+      "ru_oublock": 0,
+      "sys_s": 4.062767,
+      "user_s": 0.24634999999999996,
+      "wall_ns": 15093936166
+    },
+    "long-tiny-forced-range-census": {
+      "driver_rw": {
+        "4294967776": [
+          5821649920,
+          100880384
+        ],
+        "4294968058": [
+          24576,
+          0
+        ]
+      },
+      "maxrss": 416792576,
+      "process_rw": [
+        5471858688,
+        0
+      ],
+      "ru_oublock": 0,
+      "sys_s": 67.63861,
+      "user_s": 52.943579,
+      "wall_ns": 257149761458
+    },
+    "long-tiny-index": {
+      "driver_rw": {
+        "4294967776": [
+          1766784000,
+          2916352
+        ],
+        "4294968058": [
+          8192,
+          0
+        ]
+      },
+      "maxrss": 344276992,
+      "process_rw": [
+        1747406848,
+        0
+      ],
+      "ru_oublock": 0,
+      "sys_s": 4.277306,
+      "user_s": 2.454012,
+      "wall_ns": 15105743584
+    },
+    "long-tiny-lookup-A": {
+      "driver_rw": {
+        "4294967776": [
+          107835392,
+          6250496
+        ],
+        "4294968058": [
+          0,
+          0
+        ]
+      },
+      "maxrss": 401850368,
+      "process_rw": [
+        83566592,
+        0
+      ],
+      "ru_oublock": 0,
+      "sys_s": 7.243629,
+      "user_s": 18.664818,
+      "wall_ns": 29734948541
+    },
+    "long-tiny-lookup-B": {
+      "driver_rw": {
+        "4294967776": [
+          359054336,
+          33902592
+        ],
+        "4294968058": [
+          4096,
+          0
+        ]
+      },
+      "maxrss": 449429504,
+      "process_rw": [
+        226308096,
+        0
+      ],
+      "ru_oublock": 0,
+      "sys_s": 19.412242,
+      "user_s": 55.65279099999999,
+      "wall_ns": 86662531666
+    },
+    "long-tiny-native": {
+      "driver_rw": {
+        "4294967776": [
+          415824896,
+          16867328
+        ],
+        "4294968058": [
+          4096,
+          0
+        ]
+      },
+      "maxrss": 80445440,
+      "process_rw": [
+        401989632,
+        0
+      ],
+      "ru_oublock": 0,
+      "sys_s": 3.118177,
+      "user_s": 0.163814,
+      "wall_ns": 14024850916
+    },
+    "long-tiny-quiet-drain": {
+      "driver_rw": {
+        "4294967776": [
+          320700416,
+          180224
+        ],
+        "4294968058": [
+          8192,
+          0
+        ]
+      },
+      "maxrss": 26918912,
+      "process_rw": [
+        308387840,
+        0
+      ],
+      "ru_oublock": 0,
+      "sys_s": 3.1085429999999996,
+      "user_s": 0.00040799999999999864,
+      "wall_ns": 10168734500
+    },
+    "long-tiny-quiet-index": {
+      "driver_rw": {
+        "4294967776": [
+          327254016,
+          1069056
+        ],
+        "4294968058": [
+          0,
+          0
+        ]
+      },
+      "maxrss": 27639808,
+      "process_rw": [
+        317227008,
+        0
+      ],
+      "ru_oublock": 0,
+      "sys_s": 3.719398,
+      "user_s": 0.010506999999999989,
+      "wall_ns": 11750185791
+    },
+    "long-tiny-quiet-lookup-A": {
+      "driver_rw": {
+        "4294967776": [
+          102400,
+          8192
+        ],
+        "4294968058": [
+          0,
+          0
+        ]
+      },
+      "maxrss": 27836416,
+      "process_rw": [
+        53248,
+        0
+      ],
+      "ru_oublock": 0,
+      "sys_s": 0.0023369999999998115,
+      "user_s": 0.004682000000000006,
+      "wall_ns": 12796291
+    },
+    "long-tiny-quiet-lookup-B": {
+      "driver_rw": {
+        "4294967776": [
+          61440,
+          0
+        ],
+        "4294968058": [
+          0,
+          0
+        ]
+      },
+      "maxrss": 27852800,
+      "process_rw": [
+        24576,
+        0
+      ],
+      "ru_oublock": 0,
+      "sys_s": 0.001443000000000083,
+      "user_s": 0.0016180000000000083,
+      "wall_ns": 4021167
+    },
+    "long-tiny-quiet-native": {
+      "driver_rw": {
+        "4294967776": [
+          323477504,
+          4907008
+        ],
+        "4294968058": [
+          0,
+          0
+        ]
+      },
+      "maxrss": 22413312,
+      "process_rw": [
+        316583936,
+        0
+      ],
+      "ru_oublock": 0,
+      "sys_s": 3.050859,
+      "user_s": 0.0006270000000000026,
+      "wall_ns": 9464744417
+    },
+    "long-tiny-replay": {
+      "driver_rw": {
+        "4294967776": [
+          1761140736,
+          45371392
+        ],
+        "4294968058": [
+          0,
+          0
+        ]
+      },
+      "maxrss": 342769664,
+      "process_rw": [
+        1738412032,
+        0
+      ],
+      "ru_oublock": 0,
+      "sys_s": 4.7388710000000005,
+      "user_s": 2.499851,
+      "wall_ns": 20411032666
+    },
+    "long-tiny-reread": {
+      "driver_rw": {
+        "4294967776": [
+          3718038528,
+          196763648
+        ],
+        "4294968058": [
+          20480,
+          0
+        ]
+      },
+      "maxrss": 33472512,
+      "process_rw": [
+        3500957696,
+        0
+      ],
+      "ru_oublock": 0,
+      "sys_s": 51.982182,
+      "user_s": 11.965531,
+      "wall_ns": 180817453375
+    },
+    "long-tiny-walk": {
+      "driver_rw": {
+        "4294967776": [
+          548110336,
+          21622784
+        ],
+        "4294968058": [
+          0,
+          0
+        ]
+      },
+      "maxrss": 33243136,
+      "process_rw": [
+        515686400,
+        0
+      ],
+      "ru_oublock": 0,
+      "sys_s": 13.912920999999999,
+      "user_s": 2.542576,
+      "wall_ns": 29773541458
+    },
+    "seed": {
+      "driver_rw": {
+        "4294967776": [
+          93023232,
+          3058737152
+        ],
+        "4294968058": [
+          8192,
+          0
+        ]
+      },
+      "maxrss": 73678848,
+      "process_rw": [
+        9773056,
+        2110406656
+      ],
+      "ru_oublock": 0,
+      "sys_s": 42.940753,
+      "user_s": 5.189366,
+      "wall_ns": 61666729917
+    }
+  },
+  "workers": [
+    {
+      "action": "drain",
+      "scenario": "long-tiny",
+      "seconds": 15.7835,
+      "space": "space {'used': 3899727872, 'container_free': 43642015744, 'source_free': 43642011648} {'used': 3900420096, 'container_free': 43638542336, 'source_free': 43638542336}"
+    },
+    {
+      "action": "index",
+      "scenario": "long-tiny",
+      "seconds": 133.0122,
+      "space": "space {'used': 3900420096, 'container_free': 43638542336, 'source_free': 43638534144} {'used': 3901325312, 'container_free': 43571236864, 'source_free': 43570192384}"
+    },
+    {
+      "action": "native",
+      "scenario": "long-tiny",
+      "seconds": 14.534,
+      "space": "space {'used': 3901325312, 'container_free': 43570192384, 'source_free': 43570192384} {'used': 3901337600, 'container_free': 43566522368, 'source_free': 43566546944}"
+    },
+    {
+      "action": "walk",
+      "scenario": "long-tiny",
+      "seconds": 30.405,
+      "space": "space {'used': 3901337600, 'container_free': 43566546944, 'source_free': 43566469120} {'used': 3903266816, 'container_free': 43554299904, 'source_free': 43554295808}"
+    },
+    {
+      "action": "reread",
+      "scenario": "long-tiny",
+      "seconds": 181.8486,
+      "space": "space {'used': 3903270912, 'container_free': 43554263040, 'source_free': 43554254848} {'used': 3907198976, 'container_free': 43371847680, 'source_free': 43371876352}"
+    },
+    {
+      "action": "audit",
+      "scenario": "long-tiny",
+      "seconds": 278.8813,
+      "space": "space {'used': 3907198976, 'container_free': 43374870528, 'source_free': 43374870528} {'used': 3909931008, 'container_free': 43340222464, 'source_free': 43341275136}"
+    },
+    {
+      "action": "drain",
+      "scenario": "long-tiny-quiet",
+      "seconds": 10.7494,
+      "space": "space {'used': 3909931008, 'container_free': 43341275136, 'source_free': 43341049856} {'used': 3910103040, 'container_free': 43322277888, 'source_free': 43322224640}"
+    },
+    {
+      "action": "index",
+      "scenario": "long-tiny-quiet",
+      "seconds": 13.0342,
+      "space": "space {'used': 3910103040, 'container_free': 43322224640, 'source_free': 43321819136} {'used': 3910103040, 'container_free': 43320729600, 'source_free': 43320406016}"
+    },
+    {
+      "action": "native",
+      "scenario": "long-tiny-quiet",
+      "seconds": 9.903,
+      "space": "space {'used': 3910119424, 'container_free': 43319812096, 'source_free': 43319431168} {'used': 3910139904, 'container_free': 43317555200, 'source_free': 43317555200}"
+    }
+  ]
+}

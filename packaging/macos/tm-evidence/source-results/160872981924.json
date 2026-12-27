@@ -1,0 +1,445 @@
+{
+  "build": "24H241",
+  "evidence": [
+    "FREE usage(total=52000002048, used=4380463104, free=47619538944) {'used': 684032, 'container_free': 47619538944, 'source_free': 47619506176}",
+    "PROFILE short-tiny {'parents': 142, 'grandparents': 76, 'siblings': 176647, 'all_changed': 95, 'in_new': 34, 'new_dirs': 14, 'gone_dirs': 4, 'reached': 177316, 'linked': 49255, 'quiet': 26868} {'added': 52, 'removed': 2, 'replaced': 56, 'grew': 60, 'shrank': 3, 'same': 82, 'ctime': 1} current 204184 prior 204134",
+    "SEED_SPACE {'used': 819761152, 'container_free': 46799114240, 'source_free': 46799114240}",
+    "CAPTURE {'LimitingContainerShrink': True, 'Purgeable': True, 'RevertTo': False, 'RootTo': False, 'SnapshotName': 'com.apple.TimeMachine.2026-12-27-001216.local', 'SnapshotUUID': 'CD251949-82CE-411C-8C09-4A6F6EBCB08F', 'SnapshotXID': 7677} wall_s 5.735677249999995",
+    "EDIT_SPACE {'used': 821481472, 'container_free': 46841815040, 'source_free': 46841815040}",
+    "CAPTURE {'LimitingContainerShrink': True, 'Purgeable': True, 'RevertTo': False, 'RootTo': False, 'SnapshotName': 'com.apple.TimeMachine.2026-12-27-001230.local', 'SnapshotUUID': 'ADC09D85-B33F-4ECD-8BEC-65F02205B3A9', 'SnapshotXID': 7724} wall_s 12.287967957999996",
+    "CAPTURE {'LimitingContainerShrink': True, 'Purgeable': True, 'RevertTo': False, 'RootTo': False, 'SnapshotName': 'com.apple.TimeMachine.2026-12-27-001248.local', 'SnapshotUUID': 'F00F2FFD-853F-4B96-9EED-935079938F20', 'SnapshotXID': 7765} wall_s 17.268650125000022",
+    "PREPARE 0x0 True",
+    "HEADER 052c317c3b0000000000000000000000000000000000100000cd25194982ce411c8c094a6f6ebcb08fadc09d85b33f4ecd8bec65f02205b3a9 UUID offsets 25 41",
+    "STREAM 2278556 2 wall 3.125950708000005 cpu 0.9557920000000001 process_rss 28672000",
+    "PREPARE 0x0 True",
+    "HEADER 052c317c3b0000000000000000000000000000000000100000cd25194982ce411c8c094a6f6ebcb08fadc09d85b33f4ecd8bec65f02205b3a9 UUID offsets 25 41",
+    "CHECKSUM 0xc05bea29 0xc05bea29",
+    "STREAM 2278556 2 wall 2.398341458999994 cpu 1.012593 process_rss 31473664",
+    "DECODE 2278556 Counter({7: 701, 9: 326, 8: 141, 10: 69, 5: 1, 12: 1, 6: 1}) Counter({(7, 3): 427, (7, 9): 146, (7, 6): 128, (8, 3): 70, (8, 6): 65, (8, 9): 6}) tail 0",
+    "CATEGORIES 427 70 74 7 unsupported_ops []",
+    "RANGES 376 writes 2187264",
+    "PAYLOAD short-tiny total 2278556 by_op {9: 2187264, 10: 598016, 12: 24576}",
+    "ID_MISMATCH A 3",
+    "RESOLVE A 297 {'2': 154, 'identity': 1} diagnostic_only",
+    "ID_MISMATCH B 3",
+    "RESOLVE B 357 {'identity': 1, '2': 78} diagnostic_only",
+    "NATIVE_CONTROL 463 wall_s 2.78487845799998",
+    "CENSUS {'dirs': 27122, 'regular': 204184} e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "CENSUS {'dirs': 27122, 'regular': 204184, 'logical_read': 6535733} 6c2f384895934935fca90febc3f00885507897e14f7888103f36f7315dcf1ad5",
+    "PREPARE 0x0 True",
+    "HEADER 052c317c3b0000000000000000000000000000000000100000cd25194982ce411c8c094a6f6ebcb08fadc09d85b33f4ecd8bec65f02205b3a9 UUID offsets 25 41",
+    "CHECKSUM 0xc05bea29 0xc05bea29",
+    "STREAM 2278556 2 wall 2.7716313749999983 cpu 1.044852 process_rss 31162368",
+    "FORCED_RANGE_AUDIT {'regular_B': 204184, 'B_bytes': 5747573, 'A_bytes': 5742197, 'new_or_changed_regular_ids': 252, 'additional_aliases': 24630} []",
+    "PREPARE 0x0 True",
+    "HEADER 052c317c3b0000000000000000000000000000000000100000adc09d85b33f4ecd8bec65f02205b3a9f00f2ffd853f4b969eed935079938f20 UUID offsets 25 41",
+    "STREAM 3666092 2 wall 2.707644708000032 cpu 1.074274 process_rss 28655616",
+    "PREPARE 0x0 True",
+    "HEADER 052c317c3b0000000000000000000000000000000000100000adc09d85b33f4ecd8bec65f02205b3a9f00f2ffd853f4b969eed935079938f20 UUID offsets 25 41",
+    "CHECKSUM 0xd1a4e37c 0xd1a4e37c",
+    "STREAM 3666092 2 wall 3.4100747909999995 cpu 1.307061 process_rss 32210944",
+    "DECODE 3666092 Counter({7: 287, 9: 124, 8: 17, 10: 13, 5: 1, 6: 1}) Counter({(7, 3): 139, (7, 9): 75, (7, 6): 73, (8, 3): 9, (8, 6): 7, (8, 9): 1}) tail 0",
+    "CATEGORIES 139 9 4 7 unsupported_ops []",
+    "RANGES 98 writes 3633152",
+    "PAYLOAD short-tiny-quiet total 3666092 by_op {9: 3633152, 10: 417792, 12: 0}",
+    "ID_MISMATCH A 3",
+    "RESOLVE A 37 {'identity': 1, '2': 88} diagnostic_only",
+    "ID_MISMATCH B 3",
+    "RESOLVE B 37 {'identity': 1, '2': 22} diagnostic_only",
+    "NATIVE_CONTROL 110 wall_s 2.648707624999986"
+  ],
+  "metrics": {
+    "edit": {
+      "driver_rw": {
+        "4294967779": [
+          1134592,
+          1929216
+        ],
+        "4294968062": [
+          0,
+          0
+        ]
+      },
+      "maxrss": 34521088,
+      "process_rw": [
+        1073152,
+        1040384
+      ],
+      "ru_oublock": 0,
+      "sys_s": 0.04102600000000223,
+      "user_s": 0.007220999999999922,
+      "wall_ns": 121932583
+    },
+    "seed": {
+      "driver_rw": {
+        "4294967779": [
+          149748736,
+          1458405376
+        ],
+        "4294968062": [
+          8192,
+          0
+        ]
+      },
+      "maxrss": 34521088,
+      "process_rw": [
+        69632,
+        735244288
+      ],
+      "ru_oublock": 0,
+      "sys_s": 23.528621,
+      "user_s": 2.630411,
+      "wall_ns": 35299040667
+    },
+    "short-tiny-drain": {
+      "driver_rw": {
+        "4294967779": [
+          78913536,
+          188416
+        ],
+        "4294968062": [
+          0,
+          0
+        ]
+      },
+      "maxrss": 28672000,
+      "process_rw": [
+        74416128,
+        0
+      ],
+      "ru_oublock": 0,
+      "sys_s": 0.954569,
+      "user_s": 0.0014190000000000036,
+      "wall_ns": 3126286375
+    },
+    "short-tiny-forced-range-census": {
+      "driver_rw": {
+        "4294967779": [
+          1658030080,
+          102182912
+        ],
+        "4294968062": [
+          16384,
+          0
+        ]
+      },
+      "maxrss": 60817408,
+      "process_rw": [
+        1555050496,
+        0
+      ],
+      "ru_oublock": 0,
+      "sys_s": 30.192128,
+      "user_s": 21.605876000000002,
+      "wall_ns": 99077706500
+    },
+    "short-tiny-index": {
+      "driver_rw": {
+        "4294967779": [
+          78516224,
+          2043904
+        ],
+        "4294968062": [
+          0,
+          0
+        ]
+      },
+      "maxrss": 31473664,
+      "process_rw": [
+        77484032,
+        0
+      ],
+      "ru_oublock": 0,
+      "sys_s": 1.009531,
+      "user_s": 0.0031940000000000024,
+      "wall_ns": 2398476250
+    },
+    "short-tiny-lookup-A": {
+      "driver_rw": {
+        "4294967779": [
+          1392640,
+          20480
+        ],
+        "4294968062": [
+          0,
+          0
+        ]
+      },
+      "maxrss": 31637504,
+      "process_rw": [
+        1298432,
+        0
+      ],
+      "ru_oublock": 0,
+      "sys_s": 0.05613400000000013,
+      "user_s": 0.06060700000000001,
+      "wall_ns": 172348791
+    },
+    "short-tiny-lookup-B": {
+      "driver_rw": {
+        "4294967779": [
+          847872,
+          4096
+        ],
+        "4294968062": [
+          0,
+          0
+        ]
+      },
+      "maxrss": 31735808,
+      "process_rw": [
+        692224,
+        0
+      ],
+      "ru_oublock": 0,
+      "sys_s": 0.04573499999999986,
+      "user_s": 0.08049899999999999,
+      "wall_ns": 177581500
+    },
+    "short-tiny-native": {
+      "driver_rw": {
+        "4294967779": [
+          79024128,
+          6234112
+        ],
+        "4294968062": [
+          0,
+          0
+        ]
+      },
+      "maxrss": 22626304,
+      "process_rw": [
+        72794112,
+        0
+      ],
+      "ru_oublock": 0,
+      "sys_s": 1.025871,
+      "user_s": 0.0014930000000000082,
+      "wall_ns": 2785225334
+    },
+    "short-tiny-quiet-drain": {
+      "driver_rw": {
+        "4294967779": [
+          75177984,
+          577536
+        ],
+        "4294968062": [
+          0,
+          0
+        ]
+      },
+      "maxrss": 28655616,
+      "process_rw": [
+        67612672,
+        0
+      ],
+      "ru_oublock": 0,
+      "sys_s": 1.0729540000000002,
+      "user_s": 0.0014909999999999923,
+      "wall_ns": 2707809541
+    },
+    "short-tiny-quiet-index": {
+      "driver_rw": {
+        "4294967779": [
+          81235968,
+          3825664
+        ],
+        "4294968062": [
+          0,
+          0
+        ]
+      },
+      "maxrss": 32210944,
+      "process_rw": [
+        78327808,
+        0
+      ],
+      "ru_oublock": 0,
+      "sys_s": 1.2998129999999999,
+      "user_s": 0.007473000000000007,
+      "wall_ns": 3410275333
+    },
+    "short-tiny-quiet-lookup-A": {
+      "driver_rw": {
+        "4294967779": [
+          348160,
+          0
+        ],
+        "4294968062": [
+          0,
+          0
+        ]
+      },
+      "maxrss": 32391168,
+      "process_rw": [
+        348160,
+        0
+      ],
+      "ru_oublock": 0,
+      "sys_s": 0.005875999999999992,
+      "user_s": 0.007314000000000001,
+      "wall_ns": 22396583
+    },
+    "short-tiny-quiet-lookup-B": {
+      "driver_rw": {
+        "4294967779": [
+          229376,
+          0
+        ],
+        "4294968062": [
+          0,
+          0
+        ]
+      },
+      "maxrss": 32456704,
+      "process_rw": [
+        192512,
+        0
+      ],
+      "ru_oublock": 0,
+      "sys_s": 0.015517000000000003,
+      "user_s": 0.02700000000000001,
+      "wall_ns": 51151208
+    },
+    "short-tiny-quiet-native": {
+      "driver_rw": {
+        "4294967779": [
+          75575296,
+          2039808
+        ],
+        "4294968062": [
+          0,
+          0
+        ]
+      },
+      "maxrss": 22740992,
+      "process_rw": [
+        74080256,
+        0
+      ],
+      "ru_oublock": 0,
+      "sys_s": 0.949618,
+      "user_s": 0.0007380000000000025,
+      "wall_ns": 2648830625
+    },
+    "short-tiny-replay": {
+      "driver_rw": {
+        "4294967779": [
+          67706880,
+          16384
+        ],
+        "4294968062": [
+          0,
+          0
+        ]
+      },
+      "maxrss": 31162368,
+      "process_rw": [
+        66064384,
+        0
+      ],
+      "ru_oublock": 0,
+      "sys_s": 1.0396429999999999,
+      "user_s": 0.005319000000000004,
+      "wall_ns": 2771739416
+    },
+    "short-tiny-reread": {
+      "driver_rw": {
+        "4294967779": [
+          856473600,
+          27533312
+        ],
+        "4294968062": [
+          0,
+          0
+        ]
+      },
+      "maxrss": 33767424,
+      "process_rw": [
+        819191808,
+        0
+      ],
+      "ru_oublock": 0,
+      "sys_s": 16.898101,
+      "user_s": 4.312855,
+      "wall_ns": 53644464750
+    },
+    "short-tiny-walk": {
+      "driver_rw": {
+        "4294967779": [
+          92834816,
+          65536
+        ],
+        "4294968062": [
+          8192,
+          0
+        ]
+      },
+      "maxrss": 34127872,
+      "process_rw": [
+        82296832,
+        0
+      ],
+      "ru_oublock": 0,
+      "sys_s": 4.165652,
+      "user_s": 0.79255,
+      "wall_ns": 8650158375
+    }
+  },
+  "workers": [
+    {
+      "action": "drain",
+      "scenario": "short-tiny",
+      "seconds": 3.7898,
+      "space": "space {'used': 826757120, 'container_free': 46812971008, 'source_free': 46812971008} {'used': 826765312, 'container_free': 46812753920, 'source_free': 46812753920}"
+    },
+    {
+      "action": "index",
+      "scenario": "short-tiny",
+      "seconds": 3.8183,
+      "space": "space {'used': 826781696, 'container_free': 46812745728, 'source_free': 46812438528} {'used': 826793984, 'container_free': 46800687104, 'source_free': 46800424960}"
+    },
+    {
+      "action": "native",
+      "scenario": "short-tiny",
+      "seconds": 3.8351,
+      "space": "space {'used': 826802176, 'container_free': 46800224256, 'source_free': 46799921152} {'used': 826814464, 'container_free': 46799437824, 'source_free': 46799413248}"
+    },
+    {
+      "action": "walk",
+      "scenario": "short-tiny",
+      "seconds": 9.6023,
+      "space": "space {'used': 826814464, 'container_free': 46799409152, 'source_free': 46799409152} {'used': 826826752, 'container_free': 46799355904, 'source_free': 46799351808}"
+    },
+    {
+      "action": "reread",
+      "scenario": "short-tiny",
+      "seconds": 54.9422,
+      "space": "space {'used': 826826752, 'container_free': 46799351808, 'source_free': 46798450688} {'used': 827506688, 'container_free': 46782078976, 'source_free': 46782078976}"
+    },
+    {
+      "action": "audit",
+      "scenario": "short-tiny",
+      "seconds": 103.4238,
+      "space": "space {'used': 827510784, 'container_free': 46782074880, 'source_free': 46782070784} {'used': 828030976, 'container_free': 46699687936, 'source_free': 46699683840}"
+    },
+    {
+      "action": "drain",
+      "scenario": "short-tiny-quiet",
+      "seconds": 3.7275,
+      "space": "space {'used': 828035072, 'container_free': 46699569152, 'source_free': 46699569152} {'used': 828059648, 'container_free': 46699319296, 'source_free': 46699315200}"
+    },
+    {
+      "action": "index",
+      "scenario": "short-tiny-quiet",
+      "seconds": 5.099,
+      "space": "space {'used': 828063744, 'container_free': 46698184704, 'source_free': 46697758720} {'used': 828067840, 'container_free': 46691799040, 'source_free': 46665715712}"
+    },
+    {
+      "action": "native",
+      "scenario": "short-tiny-quiet",
+      "seconds": 3.4541,
+      "space": "space {'used': 828067840, 'container_free': 46665711616, 'source_free': 46665707520} {'used': 828071936, 'container_free': 46652456960, 'source_free': 46647193600}"
+    }
+  ]
+}
