@@ -1,0 +1,429 @@
+{
+  "build": "24H241",
+  "evidence": [
+    "CAPTURE {'LimitingContainerShrink': True, 'Purgeable': True, 'RevertTo': False, 'RootTo': False, 'SnapshotName': 'com.apple.TimeMachine.2026-12-27-002606.local', 'SnapshotUUID': '92EB0483-83E3-4F8E-AEC1-E7253F63D453', 'SnapshotXID': 7468} wall_s 8.609606249999999",
+    "CAPTURE {'LimitingContainerShrink': False, 'Purgeable': True, 'RevertTo': False, 'RootTo': False, 'SnapshotName': 'com.apple.TimeMachine.2026-12-27-002607.local', 'SnapshotUUID': 'FAB40745-8A14-4251-A469-DD1BC8C0FE36', 'SnapshotXID': 7492} wall_s 0.24990541599999005",
+    "PREPARE 0x0 True",
+    "HEADER 052c317c3b000000000000000000000000000000000010000092eb048383e34f8eaec1e7253f63d453fab407458a144251a469dd1bc8c0fe36 UUID offsets 25 41",
+    "CHECKSUM 0xaa1765e8 0xaa1765e8",
+    "STREAM 22025 1 wall 0.007918583000005697 cpu 0.003081999999999918 process_rss 33521664",
+    "SCALE same-edit-0 0 wire 22025 witness 16384 inode_update True total_write 20480",
+    "PREPARE 0x0 True",
+    "HEADER 052c317c3b000000000000000000000000000000000010000092eb048383e34f8eaec1e7253f63d453fab407458a144251a469dd1bc8c0fe36 UUID offsets 25 41",
+    "CHECKSUM 0xaa1765e8 0xaa1765e8",
+    "STREAM 22025 1 wall 0.0011544580000020233 cpu 0.0009649999999999936 process_rss 37699584",
+    "SCALE same-edit-0 1 wire 22025 witness 16384 inode_update True total_write 20480",
+    "PREPARE 0x0 True",
+    "HEADER 052c317c3b000000000000000000000000000000000010000092eb048383e34f8eaec1e7253f63d453fab407458a144251a469dd1bc8c0fe36 UUID offsets 25 41",
+    "CHECKSUM 0xaa1765e8 0xaa1765e8",
+    "STREAM 22025 1 wall 0.007677499999999782 cpu 0.001375000000000015 process_rss 37748736",
+    "SCALE same-edit-0 2 wire 22025 witness 16384 inode_update True total_write 20480",
+    "SPACE_DELTA same-edit-0 {'used': 69185536, 'container_free': 47478988800, 'source_free': 47478988800} {'used': 69185536, 'container_free': 47478923264, 'source_free': 47478923264}",
+    "NATIVE_CONTROL 2 wall_s 0.000555332999994107",
+    "FROZEN same-edit-0 inode 105 equal False cloneids 105 105 live_matches_B True",
+    "WITNESS same-edit-0 same_stat False native True bytes 1",
+    "CAPTURE {'LimitingContainerShrink': True, 'Purgeable': True, 'RevertTo': False, 'RootTo': False, 'SnapshotName': 'com.apple.TimeMachine.2026-12-27-002629.local', 'SnapshotUUID': 'A837D99A-3E46-4BB9-8D17-9956F2E162B7', 'SnapshotXID': 7535} wall_s 10.249640999999997",
+    "CAPTURE {'LimitingContainerShrink': True, 'Purgeable': True, 'RevertTo': False, 'RootTo': False, 'SnapshotName': 'com.apple.TimeMachine.2026-12-27-002640.local', 'SnapshotUUID': 'E10ABCFF-432E-483D-A69C-D4E8BF49FCCB', 'SnapshotXID': 7576} wall_s 9.516139417000005",
+    "PREPARE 0x0 True",
+    "HEADER 052c317c3b0000000000000000000000000000000000100000a837d99a3e464bb98d179956f2e162b7e10abcff432e483da69cd4e8bf49fccb UUID offsets 25 41",
+    "CHECKSUM 0x9f25897b 0x9f25897b",
+    "STREAM 9951094 5 wall 0.10966637500000331 cpu 0.07913499999999996 process_rss 43646976",
+    "SCALE same-edit-50000 0 wire 9951094 witness 16384 inode_update True total_write 9940992",
+    "PREPARE 0x0 True",
+    "HEADER 052c317c3b0000000000000000000000000000000000100000a837d99a3e464bb98d179956f2e162b7e10abcff432e483da69cd4e8bf49fccb UUID offsets 25 41",
+    "CHECKSUM 0x9f25897b 0x9f25897b",
+    "STREAM 9951094 5 wall 0.07825250000000494 cpu 0.07071400000000017 process_rss 49463296",
+    "SCALE same-edit-50000 1 wire 9951094 witness 16384 inode_update True total_write 9940992",
+    "PREPARE 0x0 True",
+    "HEADER 052c317c3b0000000000000000000000000000000000100000a837d99a3e464bb98d179956f2e162b7e10abcff432e483da69cd4e8bf49fccb UUID offsets 25 41",
+    "CHECKSUM 0x9f25897b 0x9f25897b",
+    "STREAM 9951094 5 wall 0.08542845799999554 cpu 0.07798400000000028 process_rss 49577984",
+    "SCALE same-edit-50000 2 wire 9951094 witness 16384 inode_update True total_write 9940992",
+    "SPACE_DELTA same-edit-50000 {'used': 94941184, 'container_free': 47384477696, 'source_free': 47384477696} {'used': 94941184, 'container_free': 47382364160, 'source_free': 47381708800}",
+    "NATIVE_CONTROL 41 wall_s 0.05253504099999873",
+    "FROZEN same-edit-50000 inode 105 equal False cloneids 105 105 live_matches_B True",
+    "WITNESS same-edit-50000 same_stat False native True bytes 1",
+    "CAPTURE {'LimitingContainerShrink': True, 'Purgeable': True, 'RevertTo': False, 'RootTo': False, 'SnapshotName': 'com.apple.TimeMachine.2026-12-27-002738.local', 'SnapshotUUID': 'C90802F4-B917-41F6-B68D-E0B9BB53EA08', 'SnapshotXID': 7649} wall_s 26.86695549999999",
+    "CAPTURE {'LimitingContainerShrink': True, 'Purgeable': True, 'RevertTo': False, 'RootTo': False, 'SnapshotName': 'com.apple.TimeMachine.2026-12-27-002757.local', 'SnapshotUUID': '0B93B03D-722E-4E95-A4CF-E75146BFB181', 'SnapshotXID': 7694} wall_s 16.924656583",
+    "PREPARE 0x0 True",
+    "HEADER 052c317c3b0000000000000000000000000000000000100000c90802f4b91741f6b68de0b9bb53ea080b93b03d722e4e95a4cfe75146bfb181 UUID offsets 25 41",
+    "CHECKSUM 0xf03010fa 0xf03010fa",
+    "STREAM 12169593 6 wall 3.3175935830000185 cpu 0.8358680000000014 process_rss 49872896",
+    "SCALE same-edit-400000 0 wire 12169593 witness 16384 inode_update True total_write 12156928",
+    "PREPARE 0x0 True",
+    "HEADER 052c317c3b0000000000000000000000000000000000100000c90802f4b91741f6b68de0b9bb53ea080b93b03d722e4e95a4cfe75146bfb181 UUID offsets 25 41",
+    "CHECKSUM 0xf03010fa 0xf03010fa",
+    "STREAM 12169593 6 wall 1.8704698749999977 cpu 0.7142309999999981 process_rss 51576832",
+    "SCALE same-edit-400000 1 wire 12169593 witness 16384 inode_update True total_write 12156928",
+    "PREPARE 0x0 True",
+    "HEADER 052c317c3b0000000000000000000000000000000000100000c90802f4b91741f6b68de0b9bb53ea080b93b03d722e4e95a4cfe75146bfb181 UUID offsets 25 41",
+    "CHECKSUM 0xf03010fa 0xf03010fa",
+    "STREAM 12169593 6 wall 1.97594245800002 cpu 0.690252000000001 process_rss 51576832",
+    "SCALE same-edit-400000 2 wire 12169593 witness 16384 inode_update True total_write 12156928",
+    "SPACE_DELTA same-edit-400000 {'used': 190267392, 'container_free': 47154483200, 'source_free': 47154446336} {'used': 190267392, 'container_free': 47153217536, 'source_free': 47153192960}",
+    "NATIVE_CONTROL 40 wall_s 2.41424570800001",
+    "FROZEN same-edit-400000 inode 105 equal False cloneids 105 105 live_matches_B True",
+    "WITNESS same-edit-400000 same_stat False native True bytes 1",
+    "CAPTURE {'LimitingContainerShrink': True, 'Purgeable': True, 'RevertTo': False, 'RootTo': False, 'SnapshotName': 'com.apple.TimeMachine.2026-12-27-002817.local', 'SnapshotUUID': '9C308922-C74D-4993-9C25-8AFE01D44BF1', 'SnapshotXID': 7726} wall_s 2.5552323339999816",
+    "CAPTURE {'LimitingContainerShrink': True, 'Purgeable': True, 'RevertTo': False, 'RootTo': False, 'SnapshotName': 'com.apple.TimeMachine.2026-12-27-002820.local', 'SnapshotUUID': '6869A5DA-45BE-4ACD-8B8C-CF6861814A26', 'SnapshotXID': 7767} wall_s 0.9780148330000031",
+    "PREPARE 0x0 True",
+    "HEADER 052c317c3b00000000000000000000000000000000001000009c308922c74d49939c258afe01d44bf16869a5da45be4acd8b8ccf6861814a26 UUID offsets 25 41",
+    "CHECKSUM 0x857c50c5 0x857c50c5",
+    "STREAM 86017183 42 wall 2.499924749999991 cpu 0.8534469999999992 process_rss 53706752",
+    "SCALE outside-only 0 wire 86017183 witness 67108864 inode_update True total_write 85999616",
+    "PREPARE 0x0 True",
+    "HEADER 052c317c3b00000000000000000000000000000000001000009c308922c74d49939c258afe01d44bf16869a5da45be4acd8b8ccf6861814a26 UUID offsets 25 41",
+    "CHECKSUM 0x857c50c5 0x857c50c5",
+    "STREAM 86017183 42 wall 2.1908087090000095 cpu 0.8673940000000009 process_rss 55803904",
+    "SCALE outside-only 1 wire 86017183 witness 67108864 inode_update True total_write 85999616",
+    "PREPARE 0x0 True",
+    "HEADER 052c317c3b00000000000000000000000000000000001000009c308922c74d49939c258afe01d44bf16869a5da45be4acd8b8ccf6861814a26 UUID offsets 25 41",
+    "CHECKSUM 0x857c50c5 0x857c50c5",
+    "STREAM 86017183 42 wall 1.9574693750000165 cpu 0.7838530000000006 process_rss 55820288",
+    "SCALE outside-only 2 wire 86017183 witness 67108864 inode_update True total_write 85999616",
+    "SPACE_DELTA outside-only {'used': 283893760, 'container_free': 47010799616, 'source_free': 47010799616} {'used': 283893760, 'container_free': 47010795520, 'source_free': 47010795520}",
+    "NATIVE_CONTROL 41 wall_s 2.1100126670000066",
+    "FROZEN outside-only inode 106 equal False cloneids 106 106 live_matches_B True",
+    "WITNESS outside-only same_stat False native True bytes 67108864",
+    "SCALE_FAILURES []"
+  ],
+  "metrics": {
+    "outside-only-native": {
+      "driver_rw": {
+        "4294967780": [
+          85065728,
+          151552
+        ],
+        "4294968063": [
+          0,
+          0
+        ]
+      },
+      "maxrss": 55820288,
+      "process_rw": [
+        80596992,
+        0
+      ],
+      "ru_oublock": 0,
+      "sys_s": 0.8311079999999968,
+      "user_s": 0.00018999999999991246,
+      "wall_ns": 2110095542
+    },
+    "outside-only-pass-0": {
+      "driver_rw": {
+        "4294967780": [
+          163700736,
+          0
+        ],
+        "4294968063": [
+          0,
+          0
+        ]
+      },
+      "maxrss": 53706752,
+      "process_rw": [
+        163323904,
+        0
+      ],
+      "ru_oublock": 0,
+      "sys_s": 0.8204920000000016,
+      "user_s": 0.03299699999999994,
+      "wall_ns": 2499964459
+    },
+    "outside-only-pass-1": {
+      "driver_rw": {
+        "4294967780": [
+          166940672,
+          0
+        ],
+        "4294968063": [
+          0,
+          0
+        ]
+      },
+      "maxrss": 55803904,
+      "process_rw": [
+        166469632,
+        0
+      ],
+      "ru_oublock": 0,
+      "sys_s": 0.8305790000000002,
+      "user_s": 0.03688600000000086,
+      "wall_ns": 2190872750
+    },
+    "outside-only-pass-2": {
+      "driver_rw": {
+        "4294967780": [
+          167190528,
+          4096
+        ],
+        "4294968063": [
+          0,
+          0
+        ]
+      },
+      "maxrss": 55820288,
+      "process_rw": [
+        166612992,
+        0
+      ],
+      "ru_oublock": 0,
+      "sys_s": 0.7486409999999992,
+      "user_s": 0.03531100000000009,
+      "wall_ns": 1957905750
+    },
+    "same-edit-0-native": {
+      "driver_rw": {
+        "4294967780": [
+          49152,
+          0
+        ],
+        "4294968063": [
+          0,
+          0
+        ]
+      },
+      "maxrss": 37748736,
+      "process_rw": [
+        0,
+        0
+      ],
+      "ru_oublock": 0,
+      "sys_s": 0.0003750000000000142,
+      "user_s": 0.00022400000000000198,
+      "wall_ns": 599000
+    },
+    "same-edit-0-pass-0": {
+      "driver_rw": {
+        "4294967780": [
+          86016,
+          0
+        ],
+        "4294968063": [
+          0,
+          0
+        ]
+      },
+      "maxrss": 33521664,
+      "process_rw": [
+        81920,
+        0
+      ],
+      "ru_oublock": 0,
+      "sys_s": 0.0022600000000000398,
+      "user_s": 0.0008740000000000137,
+      "wall_ns": 7959166
+    },
+    "same-edit-0-pass-1": {
+      "driver_rw": {
+        "4294967780": [
+          20480,
+          0
+        ],
+        "4294968063": [
+          0,
+          0
+        ]
+      },
+      "maxrss": 37699584,
+      "process_rw": [
+        20480,
+        0
+      ],
+      "ru_oublock": 0,
+      "sys_s": 0.0008179999999999854,
+      "user_s": 0.00017700000000001048,
+      "wall_ns": 1179625
+    },
+    "same-edit-0-pass-2": {
+      "driver_rw": {
+        "4294967780": [
+          20480,
+          0
+        ],
+        "4294968063": [
+          0,
+          0
+        ]
+      },
+      "maxrss": 37748736,
+      "process_rw": [
+        20480,
+        0
+      ],
+      "ru_oublock": 0,
+      "sys_s": 0.0011520000000000419,
+      "user_s": 0.00028300000000000547,
+      "wall_ns": 7737875
+    },
+    "same-edit-400000-native": {
+      "driver_rw": {
+        "4294967780": [
+          82006016,
+          1196032
+        ],
+        "4294968063": [
+          0,
+          0
+        ]
+      },
+      "maxrss": 51576832,
+      "process_rw": [
+        80601088,
+        0
+      ],
+      "ru_oublock": 0,
+      "sys_s": 0.7969190000000026,
+      "user_s": 0.00022700000000064335,
+      "wall_ns": 2414301167
+    },
+    "same-edit-400000-pass-0": {
+      "driver_rw": {
+        "4294967780": [
+          90845184,
+          516096
+        ],
+        "4294968063": [
+          0,
+          0
+        ]
+      },
+      "maxrss": 49872896,
+      "process_rw": [
+        90472448,
+        0
+      ],
+      "ru_oublock": 0,
+      "sys_s": 0.8279160000000019,
+      "user_s": 0.008021000000000278,
+      "wall_ns": 3317659000
+    },
+    "same-edit-400000-pass-1": {
+      "driver_rw": {
+        "4294967780": [
+          93229056,
+          348160
+        ],
+        "4294968063": [
+          0,
+          0
+        ]
+      },
+      "maxrss": 51576832,
+      "process_rw": [
+        92786688,
+        0
+      ],
+      "ru_oublock": 0,
+      "sys_s": 0.7075479999999992,
+      "user_s": 0.006718000000000224,
+      "wall_ns": 1870503583
+    },
+    "same-edit-400000-pass-2": {
+      "driver_rw": {
+        "4294967780": [
+          93208576,
+          245760
+        ],
+        "4294968063": [
+          0,
+          0
+        ]
+      },
+      "maxrss": 51576832,
+      "process_rw": [
+        92798976,
+        0
+      ],
+      "ru_oublock": 0,
+      "sys_s": 0.6854380000000013,
+      "user_s": 0.004853999999999914,
+      "wall_ns": 1975980375
+    },
+    "same-edit-50000-native": {
+      "driver_rw": {
+        "4294967780": [
+          94208,
+          262144
+        ],
+        "4294968063": [
+          0,
+          0
+        ]
+      },
+      "maxrss": 49643520,
+      "process_rw": [
+        0,
+        0
+      ],
+      "ru_oublock": 0,
+      "sys_s": 0.05245600000000028,
+      "user_s": 0.00014899999999995472,
+      "wall_ns": 52617000
+    },
+    "same-edit-50000-pass-0": {
+      "driver_rw": {
+        "4294967780": [
+          10108928,
+          16384
+        ],
+        "4294968063": [
+          0,
+          0
+        ]
+      },
+      "maxrss": 43646976,
+      "process_rw": [
+        10010624,
+        0
+      ],
+      "ru_oublock": 0,
+      "sys_s": 0.07060600000000017,
+      "user_s": 0.008577999999999975,
+      "wall_ns": 109710375
+    },
+    "same-edit-50000-pass-1": {
+      "driver_rw": {
+        "4294967780": [
+          9981952,
+          262144
+        ],
+        "4294968063": [
+          0,
+          0
+        ]
+      },
+      "maxrss": 49463296,
+      "process_rw": [
+        9940992,
+        0
+      ],
+      "ru_oublock": 0,
+      "sys_s": 0.06648900000000024,
+      "user_s": 0.004271000000000025,
+      "wall_ns": 78288166
+    },
+    "same-edit-50000-pass-2": {
+      "driver_rw": {
+        "4294967780": [
+          9969664,
+          393216
+        ],
+        "4294968063": [
+          0,
+          0
+        ]
+      },
+      "maxrss": 49577984,
+      "process_rw": [
+        9940992,
+        0
+      ],
+      "ru_oublock": 0,
+      "sys_s": 0.07300199999999979,
+      "user_s": 0.005021000000000053,
+      "wall_ns": 85463750
+    }
+  },
+  "workers": []
+}

@@ -1,0 +1,261 @@
+{
+  "build": "24H241",
+  "evidence": [
+    "CAPTURE {'LimitingContainerShrink': True, 'Purgeable': True, 'RevertTo': False, 'RootTo': False, 'SnapshotName': 'com.apple.TimeMachine.2026-12-27-002600.local', 'SnapshotUUID': 'E0BDF95B-4CBD-4A6B-973F-63A483963070', 'SnapshotXID': 7481} wall_s 14.80151699999999",
+    "CAPTURE {'LimitingContainerShrink': True, 'Purgeable': True, 'RevertTo': False, 'RootTo': False, 'SnapshotName': 'com.apple.TimeMachine.2026-12-27-002602.local', 'SnapshotUUID': '72E31428-742A-4F7C-AA21-CC158264CD29', 'SnapshotXID': 7511} wall_s 0.6115771249999966",
+    "CAPTURE {'LimitingContainerShrink': True, 'Purgeable': True, 'RevertTo': False, 'RootTo': False, 'SnapshotName': 'com.apple.TimeMachine.2026-12-27-002619.local', 'SnapshotUUID': '4923F0A7-897F-48DB-AE74-9C7C2CB57EA1', 'SnapshotXID': 7542} wall_s 15.297499958999992",
+    "PREPARE 0x0 True",
+    "HEADER 052c317c3b0000000000000000000000000000000000100000e0bdf95b4cbd4a6b973f63a48396307072e31428742a4f7caa21cc158264cd29 UUID offsets 25 41",
+    "CHECKSUM 0xa781026c 0xa781026c",
+    "STREAM 269319 1 wall 0.0058810000000022455 cpu 0.0025410000000000155 process_rss 57475072",
+    "NATIVE_CONTROL 9 wall_s 0.0004253329999954758",
+    "VISIBILITY round-0-AB changed [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15] native_negative [0, 1, 2, 3, 4, 5, 6, 7] pending_at_endpoint [] no_range [] bad_patch []",
+    "PREPARE 0x0 True",
+    "HEADER 052c317c3b000000000000000000000000000000000010000072e31428742a4f7caa21cc158264cd294923f0a7897f48dbae749c7c2cb57ea1 UUID offsets 25 41",
+    "CHECKSUM 0xe8d61f7c 0xe8d61f7c",
+    "STREAM 123837 1 wall 0.0029761669999999185 cpu 0.0016470000000000096 process_rss 57475072",
+    "NATIVE_CONTROL 21 wall_s 0.0004064170000077638",
+    "VISIBILITY round-0-BC changed [] native_negative [] pending_at_endpoint [] no_range [] bad_patch []",
+    "PREPARE 0x0 True",
+    "HEADER 052c317c3b0000000000000000000000000000000000100000e0bdf95b4cbd4a6b973f63a4839630704923f0a7897f48dbae749c7c2cb57ea1 UUID offsets 25 41",
+    "CHECKSUM 0x1975ce16 0x1975ce16",
+    "STREAM 386317 1 wall 0.002158915999999067 cpu 0.0016840000000000188 process_rss 57475072",
+    "NATIVE_CONTROL 21 wall_s 0.0003461669999893502",
+    "VISIBILITY round-0-AC changed [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15] native_negative [] pending_at_endpoint [] no_range [] bad_patch []",
+    "CAPTURE {'LimitingContainerShrink': True, 'Purgeable': True, 'RevertTo': False, 'RootTo': False, 'SnapshotName': 'com.apple.TimeMachine.2026-12-27-002635.local', 'SnapshotUUID': '79B29215-C0EF-4533-A756-4C2F75799775', 'SnapshotXID': 7571} wall_s 13.767274416000006",
+    "CAPTURE {'LimitingContainerShrink': True, 'Purgeable': True, 'RevertTo': False, 'RootTo': False, 'SnapshotName': 'com.apple.TimeMachine.2026-12-27-002638.local', 'SnapshotUUID': '0293EA4F-7081-42DF-98D9-B990B09AE6D0', 'SnapshotXID': 7599} wall_s 1.8088899580000088",
+    "CAPTURE {'LimitingContainerShrink': True, 'Purgeable': True, 'RevertTo': False, 'RootTo': False, 'SnapshotName': 'com.apple.TimeMachine.2026-12-27-002647.local', 'SnapshotUUID': '91B5B42C-E2AC-4271-BE18-ECA662BF2686', 'SnapshotXID': 7639} wall_s 7.551360333999995",
+    "PREPARE 0x0 True",
+    "HEADER 052c317c3b000000000000000000000000000000000010000079b29215c0ef4533a7564c2f757997750293ea4f708142df98d9b990b09ae6d0 UUID offsets 25 41",
+    "CHECKSUM 0xdbab6b71 0xdbab6b71",
+    "STREAM 138079 1 wall 0.006163624999999229 cpu 0.002359 process_rss 72286208",
+    "NATIVE_CONTROL 9 wall_s 0.0003219159999900967",
+    "VISIBILITY round-1-AB changed [8, 9, 10, 11, 12, 13, 14, 15] native_negative [] pending_at_endpoint [0, 1, 2, 3, 4, 5, 6, 7] no_range [] bad_patch []",
+    "PREPARE 0x0 True",
+    "HEADER 052c317c3b00000000000000000000000000000000001000000293ea4f708142df98d9b990b09ae6d091b5b42ce2ac4271be18eca662bf2686 UUID offsets 25 41",
+    "CHECKSUM 0x170a722e 0x170a722e",
+    "STREAM 779968 1 wall 0.00801566700002354 cpu 0.0030200000000000227 process_rss 72286208",
+    "NATIVE_CONTROL 91 wall_s 0.0003400420000048143",
+    "VISIBILITY round-1-BC changed [0, 1, 2, 3, 4, 5, 6, 7] native_negative [] pending_at_endpoint [] no_range [] bad_patch []",
+    "PREPARE 0x0 True",
+    "HEADER 052c317c3b000000000000000000000000000000000010000079b29215c0ef4533a7564c2f7579977591b5b42ce2ac4271be18eca662bf2686 UUID offsets 25 41",
+    "CHECKSUM 0x50112b33 0x50112b33",
+    "STREAM 911208 1 wall 0.003905709000008528 cpu 0.0028360000000000607 process_rss 72286208",
+    "NATIVE_CONTROL 91 wall_s 0.0003614159999756339",
+    "VISIBILITY round-1-AC changed [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15] native_negative [] pending_at_endpoint [] no_range [] bad_patch []",
+    "CAPTURE {'LimitingContainerShrink': True, 'Purgeable': True, 'RevertTo': False, 'RootTo': False, 'SnapshotName': 'com.apple.TimeMachine.2026-12-27-002649.local', 'SnapshotUUID': 'B0813FC3-F8AA-4FF5-8616-FDBCC824F4B7', 'SnapshotXID': 7655} wall_s 0.2971854589999907",
+    "CAPTURE {'LimitingContainerShrink': True, 'Purgeable': True, 'RevertTo': False, 'RootTo': False, 'SnapshotName': 'com.apple.TimeMachine.2026-12-27-002651.local', 'SnapshotUUID': '38FF1F3B-FED9-43B7-9A4E-9922ECA453B3', 'SnapshotXID': 7739} wall_s 0.3955653329999791",
+    "CAPTURE {'LimitingContainerShrink': False, 'Purgeable': True, 'RevertTo': False, 'RootTo': False, 'SnapshotName': 'com.apple.TimeMachine.2026-12-27-002653.local', 'SnapshotUUID': '80E1051F-01EA-4501-933B-4DAE4FE3835C', 'SnapshotXID': 7754} wall_s 0.3220034579999833",
+    "PREPARE 0x0 True",
+    "HEADER 052c317c3b0000000000000000000000000000000000100000b0813fc3f8aa4ff58616fdbcc824f4b738ff1f3bfed943b79a4e9922eca453b3 UUID offsets 25 41",
+    "CHECKSUM 0x2509f4c2 0x2509f4c2",
+    "STREAM 742910 1 wall 0.009329583000010189 cpu 0.0032159999999999966 process_rss 80592896",
+    "NATIVE_CONTROL 101 wall_s 0.00034504100000276594",
+    "VISIBILITY round-2-AB changed [8, 9, 10, 11, 12, 13, 14, 15] native_negative [] pending_at_endpoint [0, 1, 2, 3, 4, 5, 6, 7] no_range [] bad_patch []",
+    "PREPARE 0x0 True",
+    "HEADER 052c317c3b000000000000000000000000000000000010000038ff1f3bfed943b79a4e9922eca453b380e1051f01ea4501933b4dae4fe3835c UUID offsets 25 41",
+    "CHECKSUM 0x178e85ff 0x178e85ff",
+    "STREAM 135173 1 wall 0.0016821660000232441 cpu 0.0015259999999999163 process_rss 80592896",
+    "NATIVE_CONTROL 16 wall_s 0.00041224999998235035",
+    "VISIBILITY round-2-BC changed [0, 1, 2, 3, 4, 5, 6, 7] native_negative [] pending_at_endpoint [] no_range [] bad_patch []",
+    "PREPARE 0x0 True",
+    "HEADER 052c317c3b0000000000000000000000000000000000100000b0813fc3f8aa4ff58616fdbcc824f4b780e1051f01ea4501933b4dae4fe3835c UUID offsets 25 41",
+    "CHECKSUM 0xef771583 0xef771583",
+    "STREAM 875534 1 wall 0.0065701249999960964 cpu 0.0034239999999999826 process_rss 80592896",
+    "NATIVE_CONTROL 109 wall_s 0.0003502920000073573",
+    "VISIBILITY round-2-AC changed [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15] native_negative [] pending_at_endpoint [] no_range [] bad_patch []",
+    "VISIBILITY_FAILURES []"
+  ],
+  "metrics": {
+    "round-0-AB": {
+      "driver_rw": {
+        "4294967733": [
+          389120,
+          8192
+        ],
+        "4294968093": [
+          0,
+          0
+        ]
+      },
+      "maxrss": 57475072,
+      "process_rw": [
+        372736,
+        0
+      ],
+      "ru_oublock": 0,
+      "sys_s": 0.0017800000000000038,
+      "user_s": 0.0008240000000000053,
+      "wall_ns": 5919125
+    },
+    "round-0-AC": {
+      "driver_rw": {
+        "4294967733": [
+          397312,
+          8192
+        ],
+        "4294968093": [
+          0,
+          0
+        ]
+      },
+      "maxrss": 57475072,
+      "process_rw": [
+        380928,
+        0
+      ],
+      "ru_oublock": 0,
+      "sys_s": 0.0012879999999999836,
+      "user_s": 0.00043699999999999295,
+      "wall_ns": 2195708
+    },
+    "round-0-BC": {
+      "driver_rw": {
+        "4294967733": [
+          139264,
+          0
+        ],
+        "4294968093": [
+          0,
+          0
+        ]
+      },
+      "maxrss": 57475072,
+      "process_rw": [
+        122880,
+        0
+      ],
+      "ru_oublock": 0,
+      "sys_s": 0.001373000000000013,
+      "user_s": 0.0003080000000000027,
+      "wall_ns": 3005583
+    },
+    "round-1-AB": {
+      "driver_rw": {
+        "4294967733": [
+          212992,
+          0
+        ],
+        "4294968093": [
+          0,
+          0
+        ]
+      },
+      "maxrss": 72286208,
+      "process_rw": [
+        196608,
+        0
+      ],
+      "ru_oublock": 0,
+      "sys_s": 0.0018759999999999888,
+      "user_s": 0.0005229999999999957,
+      "wall_ns": 6194584
+    },
+    "round-1-AC": {
+      "driver_rw": {
+        "4294967733": [
+          892928,
+          0
+        ],
+        "4294968093": [
+          0,
+          0
+        ]
+      },
+      "maxrss": 72286208,
+      "process_rw": [
+        892928,
+        0
+      ],
+      "ru_oublock": 0,
+      "sys_s": 0.0018759999999999888,
+      "user_s": 0.0010219999999999951,
+      "wall_ns": 3972417
+    },
+    "round-1-BC": {
+      "driver_rw": {
+        "4294967733": [
+          798720,
+          0
+        ],
+        "4294968093": [
+          0,
+          0
+        ]
+      },
+      "maxrss": 72286208,
+      "process_rw": [
+        765952,
+        0
+      ],
+      "ru_oublock": 0,
+      "sys_s": 0.00192500000000001,
+      "user_s": 0.0011380000000000001,
+      "wall_ns": 8060250
+    },
+    "round-2-AB": {
+      "driver_rw": {
+        "4294967733": [
+          806912,
+          0
+        ],
+        "4294968093": [
+          0,
+          0
+        ]
+      },
+      "maxrss": 80592896,
+      "process_rw": [
+        806912,
+        0
+      ],
+      "ru_oublock": 0,
+      "sys_s": 0.0022500000000000298,
+      "user_s": 0.0010169999999999901,
+      "wall_ns": 9385209
+    },
+    "round-2-AC": {
+      "driver_rw": {
+        "4294967733": [
+          921600,
+          0
+        ],
+        "4294968093": [
+          0,
+          0
+        ]
+      },
+      "maxrss": 80592896,
+      "process_rw": [
+        856064,
+        0
+      ],
+      "ru_oublock": 0,
+      "sys_s": 0.0023400000000000087,
+      "user_s": 0.0011939999999999729,
+      "wall_ns": 6675042
+    },
+    "round-2-BC": {
+      "driver_rw": {
+        "4294967733": [
+          131072,
+          0
+        ],
+        "4294968093": [
+          0,
+          0
+        ]
+      },
+      "maxrss": 80592896,
+      "process_rw": [
+        131072,
+        0
+      ],
+      "ru_oublock": 0,
+      "sys_s": 0.0012260000000000049,
+      "user_s": 0.00034000000000000696,
+      "wall_ns": 1717792
+    }
+  },
+  "workers": []
+}
