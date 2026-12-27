@@ -1,0 +1,111 @@
+// Copied into the disposable test build only. Never part of the CLI.
+package archiver
+
+import (
+ "bytes"
+ "encoding/binary"
+ "errors"
+ "fmt"
+ "os"
+ "path"
+ "time"
+
+ bolt "go.etcd.io/bbolt"
+ "github.com/restic/restic/internal/apfs"
+ "github.com/restic/restic/internal/data"
+ "github.com/restic/restic/internal/restic"
+)
+
+type shadowIndex struct {
+ db *bolt.DB
+ tx *bolt.Tx
+ rows uint64
+}
+
+var shadowBucket=[]byte("inode-to-selected-name")
+func openShadow(file string) (*shadowIndex,error) {
+ db,err:=bolt.Open(file,0600,nil)
+ if err!=nil{return nil,err}
+ idx:=&shadowIndex{db:db}
+ idx.tx,err=db.Begin(true)
+ if err!=nil{db.Close();return nil,err}
+ _,err=idx.tx.CreateBucket(shadowBucket)
+ if err!=nil{idx.tx.Rollback();db.Close();return nil,err}
+ return idx,nil
+}
+// arch.save is the synchronous dispatcher. Never populate from B or the oracle.
+func (idx *shadowIndex) record(ino uint64, name string, dir bool) error {
+ if ino==0||name==""||name[0]!='/'||path.Clean(name)!=name{return errors.New("invalid source index key")}
+ k:=make([]byte,8+len(name))
+ binary.BigEndian.PutUint64(k,ino)
+ copy(k[8:],name)
+ tag:=byte(1)
+ if dir{tag=2}
+ bucket:=idx.tx.Bucket(shadowBucket)
+ if bucket.Get(k)!=nil{return errors.New("duplicate source index row")}
+ if err:=bucket.Put(k,[]byte{tag});err!=nil{return err}
+ idx.rows++
+ if idx.rows%32768==0{
+  if err:=idx.tx.Commit();err!=nil{return err}
+  var err error
+  idx.tx,err=idx.db.Begin(true)
+  return err
+ }
+ return nil
+}
+func (idx *shadowIndex) seal(phase string)error{
+ if err:=idx.tx.Commit();err!=nil{return err}
+ idx.tx=nil
+ name:=idx.db.Path()
+ if err:=idx.db.Close();err!=nil{return err}
+ st,err:=os.Stat(name)
+ if err!=nil{return err}
+ fmt.Printf("INDEX phase=%s rows=%d bytes=%d\n",phase,idx.rows,st.Size())
+ idx.db,err=bolt.Open(name,0600,&bolt.Options{ReadOnly:true})
+ return err
+}
+
+type shadowPlan struct {
+ marked,parents map[string]bool
+ coarse bool
+ files,dirs,visitedDirs,listed uint64
+}
+type shadowTrial struct {
+ plan *shadowPlan
+ // The independent reference is consulted only at the final publication gate.
+ required restic.ID
+ rejected bool
+}
+func (idx *shadowIndex) plan(delta *apfs.ReplicationChanges,phase,mode string)(*shadowPlan,error){
+ start:=time.Now()
+ p:=&shadowPlan{marked:map[string]bool{"/src":true},parents:map[string]bool{}}
+ var hits int
+ err:=idx.db.View(func(tx *bolt.Tx)error{
+  b:=tx.Bucket(shadowBucket)
+  if b==nil{return errors.New("no index")}
+  c:=b.Cursor()
+  var k [8]byte
+  for _,id:=range delta.ShadowIDs(){
+   binary.BigEndian.PutUint64(k[:],id)
+   for key,v:=c.Seek(k[:]);key!=nil&&bytes.HasPrefix(key,k[:]);key,v=c.Next(){
+    if len(v)!=1||len(key)<=8{return errors.New("bad row")}
+    hits++
+    name:=string(key[8:])
+    p.parents[path.Dir(name)]=true
+    if v[0]==2{p.parents[name]=true}
+    for ;!p.marked[name]&&name!="/";name=path.Dir(name){
+     if len(p.marked)>=2000000{return errors.New("shadow plan cap")}
+     p.marked[name]=true
+    }
+   }
+  }
+  return nil
+ })
+ fmt.Printf("PLAN phase=%s mode=%s ids=%d hits=%d marked=%d parents=%d ms=%.3f\n",phase,mode,delta.Count(),hits,len(p.marked),len(p.parents),float64(time.Since(start))/1e6)
+ return p,err
+}
+func(p *shadowPlan) reuse(sn string,n *data.Node)bool{
+ if n==nil||p.marked[sn]||p.coarse&&p.parents[path.Dir(sn)]{return false}
+ if n.Type==data.NodeTypeDir{p.dirs++}else{p.files++}
+ return true
+}

@@ -1,0 +1,11 @@
+{
+  "cases": {
+    "macos-26": [
+      "smoke",
+      "split",
+      "mutation-fuzz-9127"
+    ]
+  },
+  "large": [],
+  "required": []
+}
