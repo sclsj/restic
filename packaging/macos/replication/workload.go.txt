@@ -37,11 +37,12 @@ const workloadMiB = 1 << 20
 type workloadBackend struct {
 	backend.Backend
 	uploads, uploaded, loads, loaded, loadTime, saveTime atomic.Int64
-	root                             string
+	root                                                 string
 }
 
 func (b *workloadBackend) Save(ctx context.Context, h backend.Handle, r backend.RewindReader) error {
-	timer:=time.Now();defer func(){b.saveTime.Add(time.Since(timer).Nanoseconds())}()
+	timer := time.Now()
+	defer func() { b.saveTime.Add(time.Since(timer).Nanoseconds()) }()
 	b.uploads.Add(1)
 	b.uploaded.Add(r.Length())
 	return b.Backend.Save(ctx, h, r)
@@ -52,7 +53,8 @@ type workloadBytes struct{ n *atomic.Int64 }
 func (w workloadBytes) Write(b []byte) (int, error) { w.n.Add(int64(len(b))); return len(b), nil }
 
 func (b *workloadBackend) Load(ctx context.Context, h backend.Handle, length int, off int64, fn func(io.Reader) error) error {
-	timer:=time.Now();defer func(){b.loadTime.Add(time.Since(timer).Nanoseconds())}()
+	timer := time.Now()
+	defer func() { b.loadTime.Add(time.Since(timer).Nanoseconds()) }()
 	b.loads.Add(1)
 	return b.Backend.Load(ctx, h, length, off, func(r io.Reader) error { return fn(io.TeeReader(r, workloadBytes{&b.loaded})) })
 }
@@ -128,34 +130,39 @@ func workloadCPU(t *testing.T) int64 {
 
 func workloadRun(t *testing.T, r *repository.Repository, b *workloadBackend, parent *data.Snapshot, opt Options, mode, phase string) (*data.Snapshot, *Summary) {
 	t.Helper()
-	return measuredRun(t,r,b,parent,opt,mode,phase,fs.NewLocal())
+	return measuredRun(t, r, b, parent, opt, mode, phase, fs.NewLocal())
 }
 
 func measuredRun(t *testing.T, r *repository.Repository, b *workloadBackend, parent *data.Snapshot, opt Options, mode, phase string, source fs.FS) (*data.Snapshot, *Summary) {
 	t.Helper()
 	counted := &countingFS{FS: source}
 	arch := New(r, counted, opt)
-	if os.Getenv("NATIVE_PHASE") != "" { arch.SelectByName = matrixSelection(t) }
+	if os.Getenv("NATIVE_PHASE") != "" {
+		arch.SelectByName = matrixSelection(t)
+	}
 	var reads atomic.Uint64
 	arch.StartFile = func(string) { reads.Add(1) }
 	b.uploads.Store(0)
 	b.uploaded.Store(0)
 	b.loads.Store(0)
-    b.loadTime.Store(0);b.saveTime.Store(0)
+	b.loadTime.Store(0)
+	b.saveTime.Store(0)
 	b.loaded.Store(0)
 	var before, after runtime.MemStats
 	runtime.GC()
 	runtime.ReadMemStats(&before)
 	cpu := workloadCPU(t)
 	start := time.Now()
-	so:=SnapshotOptions{ParentSnapshot:parent,Time:time.Now()}
-    if pinned,ok:=source.(interface{ValidateSource(context.Context)error});ok{so.ValidateSource=pinned.ValidateSource}
-    meter:=repStart()
-    start=time.Now()
-    snap, id, sum, err := arch.Snapshot(t.Context(), []string{"src"}, so)
+	so := SnapshotOptions{ParentSnapshot: parent, Time: time.Now()}
+	if pinned, ok := source.(interface{ ValidateSource(context.Context) error }); ok {
+		so.ValidateSource = pinned.ValidateSource
+	}
+	meter := repStart()
+	start = time.Now()
+	snap, id, sum, err := arch.Snapshot(t.Context(), []string{"src"}, so)
 	elapsed := time.Since(start)
-    meter.end(phase,mode,"archive")
-    fmt.Printf("BACKEND phase=%s mode=%s load_ms=%.3f save_ms=%.3f\n",phase,mode,float64(b.loadTime.Load())/1e6,float64(b.saveTime.Load())/1e6)
+	meter.end(phase, mode, "archive")
+	fmt.Printf("BACKEND phase=%s mode=%s load_ms=%.3f save_ms=%.3f\n", phase, mode, float64(b.loadTime.Load())/1e6, float64(b.saveTime.Load())/1e6)
 	cpu = workloadCPU(t) - cpu
 	runtime.ReadMemStats(&after)
 	workloadOK(t, err)

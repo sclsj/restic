@@ -5,21 +5,21 @@
     160899800803,
     160899800830,
     160899053748,
-    160899053501
+    160899053501,
+    160901344803,
+    160901837031
   ],
   "cases": {
     "macos-26": [
-      "scale-100000",
-      "growth-short",
-      "growth-long",
-      "short",
-      "long",
-      "2tib",
-      "writers-series",
-      "parallel-10000",
-      "parallel-2000000",
-      "mutation-fuzz-571",
-      "split"
+      "mutation-fuzz-9127",
+      "smoke"
     ]
-  }
+  },
+  "large": [
+    "scale-10000000",
+    "volume-short",
+    "volume-long",
+    "volume-short-warm",
+    "volume-long-warm"
+  ]
 }

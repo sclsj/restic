@@ -463,7 +463,7 @@ func TestNativeTimedPair(t *testing.T) {
 			if phase == "mutation-fuzz-9127" {
 				t.Setenv("FROZEN_OLD", a.ResolveSnapshotPath(src))
 			}
-			if mutation || phase == "split" || phase == "smoke" || phase == "parallel-10000" || strings.HasPrefix(phase, "2tib-") || strings.HasPrefix(phase,"growth-") {
+			if mutation || phase == "split" || phase == "smoke" || phase == "parallel-10000" || strings.HasPrefix(phase, "2tib-") || strings.HasPrefix(phase, "growth-") {
 				matrixRestore(t, storage.root, snap, b, mode)
 			}
 			if !equal && (mode == "replication" || mode == "native" || mode == "walk" || mode == "bootstrap" || mode == "historical-bootstrap" || mode == "snapshot-diff" || mode == "clone" || mode == "native-events-writers") {

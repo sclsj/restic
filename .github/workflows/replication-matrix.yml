@@ -11,6 +11,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 6
     outputs:
+      large: ${{ steps.plan.outputs.large }}
       cases: ${{ steps.plan.outputs.cases }}
     steps:
       - uses: actions/checkout@v4
@@ -44,6 +45,13 @@ jobs:
           assert cases
           with open(os.environ["GITHUB_OUTPUT"],"a") as f:
               print("cases="+json.dumps({"include":cases}),file=f)
+              larger=[]
+              for name in config.get("large",[]):
+                  phases(name)
+                  assert name not in [r["scenario"] for r in cases+larger]
+                  larger.append(dict(os="macos-26",scenario=name))
+              if larger:
+                  print("large="+json.dumps({"include":larger}),file=f)
           PY
   compare:
     needs: plan
@@ -53,6 +61,67 @@ jobs:
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.plan.outputs.cases) }}
+    env:
+      CANDIDATE: ${{ github.sha }}
+      FIXTURES: 7c7a0a6adc796738d3608e971a39f3c2ff2c8358
+      SCENARIO: ${{ matrix.scenario }}
+      MACOSX_DEPLOYMENT_TARGET: "12.0"
+      CGO_ENABLED: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.CANDIDATE }}
+          path: candidate
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.FIXTURES }}
+          path: fixtures
+          persist-credentials: false
+          sparse-checkout: |
+            internal/archiver
+            packaging/macos
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: candidate/go.mod
+          cache-dependency-path: candidate/go.sum
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Compare four strategies on the same two snapshots
+        timeout-minutes: 345
+        run: bash candidate/packaging/macos/replication/run.sh
+      - name: Preserve completed and partial measurements
+        if: always()
+        run: |
+          out="$RUNNER_TEMP/native-results"
+          mkdir -p "$out"
+          sudo -n chown -R "$(id -u):$(id -g)" "$out"
+          if test -d "$RUNNER_TEMP/profiles"; then
+            sudo -n cp -R "$RUNNER_TEMP/profiles" "$out/"
+            sudo -n chown -R "$(id -u):$(id -g)" "$out/profiles"
+          fi
+          printf 'Source %s on %s\n' "$CANDIDATE" "$RUNNER_OS" >> "$GITHUB_STEP_SUMMARY"
+          if test -f "$out/result.log"; then
+            grep -E '^(RESOURCE |MAPPING |SUPPRESSED |STREAM |WITNESSES |NATIVE |FINISHED |RESULT |RESTORE |COUNTS |DARWIN_METADATA_OK |UNSUPPORTED |PAIR )' "$out/result.log" | cut -c1-210 >> "$GITHUB_STEP_SUMMARY" || true
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: replication-${{ matrix.os }}-${{ matrix.scenario }}
+          path: ${{ runner.temp }}/native-results/
+          if-no-files-found: error
+          retention-days: 30
+
+  large:
+    needs: [plan, compare]
+    if: needs.plan.outputs.large != ''
+    name: ${{ matrix.scenario }} / ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 355
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.large) }}
     env:
       CANDIDATE: ${{ github.sha }}
       FIXTURES: 7c7a0a6adc796738d3608e971a39f3c2ff2c8358
