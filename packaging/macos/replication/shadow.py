@@ -178,6 +178,7 @@ func(p *ReplicationChanges) ShadowAddOwner(id uint64)error{
  return nil
 }
 """)
+shutil.copy(src/"forkprobe.go.txt",Path("internal/apfs/shadow_probe_darwin.go"))
 edit(strategy,'planMeter:=repStart()',r'''var ordinary *shadowPlan
 if phase=="forkids"{
  ordinary,e=index.plan(delta,phase,"omit-deps")
@@ -188,6 +189,7 @@ if phase=="forkids"{
  workloadOK(t,err)
  pre.end(phase,"prior","discovery")
  found,matched,written,repeated,attr,ordinaryIDs,available:=0,0,0,0,0,0,0
+ var readings [5][4]int
  for name:=range index.external{
   p:=a.ResolveSnapshotPath(filepath.Join(src,strings.TrimPrefix(name,"/src/")))
   info,err:=os.Lstat(p)
@@ -195,6 +197,14 @@ if phase=="forkids"{
   id:=info.Sys().(*syscall.Stat_t).Ino
   for _,sid:=range prior.ShadowForks[id]{
    found++
+   for i:=0;i<5;i++{
+    var id2 uint64
+    if i==4{id2=apfs.ShadowForkProbe(p,0)}else{id2=apfs.ShadowForkProbe(p+"/..namedfork/rsrc",i)}
+    if id2!=0{readings[i][0]++}
+    if id2==sid{readings[i][1]++}
+    if id2==id{readings[i][2]++}
+    if id2!=0&&delta.Contains(id2){readings[i][3]++}
+   }
    got:=apfs.ShadowSample(p+"/..namedfork/rsrc")
    if got!=0{available++}
    if got==sid{attr++}
@@ -206,6 +216,10 @@ if phase=="forkids"{
     workloadOK(t,delta.ShadowAddOwner(id))
    }
   }
+ }
+ for i,method:=range []string{"fork-path","fork-no-follow","fork-fd","fork-fstat","ordinary-path"}{
+  v:=readings[i]
+  fmt.Printf("FD_ATTR method=%s readable=%d matches_sid=%d matches_inode=%d changed_hits=%d\n",method,v[0],v[1],v[2],v[3])
  }
  fmt.Printf("FORK_IDS baseline=%d matched=%d writes=%d repeated=%d getattr_ok=%d exact_sid=%d inode_only=%d prior_bytes=%d\n",found,matched,written,repeated,available,attr,ordinaryIDs,prior.Bytes)
  if found!=65 || matched!=1 || written!=1{t.Fatal("fork ID hypothesis did not hold")}
