@@ -1,0 +1,47 @@
+BuildVersion:		25G342
+SNAPSHOT 9150 seconds 0.994
+SNAPSHOT 9169 seconds 1.093
+PAIR parallel-10000 archive True free_GiB 93.45
+RESOURCE phase=parallel-10000 mode=shared step=mount ms=217.671 cpu_ms=13.715 read_B=0 write_B=0 rss_B=15204352 driver_read_B=479232 driver_write_B=0
+RESOURCE phase=parallel-10000 mode=native step=discovery ms=27105.867 cpu_ms=7160.739 read_B=845234176 write_B=0 rss_B=45858816 driver_read_B=972574720 driver_write_B=27697152
+NATIVE phase=parallel-10000 ms=27148.792 accepted=true err=<nil>
+RESOURCE phase=parallel-10000 mode=seed step=archive ms=1755.717 cpu_ms=1793.513 read_B=41975808 write_B=4820992 rss_B=156139520 driver_read_B=47029248 driver_write_B=6811648
+BACKEND phase=parallel-10000 mode=seed load_ms=0.000 save_ms=14.108
+WORKLOAD mode=seed phase=parallel-10000 ms=1755.708 cpu_ms=1796.210 allocated=279875160 opens=10647 reads=10256 logical=1368576 new_data=1140168 blobs=10002 puts=4 sent=2224426 gets=0 received=0 clone_hits=0 clone_bytes=0 ref_hits=0 ref_misses=0 disk=2240512
+MAPPING phase=parallel-10000 mode=seed files=10256 rows=64 missing=0 bytes=2048 err=<nil>
+RESOURCE phase=parallel-10000 mode=seed step=commit ms=1.106 cpu_ms=0.326 read_B=0 write_B=4096 rss_B=156155904 driver_read_B=4096 driver_write_B=167936
+RESOURCE phase=parallel-10000 mode=replication step=discovery ms=19617.620 cpu_ms=7303.821 read_B=924123136 write_B=0 rss_B=158433280 driver_read_B=955183104 driver_write_B=14049280
+RESOURCE phase=parallel-10000 mode=replication step=join ms=0.134 cpu_ms=0.134 read_B=0 write_B=0 rss_B=158433280 driver_read_B=28672 driver_write_B=0
+STREAM phase=parallel-10000 bytes=76650235 payload=76455936 ranges=1477 ids=970 joined=0 err=<nil>
+RESOURCE phase=parallel-10000 mode=forced step=fork ms=42.429 cpu_ms=35.822 read_B=450560 write_B=0 rss_B=158498816 driver_read_B=503808 driver_write_B=0
+RESOURCE phase=parallel-10000 mode=forced step=archive ms=1294.522 cpu_ms=1838.750 read_B=42676224 write_B=229376 rss_B=209141760 driver_read_B=44220416 driver_write_B=1449984
+BACKEND phase=parallel-10000 mode=forced load_ms=18.767 save_ms=12.997
+WORKLOAD mode=forced phase=parallel-10000 ms=1294.510 cpu_ms=1841.462 allocated=218968416 opens=10647 reads=10256 logical=1368576 new_data=504 blobs=6 puts=4 sent=110630 gets=392 received=699801 clone_hits=0 clone_bytes=0 ref_hits=0 ref_misses=0 disk=2363392
+RESULT phase=parallel-10000 mode=forced equal=true fallback=false tree_equal=true rechunked=0 differences=0 tree=804584f5e25b250c90946311162e734f14463d14d9cd6e4634509c92ac0b9f2d diff=[]
+RESTORE forced entries 10646 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+DARWIN_METADATA_OK 10647 entries including root, ACLs, flags, birth_ns and mtime_ns
+RESOURCE phase=parallel-10000 mode=walk step=fork ms=43.260 cpu_ms=43.454 read_B=389120 write_B=53248 rss_B=209256448 driver_read_B=413696 driver_write_B=53248
+RESOURCE phase=parallel-10000 mode=walk step=archive ms=600.675 cpu_ms=621.360 read_B=704512 write_B=229376 rss_B=209305600 driver_read_B=1511424 driver_write_B=1818624
+BACKEND phase=parallel-10000 mode=walk load_ms=12.697 save_ms=24.279
+WORKLOAD mode=walk phase=parallel-10000 ms=600.665 cpu_ms=623.856 allocated=135636896 opens=10647 reads=224 logical=1368576 new_data=504 blobs=6 puts=4 sent=110588 gets=392 received=699801 clone_hits=0 clone_bytes=0 ref_hits=0 ref_misses=0 disk=2363392
+RESULT phase=parallel-10000 mode=walk equal=true fallback=false tree_equal=true rechunked=0 differences=0 tree=804584f5e25b250c90946311162e734f14463d14d9cd6e4634509c92ac0b9f2d diff=[]
+RESTORE walk entries 10646 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+DARWIN_METADATA_OK 10647 entries including root, ACLs, flags, birth_ns and mtime_ns
+RESOURCE phase=parallel-10000 mode=native step=fork ms=38.924 cpu_ms=41.831 read_B=393216 write_B=45056 rss_B=209371136 driver_read_B=434176 driver_write_B=45056
+RESOURCE phase=parallel-10000 mode=native step=archive ms=588.844 cpu_ms=616.737 read_B=704512 write_B=229376 rss_B=216907776 driver_read_B=1277952 driver_write_B=1622016
+BACKEND phase=parallel-10000 mode=native load_ms=13.854 save_ms=40.144
+WORKLOAD mode=native phase=parallel-10000 ms=588.834 cpu_ms=620.738 allocated=143988416 opens=10647 reads=224 logical=1368576 new_data=504 blobs=6 puts=4 sent=110589 gets=392 received=699801 clone_hits=0 clone_bytes=0 ref_hits=0 ref_misses=0 disk=2363392
+RESULT phase=parallel-10000 mode=native equal=true fallback=false tree_equal=true rechunked=0 differences=0 tree=804584f5e25b250c90946311162e734f14463d14d9cd6e4634509c92ac0b9f2d diff=[]
+RESTORE native entries 10646 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+DARWIN_METADATA_OK 10647 entries including root, ACLs, flags, birth_ns and mtime_ns
+RESOURCE phase=parallel-10000 mode=replication step=fork ms=30.210 cpu_ms=32.519 read_B=389120 write_B=53248 rss_B=216907776 driver_read_B=393216 driver_write_B=53248
+RESOURCE phase=parallel-10000 mode=replication step=archive ms=577.143 cpu_ms=599.051 read_B=704512 write_B=229376 rss_B=216907776 driver_read_B=905216 driver_write_B=1753088
+BACKEND phase=parallel-10000 mode=replication load_ms=22.226 save_ms=38.265
+WORKLOAD mode=replication phase=parallel-10000 ms=577.132 cpu_ms=601.533 allocated=135649680 opens=10647 reads=224 logical=1368576 new_data=504 blobs=6 puts=4 sent=110562 gets=392 received=699801 clone_hits=0 clone_bytes=0 ref_hits=0 ref_misses=0 disk=2363392
+RESOURCE phase=parallel-10000 mode=replication step=commit ms=1.149 cpu_ms=0.242 read_B=0 write_B=4096 rss_B=216907776 driver_read_B=0 driver_write_B=188416
+MAPPING phase=parallel-10000 mode=replication files=10256 rows=64 missing=0 bytes=2048 positive=224 err=<nil>
+RESULT phase=parallel-10000 mode=replication equal=true fallback=false tree_equal=true rechunked=0 differences=0 tree=804584f5e25b250c90946311162e734f14463d14d9cd6e4634509c92ac0b9f2d diff=[]
+RESTORE replication entries 10646 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+DARWIN_METADATA_OK 10647 entries including root, ACLs, flags, birth_ns and mtime_ns
+FINISHED phase=parallel-10000 modes=4 failed=false
+Verified 4 results on 1 frozen pairs.

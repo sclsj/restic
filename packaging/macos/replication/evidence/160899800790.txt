@@ -1,0 +1,62 @@
+BuildVersion:		25G342
+SNAPSHOT 9077 seconds 3.839
+UNSUPPORTED name-exchange [Errno 45] Operation not supported
+SNAPSHOT 9104 seconds 1.418
+COUNTS 723 applied 722 sampled_paths 68 Counter({'random': 384, 'map': 64, 'io': 56, 'xattr': 26, 'resize': 24, 'attr': 22, 'name': 21, 'flush': 20, 'perm': 18, 'regrow': 15, 'symlink': 9, 'hardlink': 9, 'owner': 8, 'time': 8, 'copyfile': 8, 'sparse': 7, 'clone': 7, 'restored-mtime': 7, 'flags': 5, 'control': 3, 'acl': 2})
+PAIR mutation-fuzz-9127 archive True free_GiB 93.42
+RESOURCE phase=mutation-fuzz-9127 mode=shared step=mount ms=218.320 cpu_ms=14.767 read_B=0 write_B=0 rss_B=15155200
+RESOURCE phase=mutation-fuzz-9127 mode=native step=discovery ms=28686.579 cpu_ms=7242.182 read_B=842776576 write_B=0 rss_B=41795584
+NATIVE phase=mutation-fuzz-9127 ms=28686.663 accepted=true err=<nil>
+RESOURCE phase=mutation-fuzz-9127 mode=seed step=archive ms=474.633 cpu_ms=349.840 read_B=49303552 write_B=700416 rss_B=61767680
+WORKLOAD mode=seed phase=mutation-fuzz-9127 ms=474.638 cpu_ms=349.898 allocated=84659400 opens=1534 reads=762 logical=49786960 new_data=1079 blobs=6 puts=4 sent=357947 gets=0 received=0 clone_hits=0 clone_bytes=0 ref_hits=0 ref_misses=0 disk=376832
+MAPPING phase=mutation-fuzz-9127 mode=seed files=762 rows=23 missing=0 bytes=736 err=<nil>
+RESOURCE phase=mutation-fuzz-9127 mode=seed step=commit ms=0.992 cpu_ms=0.274 read_B=0 write_B=4096 rss_B=62226432
+RESOURCE phase=mutation-fuzz-9127 mode=replication step=discovery ms=25345.895 cpu_ms=8398.466 read_B=936046592 write_B=0 rss_B=68419584
+RESOURCE phase=mutation-fuzz-9127 mode=replication step=join ms=0.522 cpu_ms=0.547 read_B=0 write_B=0 rss_B=68419584
+STREAM phase=mutation-fuzz-9127 bytes=90993646 payload=90693632 ranges=2528 ids=1669 joined=1 err=<nil>
+RESOURCE phase=mutation-fuzz-9127 mode=forced step=fork ms=76.183 cpu_ms=72.344 read_B=102400 write_B=135168 rss_B=69697536
+RESOURCE phase=mutation-fuzz-9127 mode=forced step=archive ms=509.819 cpu_ms=626.843 read_B=34340864 write_B=909312 rss_B=129335296
+WORKLOAD mode=forced phase=mutation-fuzz-9127 ms=509.826 cpu_ms=626.908 allocated=101860992 opens=1540 reads=765 logical=35710318 new_data=88983 blobs=494 puts=4 sent=472987 gets=761 received=296646 clone_hits=0 clone_bytes=0 ref_hits=0 ref_misses=0 disk=860160
+RESULT phase=mutation-fuzz-9127 mode=forced equal=true fallback=false tree_equal=true rechunked=0 differences=0 tree=c34ff506c18f0d5b1c000fa26115f127ec5ef086c2b1aa02691aa54ad052cfcc diff=[]
+RESTORE forced entries 1539 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+WITNESSES forced verified 71 changed 71 silent_changed 26 unchanged []
+DARWIN_METADATA_OK 1540 entries including root, ACLs, flags, birth_ns and mtime_ns
+RESOURCE phase=mutation-fuzz-9127 mode=walk step=fork ms=19.028 cpu_ms=23.250 read_B=40960 write_B=0 rss_B=137199616
+RESOURCE phase=mutation-fuzz-9127 mode=walk step=archive ms=202.546 cpu_ms=298.248 read_B=311296 write_B=909312 rss_B=143540224
+WORKLOAD mode=walk phase=mutation-fuzz-9127 ms=202.542 cpu_ms=298.285 allocated=101610360 opens=1540 reads=712 logical=35710318 new_data=88983 blobs=494 puts=4 sent=472990 gets=761 received=296646 clone_hits=0 clone_bytes=0 ref_hits=0 ref_misses=0 disk=860160
+RESULT phase=mutation-fuzz-9127 mode=walk equal=true fallback=false tree_equal=true rechunked=0 differences=0 tree=c34ff506c18f0d5b1c000fa26115f127ec5ef086c2b1aa02691aa54ad052cfcc diff=[]
+RESTORE walk entries 1539 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+WITNESSES walk verified 71 changed 71 silent_changed 26 unchanged []
+DARWIN_METADATA_OK 1540 entries including root, ACLs, flags, birth_ns and mtime_ns
+RESOURCE phase=mutation-fuzz-9127 mode=native step=fork ms=20.138 cpu_ms=25.481 read_B=40960 write_B=163840 rss_B=146276352
+RESOURCE phase=mutation-fuzz-9127 mode=native step=archive ms=197.205 cpu_ms=284.348 read_B=311296 write_B=909312 rss_B=163741696
+WORKLOAD mode=native phase=mutation-fuzz-9127 ms=197.200 cpu_ms=284.394 allocated=101588904 opens=1540 reads=712 logical=35710318 new_data=88983 blobs=494 puts=4 sent=473036 gets=761 received=296646 clone_hits=0 clone_bytes=0 ref_hits=0 ref_misses=0 disk=860160
+RESULT phase=mutation-fuzz-9127 mode=native equal=true fallback=false tree_equal=true rechunked=0 differences=0 tree=c34ff506c18f0d5b1c000fa26115f127ec5ef086c2b1aa02691aa54ad052cfcc diff=[]
+RESTORE native entries 1539 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+WITNESSES native verified 71 changed 71 silent_changed 26 unchanged []
+DARWIN_METADATA_OK 1540 entries including root, ACLs, flags, birth_ns and mtime_ns
+RESOURCE phase=mutation-fuzz-9127 mode=replication step=fork ms=21.890 cpu_ms=22.711 read_B=40960 write_B=0 rss_B=168132608
+RESOURCE phase=mutation-fuzz-9127 mode=replication step=archive ms=226.200 cpu_ms=285.809 read_B=311296 write_B=909312 rss_B=170360832
+WORKLOAD mode=replication phase=mutation-fuzz-9127 ms=226.198 cpu_ms=285.859 allocated=109981032 opens=1540 reads=720 logical=35710318 new_data=88983 blobs=494 puts=4 sent=473065 gets=761 received=296646 clone_hits=0 clone_bytes=0 ref_hits=0 ref_misses=0 disk=860160
+RESOURCE phase=mutation-fuzz-9127 mode=replication step=commit ms=1.484 cpu_ms=0.311 read_B=0 write_B=4096 rss_B=170360832
+MAPPING phase=mutation-fuzz-9127 mode=replication files=765 rows=20 missing=0 bytes=640 positive=710 err=<nil>
+RESULT phase=mutation-fuzz-9127 mode=replication equal=true fallback=false tree_equal=true rechunked=0 differences=0 tree=c34ff506c18f0d5b1c000fa26115f127ec5ef086c2b1aa02691aa54ad052cfcc diff=[]
+RESTORE replication entries 1539 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+WITNESSES replication verified 71 changed 71 silent_changed 26 unchanged []
+DARWIN_METADATA_OK 1540 entries including root, ACLs, flags, birth_ns and mtime_ns
+RESOURCE phase=mutation-fuzz-9127 mode=silent-walk step=fork ms=84.498 cpu_ms=50.094 read_B=40960 write_B=0 rss_B=170377216
+RESOURCE phase=mutation-fuzz-9127 mode=silent-walk step=archive ms=415.949 cpu_ms=405.449 read_B=311296 write_B=884736 rss_B=170409984
+WORKLOAD mode=silent-walk phase=mutation-fuzz-9127 ms=415.952 cpu_ms=405.501 allocated=101279208 opens=1540 reads=678 logical=35710318 new_data=88811 blobs=493 puts=4 sent=462440 gets=761 received=296646 clone_hits=0 clone_bytes=0 ref_hits=0 ref_misses=0 disk=847872
+SUPPRESSED phase=mutation-fuzz-9127 mode=silent-walk differences=26 examples=["/src/control-gap/data" "/src/map-fresh-detached-active-0/data" "/src/map-fresh-detached-active-32769/data" "/src/map-fresh-detached-reader-0/data" "/src/map-fresh-detached-reader-32769/data" "/src/map-fresh-detached-readonly-0/data" "/src/map-fresh-detached-readonly-32769/data" "/src/map-fresh-fd-active-0/data" "/src/map-fresh-fd-active-32769/data" "/src/map-fresh-fd-reader-0/data" "/src/map-fresh-fd-reader-32769/data" "/src/map-fresh-fd-readonly-0/data" "/src/map-fresh-fd-readonly-32769/data" "/src/map-hot-detached-active-0/data" "/src/map-hot-detached-active-32769/data" "/src/map-hot-detached-reader-0/data" "/src/map-hot-detached-reader-32769/data" "/src/map-hot-detached-readonly-0/data" "/src/map-hot-detached-readonly-32769/data" "/src/map-hot-fd-active-0/data" "/src/map-hot-fd-active-32769/data" "/src/map-hot-fd-reader-0/data" "/src/map-hot-fd-reader-32769/data" "/src/map-hot-fd-readonly-0/data" "/src/map-hot-fd-readonly-32769/data" "/src/sqlite/db-shm"]
+RESOURCE phase=mutation-fuzz-9127 mode=silent-native step=fork ms=26.366 cpu_ms=26.693 read_B=40960 write_B=204800 rss_B=170442752
+RESOURCE phase=mutation-fuzz-9127 mode=silent-native step=archive ms=203.989 cpu_ms=258.292 read_B=311296 write_B=884736 rss_B=170459136
+WORKLOAD mode=silent-native phase=mutation-fuzz-9127 ms=203.983 cpu_ms=258.340 allocated=101200440 opens=1540 reads=678 logical=35710318 new_data=88811 blobs=493 puts=4 sent=462530 gets=761 received=296646 clone_hits=0 clone_bytes=0 ref_hits=0 ref_misses=0 disk=847872
+SUPPRESSED phase=mutation-fuzz-9127 mode=silent-native differences=26 examples=["/src/control-gap/data" "/src/map-fresh-detached-active-0/data" "/src/map-fresh-detached-active-32769/data" "/src/map-fresh-detached-reader-0/data" "/src/map-fresh-detached-reader-32769/data" "/src/map-fresh-detached-readonly-0/data" "/src/map-fresh-detached-readonly-32769/data" "/src/map-fresh-fd-active-0/data" "/src/map-fresh-fd-active-32769/data" "/src/map-fresh-fd-reader-0/data" "/src/map-fresh-fd-reader-32769/data" "/src/map-fresh-fd-readonly-0/data" "/src/map-fresh-fd-readonly-32769/data" "/src/map-hot-detached-active-0/data" "/src/map-hot-detached-active-32769/data" "/src/map-hot-detached-reader-0/data" "/src/map-hot-detached-reader-32769/data" "/src/map-hot-detached-readonly-0/data" "/src/map-hot-detached-readonly-32769/data" "/src/map-hot-fd-active-0/data" "/src/map-hot-fd-active-32769/data" "/src/map-hot-fd-reader-0/data" "/src/map-hot-fd-reader-32769/data" "/src/map-hot-fd-readonly-0/data" "/src/map-hot-fd-readonly-32769/data" "/src/sqlite/db-shm"]
+RESOURCE phase=mutation-fuzz-9127 mode=silent-replication step=fork ms=19.727 cpu_ms=24.993 read_B=40960 write_B=159744 rss_B=170459136
+RESOURCE phase=mutation-fuzz-9127 mode=silent-replication step=archive ms=197.502 cpu_ms=304.363 read_B=311296 write_B=909312 rss_B=178126848
+WORKLOAD mode=silent-replication phase=mutation-fuzz-9127 ms=197.508 cpu_ms=304.439 allocated=110123272 opens=1540 reads=712 logical=35710318 new_data=88983 blobs=494 puts=4 sent=472952 gets=761 received=296646 clone_hits=0 clone_bytes=0 ref_hits=0 ref_misses=0 disk=860160
+RESOURCE phase=mutation-fuzz-9127 mode=silent-replication step=commit ms=0.881 cpu_ms=0.317 read_B=0 write_B=4096 rss_B=178126848
+MAPPING phase=mutation-fuzz-9127 mode=silent-replication files=765 rows=20 missing=0 bytes=640 positive=710 err=<nil>
+SUPPRESSED phase=mutation-fuzz-9127 mode=silent-replication differences=0 examples=[]
+FINISHED phase=mutation-fuzz-9127 modes=4 failed=false
+Verified 4 results on 1 frozen pairs.

@@ -1,0 +1,42 @@
+BuildVersion:		24H241
+SNAPSHOT 7512 seconds 12.797
+SNAPSHOT 7526 seconds 13.942
+PAIR smoke archive True free_GiB 41.74
+RESOURCE phase=smoke mode=shared step=mount ms=296.144 cpu_ms=18.782 read_B=0 write_B=0 rss_B=12091392
+RESOURCE phase=smoke mode=native step=discovery ms=46729.066 cpu_ms=10503.323 read_B=996958208 write_B=0 rss_B=41205760
+NATIVE phase=smoke ms=46729.159 accepted=true err=<nil>
+RESOURCE phase=smoke mode=seed step=archive ms=76.380 cpu_ms=20.487 read_B=28672 write_B=24576 rss_B=42893312
+WORKLOAD mode=seed phase=smoke ms=76.399 cpu_ms=20.595 allocated=45277920 opens=5 reads=3 logical=6 new_data=169 blobs=2 puts=4 sent=2260 gets=0 received=0 clone_hits=0 clone_bytes=0 ref_hits=0 ref_misses=0 disk=24576
+MAPPING phase=smoke mode=seed files=3 rows=2 missing=0 bytes=64 err=<nil>
+RESOURCE phase=smoke mode=seed step=commit ms=1.840 cpu_ms=0.533 read_B=0 write_B=4096 rss_B=42991616
+RESOURCE phase=smoke mode=replication step=discovery ms=35178.800 cpu_ms=9534.891 read_B=1128558592 write_B=0 rss_B=45334528
+RESOURCE phase=smoke mode=replication step=join ms=0.342 cpu_ms=0.278 read_B=4096 write_B=0 rss_B=45334528
+STREAM phase=smoke bytes=128771357 payload=128405504 ranges=677 ids=2020 joined=0 err=<nil>
+RESOURCE phase=smoke mode=forced step=fork ms=29.332 cpu_ms=32.147 read_B=73728 write_B=0 rss_B=45449216
+RESOURCE phase=smoke mode=forced step=archive ms=84.842 cpu_ms=26.720 read_B=57344 write_B=24576 rss_B=79200256
+WORKLOAD mode=forced phase=smoke ms=84.851 cpu_ms=26.771 allocated=53633384 opens=5 reads=3 logical=6 new_data=83 blobs=1 puts=4 sent=1753 gets=3 received=1100 clone_hits=0 clone_bytes=0 ref_hits=0 ref_misses=0 disk=40960
+RESULT phase=smoke mode=forced equal=true fallback=false tree_equal=true rechunked=0 differences=0 tree=a2a8f5e398ef4df90b56d14c54f1f39976ea16689b7a597a8099995cb8d94797 diff=[]
+RESTORE forced entries 4 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+DARWIN_METADATA_OK 5 entries including root, ACLs, flags, birth_ns and mtime_ns
+RESOURCE phase=smoke mode=walk step=fork ms=39.308 cpu_ms=22.783 read_B=12288 write_B=4096 rss_B=79249408
+RESOURCE phase=smoke mode=walk step=archive ms=55.714 cpu_ms=23.015 read_B=4096 write_B=24576 rss_B=96059392
+WORKLOAD mode=walk phase=smoke ms=55.708 cpu_ms=23.049 allocated=45195136 opens=5 reads=2 logical=6 new_data=83 blobs=1 puts=4 sent=1755 gets=3 received=1100 clone_hits=0 clone_bytes=0 ref_hits=0 ref_misses=0 disk=40960
+RESULT phase=smoke mode=walk equal=true fallback=false tree_equal=true rechunked=0 differences=0 tree=a2a8f5e398ef4df90b56d14c54f1f39976ea16689b7a597a8099995cb8d94797 diff=[]
+RESTORE walk entries 4 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+DARWIN_METADATA_OK 5 entries including root, ACLs, flags, birth_ns and mtime_ns
+RESOURCE phase=smoke mode=native step=fork ms=16.949 cpu_ms=20.313 read_B=12288 write_B=0 rss_B=96059392
+RESOURCE phase=smoke mode=native step=archive ms=53.788 cpu_ms=22.433 read_B=4096 write_B=24576 rss_B=96124928
+WORKLOAD mode=native phase=smoke ms=53.790 cpu_ms=22.489 allocated=45206448 opens=5 reads=2 logical=6 new_data=83 blobs=1 puts=4 sent=1753 gets=3 received=1100 clone_hits=0 clone_bytes=0 ref_hits=0 ref_misses=0 disk=40960
+RESULT phase=smoke mode=native equal=true fallback=false tree_equal=true rechunked=0 differences=0 tree=a2a8f5e398ef4df90b56d14c54f1f39976ea16689b7a597a8099995cb8d94797 diff=[]
+RESTORE native entries 4 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+DARWIN_METADATA_OK 5 entries including root, ACLs, flags, birth_ns and mtime_ns
+RESOURCE phase=smoke mode=replication step=fork ms=20.230 cpu_ms=23.850 read_B=12288 write_B=4096 rss_B=96141312
+RESOURCE phase=smoke mode=replication step=archive ms=64.742 cpu_ms=20.632 read_B=4096 write_B=24576 rss_B=96141312
+WORKLOAD mode=replication phase=smoke ms=64.742 cpu_ms=20.685 allocated=45205072 opens=5 reads=2 logical=6 new_data=83 blobs=1 puts=4 sent=1754 gets=3 received=1100 clone_hits=0 clone_bytes=0 ref_hits=0 ref_misses=0 disk=40960
+RESOURCE phase=smoke mode=replication step=commit ms=1.457 cpu_ms=0.422 read_B=0 write_B=4096 rss_B=96141312
+MAPPING phase=smoke mode=replication files=3 rows=2 missing=0 bytes=64 positive=2 err=<nil>
+RESULT phase=smoke mode=replication equal=true fallback=false tree_equal=true rechunked=0 differences=0 tree=a2a8f5e398ef4df90b56d14c54f1f39976ea16689b7a597a8099995cb8d94797 diff=[]
+RESTORE replication entries 4 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+DARWIN_METADATA_OK 5 entries including root, ACLs, flags, birth_ns and mtime_ns
+FINISHED phase=smoke modes=4 failed=false
+Verified 4 results on 1 frozen pairs.
