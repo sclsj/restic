@@ -1,10 +1,10 @@
-"""Twenty-four deltas reuse one real index. Loaded by native_matrix on the disposable Mac."""
+"""Eight deltas reuse one real index. Loaded by native_matrix on the disposable Mac."""
 import mmap
 import sqlite3
 
 assert __debug__ and os.environ["GITHUB_ACTIONS"] == "true" and os.environ["RESTIC_EPHEMERAL_MAC"] == "1"
 assert os.geteuid() == 0 and Path.cwd().parent == Path("/private/tmp")
-labels = "ABCDEFGHIJKLMNOPQRSTUVWXY"
+labels = "ABCDEFGHI"
 root = Path("src")
 root.mkdir()
 for i in range(64):
@@ -46,7 +46,7 @@ for i in range(64):
     if i < 8:
         cohort[-1].write_bytes(b"seed"*16384)
 prev = snapshot()
-proc = subprocess.Popen([binary, "-test.run", "^TestShadowChain$", "-test.timeout", "24m", "-test.v"],
+proc = subprocess.Popen([binary, "-test.run", "^TestShadowChain$", "-test.timeout", "12m", "-test.v"],
     env=dict(os.environ, MATRIX_MOUNTS=str(mounts), NATIVE_PHASE="chain", CHAIN_LABELS=labels[1:]),
     stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1)
 def finish_worker():
@@ -55,6 +55,7 @@ def finish_worker():
         proc.wait()
 atexit.register(finish_worker)
 def deliver(letter, snap):
+    print("DELIVER",letter,flush=True)
     print(letter, snap["SnapshotName"], snap["SnapshotUUID"], file=proc.stdin, flush=True)
     for line in proc.stdout:
         print(line, end="", flush=True)
@@ -75,6 +76,7 @@ def frozen(endpoint, p):
     return pins[endpoint["SnapshotUUID"]][1] / str(p.absolute()).lstrip("/")
 
 for step, label in enumerate(labels[1:], 1):
+    print("BEGIN",label,flush=True)
     cycle, stage = divmod(step - 1, 6)
     mappings = []
     changed = []

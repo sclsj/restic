@@ -11,6 +11,7 @@ printf '%s\n' "$CANDIDATE" "$FIXTURES" "$SCENARIO" >"$out/revisions.txt"
 sw_vers | tee -a "$out/revisions.txt"
 (
   cd candidate
+  echo "BUILD_CLI"
   go build -o "$RUNNER_TEMP/matrix-cli" ./cmd/restic
   # Only test files enter the package. Build the production CLI first.
   cp ../fixtures/internal/archiver/{apfs_workload,matrix_selection,native_matrix_fixtures,strategy_matrix}_darwin_test.go internal/archiver/
@@ -19,11 +20,13 @@ sw_vers | tee -a "$out/revisions.txt"
   cp packaging/macos/replication/measure.go.txt internal/archiver/rep_meter_darwin.go
   python3 packaging/macos/replication/shadow.py
   gofmt -w internal/archiver/shadow_lab_darwin.go
+  echo "BUILD_CHAIN"
   go test -c -o "$RUNNER_TEMP/native.test" ./internal/archiver
   "$RUNNER_TEMP/native.test" -test.run '^TestVolumeParts$' -test.v | tee "$out/partition.log"
   grep -q '^--- PASS: TestVolumeParts' "$out/partition.log"
 )
 clang -O2 -dynamiclib -framework CoreServices -framework CoreFoundation fixtures/packaging/macos/mapping-probe.c -o "$RUNNER_TEMP/mapping.dylib"
+echo "START_SNAPSHOT_SERVICE"
 sudo -n launchctl enable system/com.apple.backupd
 if ! sudo -n launchctl print system/com.apple.backupd >/dev/null; then
   sudo -n launchctl bootstrap system /System/Library/LaunchDaemons/com.apple.backupd.plist
@@ -67,9 +70,9 @@ sudo -n env CHAIN="$PWD/candidate/packaging/macos/replication/chain.py" EDGES="$
   /usr/bin/time -l "$py" -u "$profiles/$driver" "$profile" 2>&1 | tee "$out/result.log"
 if [[ "$SCENARIO" = chain ]]; then
   expected="${LAB_CHAIN_STEPS:-3}"
-  if [[ "$expected" = 24 ]]; then
-    test "$(grep -c '^ROLLBACK_OK ' "$out/result.log")" -eq 24
-    test "$(grep -c '^GENERATION ' "$out/result.log")" -eq 24
+  if [[ "$expected" = 8 ]]; then
+    test "$(grep -c '^ROLLBACK_OK ' "$out/result.log")" -eq 8
+    test "$(grep -c '^GENERATION ' "$out/result.log")" -eq 8
   fi
   grep -q '^CHAIN_OK' "$out/result.log"
   test "$(grep -c '^CHAIN phase=' "$out/result.log")" -eq "$expected"

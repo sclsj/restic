@@ -48,5 +48,12 @@ if (os.getenv("GITHUB_REF") == "refs/heads/test/apfs-replication-coverage-202612
         and os.getenv("RUNNER_ENVIRONMENT") == "github-hosted"):
     import subprocess
     assert os.geteuid() != 0
-    subprocess.run(["bash","-eo","pipefail","-c",
-        'bash packaging/macos/replication/rolling.sh 2>&1 | tee "$RUNNER_TEMP/evidence/rolling.log"'], check=True)
+    # Leave time for always-upload. A stuck child must not keep the step's
+    # stdout pipe open or turn an incomplete result into a pass.
+    log = dest/"evidence"/"rolling.log"
+    try:
+        with log.open("w") as out:
+            subprocess.run(["bash","packaging/macos/replication/rolling.sh"],
+                stdout=out, stderr=subprocess.STDOUT, check=True, timeout=950)
+    finally:
+        print(log.read_text(errors="replace")[-100000:], flush=True)
