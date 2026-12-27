@@ -3,6 +3,7 @@ No snapshot, IOConnect, fsctl, replication or raw-device operation is issued.
 """
 import ctypes as C
 import os
+import plistlib
 from pathlib import Path
 import re
 import struct
@@ -108,19 +109,23 @@ if export and export[1]:
             stack.append((child,prefix+label))
     print("EXPORTS",len(allnames))
     for symbol in sorted(allnames):
-        if re.search("stream|snap|delta|extent|owner|clone|track|diff|chang|omap|alias|sibling|fileid|object|replic|iterat|lookup|travers|enumerat",symbol,re.I):
+        if symbol.startswith(("_APFS","_kAPFS")):
             print("EXPORT",symbol)
 else:
     print("NO_EXPORT_TRIE")
 
 strings=sectionData(b"__TEXT",b"__cstring").split(b"\0")
 for s in sorted(set(strings)):
-    if re.search(rb"apfs\.stream\.|snapshot.?diff|extent.?delta|delta.?tree|stream.?create|metadata.only|range.only|skip.payload|omit.data",s,re.I):
+    if re.search(rb"apfs\.stream\.|purge|snapshot.?diff|extent.?delta|delta.?tree|stream.?create|metadata.only|range.only|skip.payload|omit.data",s,re.I):
         print("STRING",s[:200].decode(errors="replace"))
 
 # Direct references only. A symbol in the export trie is not execution.
 # Use the next function boundary in the shared image when dladdr supplies it.
-for fn in ("APFSStreamCreatePrepare","APFSStreamCreateRead","APFSStreamCreateFinish"):
+for fn in ("APFSStreamCreatePrepare","APFSStreamCreateRead","APFSStreamCreateFinish",
+           "APFSPurgeExtentIteratorCreate","APFSPurgeExtentIteratorCreateWithState",
+           "APFSPurgeExtentIteratorIterate","APFSContainerGetFreeExtentHistogram"):
+    if not hasattr(apfs,fn):
+        continue
     addr=address(fn)
     print("ENTRY",fn,hex(addr-base))
     refs=set()
@@ -143,13 +148,17 @@ for fn in ("APFSStreamCreatePrepare","APFSStreamCreateRead","APFSStreamCreateFin
             ptr,length=struct.unpack("<QQ",mapped(target+16,16))
             if 1<=length<=200:
                 value=mapped(ptr&0xffffffffffff,length)
-                if b"apfs.stream" in value and value not in refs:
+                if (b"apfs.stream" in value or b"purge" in value.lower() or (fn.startswith("APFSPurge") and value.isascii() and value.isalnum())) and value not in refs:
                     print("OPTION_REF",fn,hex(pc-base),value.decode())
                     refs.add(value)
         except ValueError:
             pass
 
-for filename in ("/usr/sbin/asr","/System/Library/CoreServices/backupd.bundle/Contents/Resources/backupd",
+plist=plistlib.loads(Path("/System/Library/LaunchDaemons/com.apple.backupd.plist").read_bytes())
+backup=plist.get("Program") or plist.get("ProgramArguments",[""])[0]
+assert backup.startswith(("/System/","/usr/")) and "backupd" in backup
+print("BACKUPD",backup)
+for filename in (backup,"/usr/sbin/asr","/usr/libexec/storagekitd","/usr/libexec/diskmanagementd","/System/Library/CoreServices/backupd.bundle/Contents/Resources/backupd",
                  "/usr/libexec/apfsd","/System/Library/Filesystems/apfs.fs/Contents/Resources/apfs.util",
                  "/System/Library/Filesystems/apfs.fs/Contents/Resources/fsck_apfs",
                  "/System/Library/Extensions/apfs.kext/Contents/MacOS/apfs"):
@@ -160,9 +169,17 @@ for filename in ("/usr/sbin/asr","/System/Library/CoreServices/backupd.bundle/Co
     code=sp.run(["otool","-tvV",filename],capture_output=True,text=True,errors="replace")
     print("DISASSEMBLY",code.returncode)
     sites=[s.strip() for s in code.stdout.splitlines()
-           if re.search(r"\bbl\s.*stub for: .*APFS.*(Stream|Change|SnapshotDiff|Extent|Delta|Track|Omap|Iterat|Clone)",s,re.I)]
+           if re.search(r"\bbl\s.*stub for: .*APFS.*(Stream|Change|SnapshotDiff|Extent|Delta|Track|Omap|Iterat|Clone|Purge)",s,re.I)]
     for s in sites[:80]:
         print("TOOL_CALL",s[:200])
     for s in sp.run(["strings","-a",filename],capture_output=True,text=True,errors="replace").stdout.splitlines():
         if re.search(r"^(?:_.*)?(?:delta_tree|extent_delta|snapshot_diff|apfs.*omap_track)|com\.apple\.apfs\.stream\.create\.",s,re.I):
             print("TOOL_STRING",s[:150])
+
+sdk=Path(sp.check_output(["xcrun","--show-sdk-path"],text=True).strip())
+for header in (sdk/"usr/include").rglob("*.h"):
+    if not ("apfs" in str(header).lower() or header.name in ("attr.h","fsctl.h","fs_snapshot.h","fcntl.h")):
+        continue
+    for line in header.read_text(errors="replace").splitlines():
+        if re.search("snapshot.*(diff|delta|change)|extent.*(change|delta)|apfs.*(stream|delta|diff|clone|track)|generation.*count|log2phys",line,re.I):
+            print("HEADER",str(header.relative_to(sdk)),line[:180])
