@@ -1,0 +1,36 @@
+OWNER_COST step=0 mode=seed files=1000000 rows=0 size_B=0 hits=0 build_ms=43.337 commit_ms=50.294
+OWNER_JOIN step=0 ids=10000 ms=0.072
+OWNER_COST step=0 mode=maintenance files=1000000 rows=0 size_B=0 hits=0 build_ms=57.528 commit_ms=2.144
+OWNER_COST step=0 mode=rebuild files=1000000 rows=0 size_B=0 hits=0 build_ms=35.853 commit_ms=1.922
+OWNER_COST step=100 mode=seed files=1000000 rows=10000 size_B=320000 hits=0 build_ms=40.392 commit_ms=2.385
+OWNER_JOIN step=100 ids=20000 ms=1.061
+OWNER_COST step=100 mode=maintenance files=1000000 rows=10000 size_B=320000 hits=10000 build_ms=58.291 commit_ms=2.841
+OWNER_COST step=100 mode=rebuild files=1000000 rows=10000 size_B=320000 hits=0 build_ms=43.158 commit_ms=2.071
+OWNER_COST step=1 mode=seed files=1000000 rows=1000000 size_B=32000000 hits=0 build_ms=157.709 commit_ms=6.590
+OWNER_JOIN step=1 ids=20000 ms=40.844
+OWNER_COST step=1 mode=maintenance files=1000000 rows=1000000 size_B=32000000 hits=10000 build_ms=196.182 commit_ms=7.059
+OWNER_COST step=1 mode=rebuild files=1000000 rows=1000000 size_B=32000000 hits=0 build_ms=135.012 commit_ms=5.915
+    replication_silent_test.go:108: EVIDENCE initial bytes_read=4 guard_calls=0 matches_source=false
+    replication_silent_test.go:113: EVIDENCE walk-silent bytes_read=0 guard_calls=1 matches_source=false
+    replication_silent_test.go:114: EVIDENCE native-silent bytes_read=0 guard_calls=1 matches_source=false
+    replication_silent_test.go:121: EVIDENCE replication-silent bytes_read=0 guard_calls=1 matches_source=false
+    replication_silent_test.go:143: EVIDENCE walk-veto bytes_read=4 guard_calls=1 matches_source=true
+    replication_silent_test.go:143: EVIDENCE native-veto bytes_read=4 guard_calls=1 matches_source=true
+    replication_silent_test.go:143: EVIDENCE native-id bytes_read=4 guard_calls=0 matches_source=true
+    replication_silent_test.go:143: EVIDENCE forced bytes_read=4 guard_calls=0 matches_source=true
+replication: full seed read
+processed 3 files, 28 B in 0:17
+replication: guarded walk, 2555 IDs, 151654367 stream bytes
+processed 3 files, 34 B in 0:58
+replication: guarded walk, 2555 IDs, 151654367 stream bytes
+replication fallback: forced reread (invalid owner file)
+processed 3 files, 34 B in 0:44
+replication fallback: forced reread (invalid owner file)
+replication: guarded walk, 3997 IDs, 179690962 stream bytes
+processed 3 files, 34 B in 0:52
+replication: guarded walk, 3997 IDs, 179690962 stream bytes
+replication fallback: forced reread (absent or incompatible authenticated parent mapping)
+processed 2 files, 24 B in 0:27
+replication fallback: forced reread (absent or incompatible authenticated parent mapping)
+no errors were found
+REPLICATION_CLI_OK
