@@ -1,6 +1,60 @@
 # Can APFS replication replace the filesystem walk?
 
-The test archiver can avoid filesystem traversal of most unchanged subtrees. The experiment independently verifies every proposal before publication. The evidence so far supports a research path only. The two full-size profiles are still running.
+27 December 2026 · ARM64 GitHub-hosted experiments only
+
+**The speed opportunity is real. Independent completeness is unresolved.** Using a disk index and Apple's private source stream we obtained exactly the forced restic tree while opening 484 paths on the short profile and 469,273 on the long profile. The unverified work was 9.58× and 5.38× faster than the guarded walk. Both full-size tests used fresh controls on 25G342. A separate forced read still gated each proposed snapshot. With that guard the experimental path costs more than walking.
+
+The ordinary CLI retains all existing safety gates. Only the disposable test archiver can propose skipping work. Neither an omitted ID nor a quiet stream authorizes a production skip. Keep the indexed approach for controlled comparisons. Do not replace the guarded strategy.
+
+## Full-size measurements
+
+[Same-run short and long jobs](https://github.com/sclsj/restic/actions/runs/52088935801). Times in minutes and seconds rounded to the nearest second. The indexed and neighborhood columns include acquiring the stream, owner lookup, planning, archiving and publication. They exclude creating the forced reference. The final column adds the measured forced and indexed work to show the cost of the current safety gate. It excludes common setup and separate restore tests.
+
+| Synthetic profile | Guarded walk | Indexed proposal | Neighborhood proposal | Forced | Indexed + forced |
+|---|---:|---:|---:|---:|---:|
+| [Short, 9,065,282 files](../packaging/macos/replication/shadow-evidence/161063024481.txt) | 33:13 | 3:28 | 4:31 | 59:20 | 62:48 |
+| [Long, 9,268,755 files](../packaging/macos/replication/shadow-evidence/161063024654.txt) | 36:11 | 6:43 | 9:18 | 58:37 | 65:20 |
+
+The full-size tests compared published trees. They did not restore nine million files. Across all 20 successful four-way matrix jobs, 33 pairs produced 132 matching published tree IDs within their respective pair, with no fallback counted. There were 92 independent matrix restores plus 6 in a separate three-increment test. Twelve additional deliberately incomplete proposals were withheld. These counts include repeated probes on different builds. The fitted repairs differ between experiments. No one mode demonstrated universal coverage.
+
+| Indexed cost or count | Short | Long |
+|---|---:|---:|
+| B capture / shared mount / repo fork, s | 22.79 / 0.22 / 7.33 | 0.51 / 0.21 / 5.71 |
+| APFS stream, s | 190.50 | 222.47 |
+| Old stream-owner join, s | 0.22 | 0.35 |
+| Name lookup and marking, s | 0.075 | 1.388 |
+| Archive including repository, s | 17.20 | 179.07 |
+| Indexed with measured setup, s | 238.33 | 409.71 |
+| Guarded walk with measured setup, s | 2,020.81 | 2,175.97 |
+| Seed including mapping work, s | 3,561.92 | 3,804.31 |
+| Path DB + exception file, decimal GB | 2.596 + 0.112 | 2.532 + 0.164 |
+| Directories visited / names listed | 230 / 204,650 | 105,080 / 884,120 |
+| Walk opens → indexed opens | 10,693,343 → 484 | 10,966,589 → 469,273 |
+| Content starts in each of walk and indexed | 254 | 341,460 |
+| Walk CPU → indexed CPU, s | 1,648.69 → 66.74 | 1,924.82 → 322.53 |
+| Stream / included payload, decimal GB | 0.218 / 0.213 | 15.193 / 15.067 |
+| Walk driver reads → indexed, GB | 13.77 → 6.65 | 28.12 → 35.95 |
+| Walk driver writes → indexed, GB | 0.172 → 0.150 | 3.22 → 3.16 |
+| Walk backend loads → indexed | 1,315,244 → 217 | 1,304,368 → 48,442 |
+| Walk received → indexed, MB | 1,045.52 → 11.07 | 1,056.25 → 48.72 |
+| Sent by each, approximately MB | 52.20 | 1,545.59 |
+| Process high water including earlier phases, GB | 2.69 | 3.25 |
+
+The decisive gain came from avoiding millions of filesystem opens and repository tree reads. The long case still consumed **more device reads** because the volume stream includes write payloads. Indexed selection retained the same file-start count as the walk. Broadening to immediate neighbors increased those counts to 176,978 and 691,450. Listing a wide directory remains a separate cost even if its files are not opened. The previous full-walk replication flag in [the first report](apfs-replication-backup.md) had none of these traversal savings.
+
+## Where this helps and where it loses
+
+| Additional run | Walk s | Indexed s | Indexed opens / walk opens |
+|---|---:|---:|---:|
+| [Parallel, 2,000,256 files](../packaging/macos/replication/shadow-evidence/161054580912.txt) | 138.64 | 46.96 | 481 / 2,020,746 |
+| [Reduced short, edits](../packaging/macos/replication/shadow-evidence/161054580882.txt) | 27.60 | 38.88 | 484 / 231,744 |
+| [Reduced long, edits](../packaging/macos/replication/shadow-evidence/161054580895.txt) | 164.25 | 180.52 | 469,273 / 938,959 |
+| Reduced long, warm | 174.75 | 43.54 | 1 / 938,959 |
+| [2 TiB sparse rewrite](../packaging/macos/replication/shadow-evidence/161054580834.txt) | 4.27 | 30.87 | 17 / 129 |
+
+The reduced profiles preserve much of the changed structure but have fewer quiet entries to bypass. The fixed cost of comparing a whole hosted volume can dominate. The parallel candidate spent 46.82 seconds acquiring changes and 0.14 seconds archiving. Extra stream payload checks, OS cache effects and unrelated VM activity limit generalization. There is no demonstrated O(changes) bound on APFS generation.
+
+In the [namespace challenge](../packaging/macos/replication/shadow-evidence/161053174071.txt), swapping same-shaped directories, moving subtrees in and out, changing resource forks and xattrs, replacing entries in an 8,192-file directory, editing links and writing a detached split clone produced the same tree and restored bytes and metadata. Indexed opened 126 paths but listed 8,326 entries. The neighborhood variant opened 8,327. The [722-operation trial](../packaging/macos/replication/shadow-evidence/161049725474.txt) verified all 71 earlier Time Machine witnesses, including the 26 silent changes, against both endpoints after restore. The [open-writer series](../packaging/macos/replication/shadow-evidence/161054580835.txt) and all five sparse phases passed the independent checks. The large tests have no separate source manifest or restore.
 
 ## What was actually skipped
 
