@@ -1,0 +1,30 @@
+name: APFS framework entry point review
+on:
+  push:
+    branches: [test/apfs-replication-stable3-20261227]
+    paths: [packaging/macos/replication/interfaces.py, .github/workflows/replication-interfaces.yml]
+permissions:
+  contents: read
+jobs:
+  inspect:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-26]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Inspect mapped system library and direct call sites without privileges
+        run: |
+          set -eo pipefail
+          ulimit -c 0
+          sw_vers
+          python3 -B -u packaging/macos/replication/interfaces.py 2>&1 | tee "$RUNNER_TEMP/interfaces.txt"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: interfaces-${{ matrix.os }}
+          path: ${{ runner.temp }}/interfaces.txt
