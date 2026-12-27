@@ -52,9 +52,11 @@ runs:
         elif [[ "$SCENARIO" == restart || "$SCENARIO" == check ]]; then
           cd candidate
           bash "packaging/macos/replication/$SCENARIO.sh" 2>&1 | tee "$RUNNER_TEMP/native-results/result.log"
-          exit 0
         fi
-        bash "$lab/shadow.sh"
+        if [[ "$SCENARIO" != restart && "$SCENARIO" != check ]]; then
+          bash "$lab/shadow.sh"
+        fi
+        printf '%s\n' "$GITHUB_SHA" >"$RUNNER_TEMP/native-results/verified.txt"
     - name: Save completed and partial results
       if: always()
       shell: bash
@@ -64,6 +66,10 @@ runs:
         out="$RUNNER_TEMP/native-results"
         mkdir -p "$out"
         sudo -n chown -R "$(id -u):$(id -g)" "$out"
+        if [[ -d "$RUNNER_TEMP/profiles" ]]; then
+          sudo -n cp -R "$RUNNER_TEMP/profiles" "$out/"
+          sudo -n chown -R "$(id -u):$(id -g)" "$out/profiles"
+        fi
         {
           echo "### $CASE_NAME at $GITHUB_SHA"
           echo '~~~'

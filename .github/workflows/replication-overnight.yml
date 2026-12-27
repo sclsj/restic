@@ -1,0 +1,110 @@
+name: Restic overnight APFS tests
+on:
+  push:
+    branches: [test/apfs-replication-overnight-20261227]
+    paths: [.github/workflows/replication-overnight.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  plan:
+    if: github.repository == 'sclsj/restic'
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    outputs:
+      large: ${{ steps.plan.outputs.large }}
+      stress: ${{ steps.plan.outputs.stress }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - id: plan
+        name: Verify both historical restore jobs before scaling
+        working-directory: packaging/macos/replication
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B overnight.py plan
+  large:
+    needs: plan
+    name: ${{ matrix.scenario }} / ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix: ${{ fromJSON(needs.plan.outputs.large) }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: candidate
+          persist-credentials: false
+      - uses: ./candidate/.github/actions/replication-lab
+        timeout-minutes: 345
+        with:
+          scenario: ${{ matrix.scenario }}
+          runner-label: ${{ matrix.os }}
+  stress:
+    needs: plan
+    name: ${{ matrix.scenario }} / ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix: ${{ fromJSON(needs.plan.outputs.stress) }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 175
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: candidate
+          persist-credentials: false
+      - uses: ./candidate/.github/actions/replication-lab
+        timeout-minutes: 165
+        with:
+          scenario: ${{ matrix.scenario }}
+          runner-label: ${{ matrix.os }}
+  race:
+    if: github.repository == 'sclsj/restic'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Shuffle the APFS and archiver tests under the race detector
+        shell: bash
+        run: |
+          set -euo pipefail
+          go test -race -shuffle=20261227 -count=3 -timeout=40m -v ./internal/apfs ./internal/archiver 2>&1 | tee race.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: linux-race
+          path: race.log
+          retention-days: 30
+  report:
+    if: always() && github.repository == 'sclsj/restic'
+    needs: [plan, large, stress, race]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: macos-*
+          path: evidence
+      - name: Summarize only verified measurements and flag missing jobs
+        if: always()
+        run: python3 -B packaging/macos/replication/overnight.py report evidence
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: overnight-summary-${{ github.run_attempt }}
+          path: |
+            summary.md
+            measurements.csv
+          retention-days: 30
