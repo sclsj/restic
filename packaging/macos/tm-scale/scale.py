@@ -1,4 +1,6 @@
 """Keep the data edit fixed while growing the unrelated namespace. Hosted only."""
+import ctypes as c
+import struct
 import mmap
 import os
 from pathlib import Path
@@ -7,7 +9,20 @@ import sys
 scripts = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(scripts/"tm-stream"), str(scripts/"tm-cost")]
 from bench import space
-from probe import source, lab, snapshot, stream, Decoder, native, pin, run, measure
+from probe import lib, source, lab, snapshot, stream, Decoder, native, pin, run, measure
+
+
+def cloneid(p):
+    req=struct.pack("=HHIIIII",5,0,0x80000000,0,0,0,0x100)
+    buf=c.create_string_buffer(32)
+    if lib.getattrlist(os.fsencode(p),req,buf,len(buf),0x21):
+        return None
+    length,common,vol,dirbits,filebits,fork,identifier=struct.unpack("=6IQ",buf.raw)
+    return identifier if length==32 and fork&0x100 else None
+
+
+
+failures = []
 
 
 def trial(label, p, offset, length):
@@ -35,7 +50,12 @@ def trial(label, p, offset, length):
         for off, size in sorted(writes):
             if off <= cursor:
                 cursor = max(cursor, off+size)
-        assert cursor >= offset+length
+        if cursor < offset+length:
+            failures.append((label, i, "missing-range"))
+            print("SCALE_MISS", label, "oid", oid, "sid", sid, "ranges", d.ranges.get(sid,[])[:8],
+                  "others", [(k,o,s) for k,rs in d.ranges.items() for op,o,s in rs
+                             if op==9 and o<=offset<o+s][:20])
+            d.report()
         print("SCALE", label, i, "wire", n, "witness", sum(k for _,k in writes),
               "inode_update", oid in d.inodes, "total_write",
               sum(k for rs in d.ranges.values() for op, off, k in rs if op == 9))
@@ -50,11 +70,15 @@ def trial(label, p, offset, length):
         assert x.st_ino == y.st_ino == oid
         same = (x.st_size,x.st_ctime_ns,x.st_mtime_ns)==(y.st_size,y.st_ctime_ns,y.st_mtime_ns)
         first, last = (old/rel).read_bytes(), (new/rel).read_bytes()
-        assert first != last and len(first) == len(last)
+        print("FROZEN", label, "inode", oid, "equal", first == last, "cloneids",
+              cloneid(old/rel), cloneid(new/rel), "live_matches_B", p.read_bytes() == last)
+        if first == last or len(first) != len(last):
+            failures.append((label, "endpoint"))
         if length == 1:
             expect = bytearray(first)
             expect[offset] ^= 255
-            assert expect == last
+            if expect != last:
+                failures.append((label,"wrong-byte"))
         else:
             assert (old/"src"/"witness").read_bytes() == (new/"src"/"witness").read_bytes()
         print("WITNESS", label, "same_stat", same, "native", oid in ids, "bytes", length)
@@ -83,3 +107,6 @@ for count in (0, 50000, 400000):
     previous = count
     trial("same-edit-"+str(count),p,393241,1)
 trial("outside-only",outside,0,64<<20)
+
+print("SCALE_FAILURES", failures)
+assert not failures, "unproved coverage or invalid edit"
