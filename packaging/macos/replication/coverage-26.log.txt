@@ -1,0 +1,299 @@
+https://github.com/sclsj/restic/actions/runs/52122891957/job/161171655974
+BuildVersion:		25G342
+SNAPSHOT 9158 seconds 7.574
+UNSUPPORTED fork-punch 25
+SNAPSHOT 9167 seconds 0.269
+EFFECT AB acl-inherit changed name+stat -
+EFFECT AB acl-revoke changed stat -
+EFFECT AB aio-write changed data+stat -
+EFFECT AB atomic-dirs changed data+stat -
+EFFECT AB clonefileat changed name+stat -
+EFFECT AB directory-xattr changed xattr+stat -
+EFFECT AB far-sparse changed data+stat+blocks -
+EFFECT AB fchflags changed stat -
+EFFECT AB fclonefileat changed name+stat -
+EFFECT AB fcopyfile-all changed data+xattr+stat -
+EFFECT AB fcopyfile-data changed data+stat -
+EFFECT AB fd-after-move changed name+stat -
+EFFECT AB fd-unlink changed name+data+stat -
+EFFECT AB fork-alias changed data+xattr+stat+blocks -
+EFFECT AB fork-data-pair changed data+xattr silent
+EFFECT AB fork-detached changed xattr silent
+EFFECT AB fork-fset changed xattr+stat -
+EFFECT AB fork-punch unsupported none -
+EFFECT AB fork-pwrite changed xattr+stat -
+EFFECT AB fork-regrow changed xattr silent
+EFFECT AB fork-set changed xattr+stat -
+EFFECT AB fork-shrink changed xattr+blocks silent
+EFFECT AB fork-swap changed data+xattr+stat -
+EFFECT AB fork-xattr-delete changed xattr+stat+blocks -
+EFFECT AB hardlink-metadata changed xattr+stat -
+EFFECT AB link-after-delete changed name+stat -
+EFFECT AB link-outside changed data+stat+blocks -
+EFFECT AB link-to-replaced changed name+data+stat -
+EFFECT AB lio-listio changed data+stat -
+EFFECT AB mapped-alias changed data+stat+blocks -
+EFFECT AB mapped-punch changed data+stat+blocks -
+EFFECT AB mmap-dual changed data silent
+EFFECT AB mmap-private same none -
+EFFECT AB mtime-restore changed data+stat -
+EFFECT AB nanosecond changed stat -
+EFFECT AB old-alias changed data+stat+blocks -
+EFFECT AB openat-create changed name+stat -
+EFFECT AB persist changed stat+blocks -
+EFFECT AB pwritev changed data+stat -
+EFFECT AB rename-noreplace changed name+stat -
+EFFECT AB renameatx-swap changed data+stat -
+EFFECT AB reparent changed name+stat -
+EFFECT AB symlink-old-target changed data+stat+blocks -
+EFFECT AB threshold-long-1-fd changed xattr+stat -
+EFFECT AB threshold-long-1-path changed xattr+stat -
+EFFECT AB threshold-long-3803-fd changed xattr+stat -
+EFFECT AB threshold-long-3803-path changed xattr+stat -
+EFFECT AB threshold-long-3804-fd changed xattr+stat -
+EFFECT AB threshold-long-3804-path changed xattr+stat -
+EFFECT AB threshold-long-3805-fd changed xattr+stat -
+EFFECT AB threshold-long-3805-path changed xattr+stat -
+EFFECT AB threshold-long-4096-fd changed xattr+stat -
+EFFECT AB threshold-long-4096-path changed xattr+stat -
+EFFECT AB threshold-long-65536-fd changed xattr+stat -
+EFFECT AB threshold-long-65536-path changed xattr+stat -
+EFFECT AB threshold-resource-1-fd changed xattr+stat+blocks -
+EFFECT AB threshold-resource-1-path changed xattr+stat+blocks -
+EFFECT AB threshold-resource-3803-fd changed xattr+stat+blocks -
+EFFECT AB threshold-resource-3803-path changed xattr+stat+blocks -
+EFFECT AB threshold-resource-3804-fd changed xattr+stat+blocks -
+EFFECT AB threshold-resource-3804-path changed xattr+stat+blocks -
+EFFECT AB threshold-resource-3805-fd changed xattr+stat -
+EFFECT AB threshold-resource-3805-path changed xattr+stat -
+EFFECT AB threshold-resource-4096-fd changed xattr+stat -
+EFFECT AB threshold-resource-4096-path changed xattr+stat -
+EFFECT AB threshold-resource-65536-fd changed xattr+stat -
+EFFECT AB threshold-resource-65536-path changed xattr+stat -
+EFFECT AB threshold-short-1-fd changed xattr+stat -
+EFFECT AB threshold-short-1-path changed xattr+stat -
+EFFECT AB threshold-short-3803-fd changed xattr+stat -
+EFFECT AB threshold-short-3803-path changed xattr+stat -
+EFFECT AB threshold-short-3804-fd changed xattr+stat -
+EFFECT AB threshold-short-3804-path changed xattr+stat -
+EFFECT AB threshold-short-3805-fd changed xattr+stat -
+EFFECT AB threshold-short-3805-path changed xattr+stat -
+EFFECT AB threshold-short-4096-fd changed xattr+stat -
+EFFECT AB threshold-short-4096-path changed xattr+stat -
+EFFECT AB threshold-short-65536-fd changed xattr+stat -
+EFFECT AB threshold-short-65536-path changed xattr+stat -
+EFFECT AB transfer changed stat+blocks -
+EFFECT AB tree-clone changed name+stat -
+OBSERVED AB 81 {'changed': 79, 'stat_silent': 5, 'unsupported': 1, 'same': 1}
+SNAPSHOT 9186 seconds 0.381
+EFFECT BC acl-inherit same none -
+EFFECT BC acl-revoke same none -
+EFFECT BC aio-write same none -
+EFFECT BC atomic-dirs changed data silent
+EFFECT BC clonefileat same none -
+EFFECT BC directory-xattr same none -
+EFFECT BC far-sparse same none -
+EFFECT BC fchflags same none -
+EFFECT BC fclonefileat same none -
+EFFECT BC fcopyfile-all same none -
+EFFECT BC fcopyfile-data same none -
+EFFECT BC fd-after-move changed data silent
+EFFECT BC fd-unlink changed data silent
+EFFECT BC fork-alias same none -
+EFFECT BC fork-data-pair changed xattr+stat -
+EFFECT BC fork-detached changed xattr silent
+EFFECT BC fork-fset same none -
+EFFECT BC fork-punch unsupported none -
+EFFECT BC fork-pwrite same none -
+EFFECT BC fork-regrow changed xattr silent
+EFFECT BC fork-set same none -
+EFFECT BC fork-shrink same none -
+EFFECT BC fork-swap same none -
+EFFECT BC fork-xattr-delete same none -
+EFFECT BC hardlink-metadata changed data silent
+EFFECT BC link-after-delete same none -
+EFFECT BC link-outside same none -
+EFFECT BC link-to-replaced changed data silent
+EFFECT BC lio-listio same none -
+EFFECT BC mapped-alias changed data+stat -
+EFFECT BC mapped-punch changed stat -
+EFFECT BC mmap-dual changed stat -
+EFFECT BC mmap-private same none -
+EFFECT BC mtime-restore same none -
+EFFECT BC nanosecond same none -
+EFFECT BC old-alias changed data silent
+EFFECT BC openat-create same none -
+EFFECT BC persist same none -
+EFFECT BC pwritev same none -
+EFFECT BC rename-noreplace same none -
+EFFECT BC renameatx-swap same none -
+EFFECT BC reparent changed data silent
+EFFECT BC symlink-old-target changed data silent
+EFFECT BC threshold-long-1-fd changed xattr+stat -
+EFFECT BC threshold-long-1-path changed xattr+stat -
+EFFECT BC threshold-long-3803-fd changed xattr+stat -
+EFFECT BC threshold-long-3803-path changed xattr+stat -
+EFFECT BC threshold-long-3804-fd changed xattr+stat -
+EFFECT BC threshold-long-3804-path changed xattr+stat -
+EFFECT BC threshold-long-3805-fd changed xattr+stat -
+EFFECT BC threshold-long-3805-path changed xattr+stat -
+EFFECT BC threshold-long-4096-fd changed xattr+stat -
+EFFECT BC threshold-long-4096-path changed xattr+stat -
+EFFECT BC threshold-long-65536-fd changed xattr+stat -
+EFFECT BC threshold-long-65536-path changed xattr+stat -
+EFFECT BC threshold-resource-1-fd changed xattr+stat+blocks -
+EFFECT BC threshold-resource-1-path changed xattr+stat+blocks -
+EFFECT BC threshold-resource-3803-fd changed xattr+stat+blocks -
+EFFECT BC threshold-resource-3803-path changed xattr+stat+blocks -
+EFFECT BC threshold-resource-3804-fd changed xattr+stat+blocks -
+EFFECT BC threshold-resource-3804-path changed xattr+stat+blocks -
+EFFECT BC threshold-resource-3805-fd changed xattr+stat -
+EFFECT BC threshold-resource-3805-path changed xattr+stat -
+EFFECT BC threshold-resource-4096-fd changed xattr+stat -
+EFFECT BC threshold-resource-4096-path changed xattr+stat -
+EFFECT BC threshold-resource-65536-fd changed xattr+stat -
+EFFECT BC threshold-resource-65536-path changed xattr+stat -
+EFFECT BC threshold-short-1-fd changed xattr+stat -
+EFFECT BC threshold-short-1-path changed xattr+stat -
+EFFECT BC threshold-short-3803-fd changed xattr+stat -
+EFFECT BC threshold-short-3803-path changed xattr+stat -
+EFFECT BC threshold-short-3804-fd changed xattr+stat -
+EFFECT BC threshold-short-3804-path changed xattr+stat -
+EFFECT BC threshold-short-3805-fd changed xattr+stat -
+EFFECT BC threshold-short-3805-path changed xattr+stat -
+EFFECT BC threshold-short-4096-fd changed xattr+stat -
+EFFECT BC threshold-short-4096-path changed xattr+stat -
+EFFECT BC threshold-short-65536-fd changed xattr+stat -
+EFFECT BC threshold-short-65536-path changed xattr+stat -
+EFFECT BC transfer same none -
+EFFECT BC tree-clone changed data silent
+OBSERVED BC 81 {'same': 29, 'stat_silent': 11, 'changed': 51, 'unsupported': 1}
+SNAPSHOT 9220 seconds 30.493
+EFFECT CD acl-inherit same none -
+EFFECT CD acl-revoke same none -
+EFFECT CD aio-write same none -
+EFFECT CD atomic-dirs changed stat -
+EFFECT CD clonefileat same none -
+EFFECT CD directory-xattr same none -
+EFFECT CD far-sparse same none -
+EFFECT CD fchflags same none -
+EFFECT CD fclonefileat same none -
+EFFECT CD fcopyfile-all same none -
+EFFECT CD fcopyfile-data same none -
+EFFECT CD fd-after-move changed stat -
+EFFECT CD fd-unlink changed stat -
+EFFECT CD fork-alias same none -
+EFFECT CD fork-data-pair same none -
+EFFECT CD fork-detached same none -
+EFFECT CD fork-fset same none -
+EFFECT CD fork-punch unsupported none -
+EFFECT CD fork-pwrite same none -
+EFFECT CD fork-regrow same none -
+EFFECT CD fork-set same none -
+EFFECT CD fork-shrink same none -
+EFFECT CD fork-swap same none -
+EFFECT CD fork-xattr-delete same none -
+EFFECT CD hardlink-metadata changed stat -
+EFFECT CD link-after-delete same none -
+EFFECT CD link-outside same none -
+EFFECT CD link-to-replaced changed stat -
+EFFECT CD lio-listio same none -
+EFFECT CD mapped-alias changed stat -
+EFFECT CD mapped-punch same none -
+EFFECT CD mmap-dual same none -
+EFFECT CD mmap-private same none -
+EFFECT CD mtime-restore same none -
+EFFECT CD nanosecond same none -
+EFFECT CD old-alias changed stat -
+EFFECT CD openat-create same none -
+EFFECT CD persist same none -
+EFFECT CD pwritev same none -
+EFFECT CD rename-noreplace same none -
+EFFECT CD renameatx-swap same none -
+EFFECT CD reparent changed stat -
+EFFECT CD symlink-old-target changed stat -
+EFFECT CD threshold-long-1-fd same none -
+EFFECT CD threshold-long-1-path same none -
+EFFECT CD threshold-long-3803-fd same none -
+EFFECT CD threshold-long-3803-path same none -
+EFFECT CD threshold-long-3804-fd same none -
+EFFECT CD threshold-long-3804-path same none -
+EFFECT CD threshold-long-3805-fd same none -
+EFFECT CD threshold-long-3805-path same none -
+EFFECT CD threshold-long-4096-fd same none -
+EFFECT CD threshold-long-4096-path same none -
+EFFECT CD threshold-long-65536-fd same none -
+EFFECT CD threshold-long-65536-path same none -
+EFFECT CD threshold-resource-1-fd same none -
+EFFECT CD threshold-resource-1-path same none -
+EFFECT CD threshold-resource-3803-fd same none -
+EFFECT CD threshold-resource-3803-path same none -
+EFFECT CD threshold-resource-3804-fd same none -
+EFFECT CD threshold-resource-3804-path same none -
+EFFECT CD threshold-resource-3805-fd same none -
+EFFECT CD threshold-resource-3805-path same none -
+EFFECT CD threshold-resource-4096-fd same none -
+EFFECT CD threshold-resource-4096-path same none -
+EFFECT CD threshold-resource-65536-fd same none -
+EFFECT CD threshold-resource-65536-path same none -
+EFFECT CD threshold-short-1-fd same none -
+EFFECT CD threshold-short-1-path same none -
+EFFECT CD threshold-short-3803-fd same none -
+EFFECT CD threshold-short-3803-path same none -
+EFFECT CD threshold-short-3804-fd same none -
+EFFECT CD threshold-short-3804-path same none -
+EFFECT CD threshold-short-3805-fd same none -
+EFFECT CD threshold-short-3805-path same none -
+EFFECT CD threshold-short-4096-fd same none -
+EFFECT CD threshold-short-4096-path same none -
+EFFECT CD threshold-short-65536-fd same none -
+EFFECT CD threshold-short-65536-path same none -
+EFFECT CD transfer same none -
+EFFECT CD tree-clone changed stat -
+OBSERVED CD 81 {'same': 70, 'stat_silent': 0, 'changed': 10, 'unsupported': 1}
+RESOURCE phase=chain-A mode=seed step=archive ms=213.000 cpu_ms=224.555 read_B=8306688 write_B=151552 rss_B=49201152 driver_read_B=8450048 driver_write_B=1421312
+BACKEND phase=chain-A mode=seed load_ms=0.000 save_ms=25.155
+INDEX phase=chain-A rows=487 bytes=262144
+RESOURCE phase=chain-B mode=indexed step=discovery ms=50826.656 cpu_ms=12337.089 read_B=856854528 write_B=0 rss_B=56426496 driver_read_B=927296512 driver_write_B=68173824
+PLAN phase=chain-B mode=indexed ids=279 hits=107 marked=168 parents=84 ms=0.273
+RESOURCE phase=chain-B mode=indexed step=plan ms=0.364 cpu_ms=0.365 read_B=0 write_B=0 rss_B=56655872 driver_read_B=4096 driver_write_B=0
+RESOURCE phase=chain-B mode=forced step=archive ms=301.961 cpu_ms=341.906 read_B=1175552 write_B=118784 rss_B=125714432 driver_read_B=1560576 driver_write_B=1388544
+BACKEND phase=chain-B mode=forced load_ms=6.749 save_ms=18.766
+RESTORE forced entries 491 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+DARWIN_METADATA_OK 492 entries including root, ACLs, flags, birth_ns and mtime_ns
+RESOURCE phase=chain-B mode=indexed step=archive ms=247.816 cpu_ms=181.387 read_B=65536 write_B=118784 rss_B=143949824 driver_read_B=299008 driver_write_B=1765376
+BACKEND phase=chain-B mode=indexed load_ms=6.965 save_ms=26.137
+RESTORE indexed entries 491 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+DARWIN_METADATA_OK 492 entries including root, ACLs, flags, birth_ns and mtime_ns
+INDEX phase=chain-B rows=514 bytes=262144
+RESOURCE phase=chain-B mode=indexed step=commit ms=7.716 cpu_ms=1.281 read_B=0 write_B=98304 rss_B=143966208 driver_read_B=4096 driver_write_B=745472
+CHAIN phase=chain-B added=27 watched=51 dirs=88 listed=232 retained=35 stream_B=15026747 tree=85657952feeba45ab51d23347300bbc06857bae5b7c51da4cbe1105677c7e211
+RESOURCE phase=chain-C mode=indexed step=discovery ms=39815.030 cpu_ms=11080.099 read_B=920322048 write_B=0 rss_B=147587072 driver_read_B=975364096 driver_write_B=46837760
+PLAN phase=chain-C mode=indexed ids=383 hits=61 marked=117 parents=52 ms=0.349
+RESOURCE phase=chain-C mode=indexed step=plan ms=0.449 cpu_ms=0.453 read_B=0 write_B=0 rss_B=147668992 driver_read_B=106496 driver_write_B=0
+RESOURCE phase=chain-C mode=forced step=archive ms=560.883 cpu_ms=381.943 read_B=9658368 write_B=81920 rss_B=168280064 driver_read_B=11316224 driver_write_B=4177920
+BACKEND phase=chain-C mode=forced load_ms=18.244 save_ms=35.251
+RESTORE forced entries 491 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+DARWIN_METADATA_OK 492 entries including root, ACLs, flags, birth_ns and mtime_ns
+RESOURCE phase=chain-C mode=indexed step=archive ms=168.031 cpu_ms=151.291 read_B=0 write_B=81920 rss_B=184713216 driver_read_B=389120 driver_write_B=1646592
+BACKEND phase=chain-C mode=indexed load_ms=3.193 save_ms=19.814
+RESTORE indexed entries 491 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+DARWIN_METADATA_OK 492 entries including root, ACLs, flags, birth_ns and mtime_ns
+INDEX phase=chain-C rows=515 bytes=262144
+RESOURCE phase=chain-C mode=indexed step=commit ms=6.775 cpu_ms=0.746 read_B=0 write_B=81920 rss_B=184713216 driver_read_B=28672 driver_write_B=1028096
+CHAIN phase=chain-C added=1 watched=55 dirs=68 listed=197 retained=53 stream_B=76582346 tree=89e7225d368f287dd4dd380a3a159dde2df06db2bd98577d6b53f124e826dd83
+RESOURCE phase=chain-D mode=indexed step=discovery ms=38378.316 cpu_ms=11660.415 read_B=951152640 write_B=0 rss_B=184713216 driver_read_B=994242560 driver_write_B=25178112
+PLAN phase=chain-D mode=indexed ids=2355 hits=21 marked=37 parents=12 ms=0.403
+RESOURCE phase=chain-D mode=indexed step=plan ms=0.547 cpu_ms=0.548 read_B=0 write_B=0 rss_B=184713216 driver_read_B=32768 driver_write_B=0
+RESOURCE phase=chain-D mode=forced step=archive ms=394.546 cpu_ms=371.842 read_B=9674752 write_B=40960 rss_B=193101824 driver_read_B=10092544 driver_write_B=1978368
+BACKEND phase=chain-D mode=forced load_ms=33.718 save_ms=26.963
+RESTORE forced entries 491 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+DARWIN_METADATA_OK 492 entries including root, ACLs, flags, birth_ns and mtime_ns
+RESOURCE phase=chain-D mode=indexed step=archive ms=196.965 cpu_ms=136.216 read_B=0 write_B=40960 rss_B=193675264 driver_read_B=643072 driver_write_B=1118208
+BACKEND phase=chain-D mode=indexed load_ms=3.983 save_ms=31.985
+RESTORE indexed entries 491 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+DARWIN_METADATA_OK 492 entries including root, ACLs, flags, birth_ns and mtime_ns
+INDEX phase=chain-D rows=515 bytes=262144
+RESOURCE phase=chain-D mode=indexed step=commit ms=11.082 cpu_ms=2.150 read_B=0 write_B=49152 rss_B=193789952 driver_read_B=188416 driver_write_B=970752
+CHAIN phase=chain-D added=0 watched=55 dirs=65 listed=194 retained=56 stream_B=106152320 tree=9514ad99c1d80c846448d6cd1bbe4b672f31e6efa41abb3ac116f2e05a2200fe
+CHAIN_OK
