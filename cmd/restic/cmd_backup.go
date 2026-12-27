@@ -1062,7 +1062,6 @@ func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, te
 				owners = replication.owners
 				defer owners.Abort()
 				if replication.changes != nil {
-					nativeChanged = replication.changes.Contains
 					if !gopts.JSON { printer.P("replication: guarded walk, %d IDs, %d stream bytes\n", replication.changes.Count(), replication.changes.Bytes) }
 				} else if reason == nil && !gopts.JSON { printer.P("replication: full seed read\n") }
 			}
@@ -1216,7 +1215,7 @@ func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, te
 		ReplicationOwners:  owners,
 		BootstrapParent:    bootstrapParent,
 		BootstrapInvalidations: bootstrapInvalidations,
-		ForceReadFiles:     ((opts.APFSNativeDiff || opts.APFSReplicationDiff) && nativeChanged == nil) || (!bootstrapParent && runtime.GOOS == "darwin" && (opts.UseFSEvents || (apfsHandle != nil && opts.APFSSnapshotDiff)) && fseventsDirtyIndex == nil),
+		ForceReadFiles:     (opts.APFSNativeDiff && nativeChanged == nil) || (opts.APFSReplicationDiff && (replication == nil || replication.changes == nil)) || (!bootstrapParent && runtime.GOOS == "darwin" && (opts.UseFSEvents || (apfsHandle != nil && opts.APFSSnapshotDiff)) && fseventsDirtyIndex == nil),
 	})
 	arch.SelectByName = selectByNameFilter
 	arch.Select = selectFilter

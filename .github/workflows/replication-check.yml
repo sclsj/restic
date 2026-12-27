@@ -2,7 +2,7 @@ name: APFS replication CLI and recovery
 on:
   push:
     branches: [test/apfs-replication-stable3-20261227]
-    paths: [.github/workflows/replication-check.yml, packaging/macos/replication/check.sh, 'internal/apfs/replication*.go', cmd/restic/replication_backup.go]
+    paths: [.github/workflows/replication-check.yml, packaging/macos/replication/check.sh, 'internal/apfs/replication*.go', cmd/restic/replication_backup.go, internal/archiver/replication_silent_test.go]
 permissions:
   contents: read
 jobs:
@@ -26,7 +26,7 @@ jobs:
           python3 - <<'PY'
           import json,subprocess
           from pathlib import Path
-          for p in list(Path("internal/apfs").glob("replication*.go"))+[Path("cmd/restic/replication_backup.go")]+list(Path("packaging/macos/replication").glob("*.go.txt")):
+          for p in list(Path("internal/apfs").glob("replication*.go"))+[Path("cmd/restic/replication_backup.go"),Path("internal/archiver/replication_silent_test.go")]+list(Path("packaging/macos/replication").glob("*.go.txt")):
               source=subprocess.check_output(["gofmt"],input=p.read_bytes()).decode()
               for i in range(0,len(source),2000):
                   print("GOFORMAT",json.dumps([str(p),source[i:i+2000]]))
@@ -34,6 +34,37 @@ jobs:
       - if: runner.os == 'macOS'
         run: |
           set -eo pipefail
+          REPLICATION_OWNER_COST=hosted go test -v -count=1 -run '^TestReplicationOwnerCost 2>&1 | tee "$RUNNER_TEMP/check.log"
+      - if: runner.os == 'Linux'
+        run: |
+          set -eo pipefail
+          {
+            go test -race -count=1 -run '^(TestReplication|TestNative|TestAuthenticatedAPFSDiffBaseline)' ./internal/apfs ./internal/archiver ./cmd/restic ./internal/repository
+            GOOS=darwin GOARCH=arm64 CGO_ENABLED=0 go build -o "$RUNNER_TEMP/nocgo" ./cmd/restic
+          } 2>&1 | tee "$RUNNER_TEMP/check.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: check-${{ matrix.os }}
+          path: |
+            ${{ runner.temp }}/check.log
+            ${{ runner.temp }}/owner.log
+            ${{ runner.temp }}/silence.log
+ ./internal/apfs 2>&1 | tee "$RUNNER_TEMP/owner.log"
+          go test -v -count=1 -run '^TestReplicationSilentEvidenceModel 2>&1 | tee "$RUNNER_TEMP/check.log"
+      - if: runner.os == 'Linux'
+        run: |
+          set -eo pipefail
+          {
+            go test -race -count=1 -run '^(TestReplication|TestNative|TestAuthenticatedAPFSDiffBaseline)' ./internal/apfs ./internal/archiver ./cmd/restic ./internal/repository
+            GOOS=darwin GOARCH=arm64 CGO_ENABLED=0 go build -o "$RUNNER_TEMP/nocgo" ./cmd/restic
+          } 2>&1 | tee "$RUNNER_TEMP/check.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: check-${{ matrix.os }}
+          path: ${{ runner.temp }}/check.log
+ ./internal/archiver 2>&1 | tee "$RUNNER_TEMP/silence.log"
           bash packaging/macos/replication/check.sh 2>&1 | tee "$RUNNER_TEMP/check.log"
       - if: runner.os == 'Linux'
         run: |

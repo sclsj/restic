@@ -33,46 +33,71 @@ static void rep_close(replica *p) {
 import "C"
 
 import (
-    "bufio"
-    "context"
-    "encoding/hex"
-    "fmt"
-    "io"
-    "strings"
-    "syscall"
-    "unsafe"
+	"bufio"
+	"context"
+	"encoding/hex"
+	"fmt"
+	"io"
+	"strings"
+	"syscall"
+	"unsafe"
 )
 
-type replicationReader struct { p C.replica }
-func (r *replicationReader) Read(dst []byte)(int,error){
-    if len(dst)==0{return 0,nil}
-    var got C.size_t
-    rc:=C.rep_read(&r.p,unsafe.Pointer(&dst[0]),C.size_t(len(dst)),&got)
-    if rc!=0 || uint64(got)>uint64(len(dst)) {return 0,fmt.Errorf("APFS read status %d",rc)}
-    if got==0{return 0,io.EOF}
-    return int(got),nil
+type replicationReader struct{ p C.replica }
+
+func (r *replicationReader) Read(dst []byte) (int, error) {
+	if len(dst) == 0 {
+		return 0, nil
+	}
+	var got C.size_t
+	rc := C.rep_read(&r.p, unsafe.Pointer(&dst[0]), C.size_t(len(dst)), &got)
+	if rc != 0 || uint64(got) > uint64(len(dst)) {
+		return 0, fmt.Errorf("APFS read status %d", rc)
+	}
+	if got == 0 {
+		return 0, io.EOF
+	}
+	return int(got), nil
 }
 
-func CompareReplication(ctx context.Context, old, current *SnapshotHandle) (*ReplicationChanges,error) {
-    build,e:=syscall.Sysctl("kern.osversion")
-    if e!=nil || (build!="24H241" && build!="25G342") {return nil,fmt.Errorf("untested APFS stream build %q",build)}
-    x,y,e:=nativePair(ctx,old,current)
-    if e!=nil{return nil,e}
-    a,e:=hex.DecodeString(strings.ReplaceAll(old.UUID,"-",""))
-    if e!=nil || len(a)!=16{return nil,fmt.Errorf("invalid old UUID")}
-    b,e:=hex.DecodeString(strings.ReplaceAll(current.UUID,"-",""))
-    if e!=nil || len(b)!=16{return nil,fmt.Errorf("invalid new UUID")}
-    device:=current.sourceMount.from
-    if !strings.HasPrefix(device,"/dev/disk") || strings.IndexByte(device,0)>=0{return nil,fmt.Errorf("unverified APFS device")}
-    name:=C.CString(device)
-    defer C.free(unsafe.Pointer(name))
-    var r replicationReader
-    defer C.rep_close(&r.p)
-    if rc:=C.rep_start(&r.p,name,unsafe.Pointer(&a[0]),unsafe.Pointer(&b[0]));rc!=0{return nil,fmt.Errorf("APFS prepare status %d",rc)}
-    changes,e:=decodeReplication(ctx,bufio.NewReaderSize(&r,4<<20),[16]byte(a),[16]byte(b))
-    if e!=nil{return nil,e}
-    xx,yy,e:=nativePair(ctx,old,current)
-    if e!=nil || xx!=x || yy!=y{return nil,fmt.Errorf("source pair changed during replication: %v",e)}
-    if err:=ctx.Err();err!=nil{return nil,err}
-    return changes,nil
+func CompareReplication(ctx context.Context, old, current *SnapshotHandle) (*ReplicationChanges, error) {
+	build, e := syscall.Sysctl("kern.osversion")
+	if e != nil || (build != "24H241" && build != "25G342") {
+		return nil, fmt.Errorf("untested APFS stream build %q", build)
+	}
+	x, y, e := nativePair(ctx, old, current)
+	if e != nil {
+		return nil, e
+	}
+	a, e := hex.DecodeString(strings.ReplaceAll(old.UUID, "-", ""))
+	if e != nil || len(a) != 16 {
+		return nil, fmt.Errorf("invalid old UUID")
+	}
+	b, e := hex.DecodeString(strings.ReplaceAll(current.UUID, "-", ""))
+	if e != nil || len(b) != 16 {
+		return nil, fmt.Errorf("invalid new UUID")
+	}
+	device := current.sourceMount.from
+	if !strings.HasPrefix(device, "/dev/disk") || strings.IndexByte(device, 0) >= 0 {
+		return nil, fmt.Errorf("unverified APFS device")
+	}
+	name := C.CString(device)
+	defer C.free(unsafe.Pointer(name))
+	var r replicationReader
+	defer C.rep_close(&r.p)
+	if rc := C.rep_start(&r.p, name, unsafe.Pointer(&a[0]), unsafe.Pointer(&b[0])); rc != 0 {
+		return nil, fmt.Errorf("APFS prepare status %d", rc)
+	}
+	changes, e := decodeReplication(ctx, bufio.NewReaderSize(&r, 4<<20), [16]byte(a), [16]byte(b))
+	if e != nil {
+		return nil, e
+	}
+	xx, yy, e := nativePair(ctx, old, current)
+	if e != nil || xx != x || yy != y {
+		return nil, fmt.Errorf("source pair changed during replication: %v", e)
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	return changes, nil
 }

@@ -2,8 +2,11 @@
 
 package apfs
 
-import ("context";"errors")
+import (
+	"context"
+	"errors"
+)
 
-func CompareReplication(context.Context,*SnapshotHandle,*SnapshotHandle)(*ReplicationChanges,error){
-    return nil,errors.New("APFS replication needs a tested macOS ARM64 build with cgo")
+func CompareReplication(context.Context, *SnapshotHandle, *SnapshotHandle) (*ReplicationChanges, error) {
+	return nil, errors.New("APFS replication needs a tested macOS ARM64 build with cgo")
 }

@@ -305,7 +305,6 @@ func TestNativeTimedPair(t *testing.T) {
 					o.ReplicationOwners, e = apfs.StageOwners(filepath.Join(t.TempDir(), "next"), delta)
 					workloadOK(t, e)
 					defer o.ReplicationOwners.Abort()
-					o.NativeChanged = delta.Contains
 				}
 			case "legacy-stat":
 				raw = true
