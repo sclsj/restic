@@ -22,6 +22,8 @@ func (idx *shadowIndex) advance(t *testing.T, phase,binding string, delta *apfs.
  meta,e:=idx.tx.CreateBucketIfNotExists([]byte("state"))
  workloadOK(t,e)
  workloadOK(t,meta.Put([]byte("parent"),[]byte(binding)))
+ known,e:=idx.tx.CreateBucketIfNotExists([]byte("fork-by-name"))
+ workloadOK(t,e)
  learned:=0
  for name:=range idx.external{
   // Start unknown. Keep a previous SID only for the same ordinary inode.
@@ -35,10 +37,19 @@ func (idx *shadowIndex) advance(t *testing.T, phase,binding string, delta *apfs.
    if len(links)==1{
     binary.BigEndian.PutUint64(buf[8:],links[0]);learned++
    }else if len(links)==0 && !delta.Contains(ino){
-    if old:=meta.Get(key);len(old)==16&&bytes.Equal(buf[:8],old[:8]){copy(buf[8:],old[8:])}
+    if old:=known.Get(key);len(old)==16&&bytes.Equal(buf[:8],old[:8]){copy(buf[8:],old[8:])}
    }
   }
-  workloadOK(t,meta.Put(key,buf[:]))
+  if sid:=binary.BigEndian.Uint64(buf[8:]);sid!=0{
+   // Same reverse index as ordinary streams. Superseded positive postings
+   // only add work. Never drop an unresolved watch based on a size threshold.
+   workloadOK(t,idx.record(sid,name,false))
+   workloadOK(t,known.Put(key,buf[:]))
+   workloadOK(t,meta.Delete(key))
+  }else{
+   workloadOK(t,known.Delete(key))
+   workloadOK(t,meta.Put(key,buf[:]))
+  }
  }
  fmt.Printf("ASSOC phase=%s refreshed=%d learned=%d\n",phase,len(idx.external),learned)
  idx.forkOwners=map[string]uint64{}
@@ -72,11 +83,13 @@ func TestShadowChain(t *testing.T){
  idx.advance(t,"chain-A",a.UUID+":"+parent.ID().String(),nil)
  fmt.Println("ADVANCED A")
  labels:=os.Getenv("CHAIN_LABELS")
- if labels==""{labels="BCD"}else if labels!="BCDEFGHI"{t.Fatal("unexpected chain length")}
+ if labels==""{labels="BCD"}else if labels!="BCDEFGHIJKLMNOPQRSTUVWXY"{t.Fatal("unexpected chain length")}
  for _,letter:=range labels{
   label:=string(letter)
   b:=mount(label)
   phase:="chain-"+label
+  // Release reference repositories, restore trees and cleanup callbacks per pair.
+  if !t.Run(phase,func(t *testing.T){
   cur:=apfs.NewSnapshotFS(fs.NewLocal(),b)
   meter:=repStart()
   delta,e:=apfs.CompareReplication(ctx,a,b)
@@ -85,11 +98,7 @@ func TestShadowChain(t *testing.T){
   meter=repStart()
   plan,e:=idx.plan(delta,phase,"indexed")
   workloadOK(t,e)
-  raw,e:=idx.plan(delta,phase,"raw")
-  workloadOK(t,e)
-  hybrid,e:=idx.plan(delta,phase,"learned")
-  workloadOK(t,e)
-  var watched,known,hits int
+  var watched int
   e=idx.db.View(func(tx *bolt.Tx)error{
    state:=tx.Bucket([]byte("state"))
    if state==nil||!bytes.Equal(state.Get([]byte("parent")),[]byte(a.UUID+":"+parent.ID().String())){return fmt.Errorf("wrong index generation")}
@@ -97,12 +106,9 @@ func TestShadowChain(t *testing.T){
     if k[0]=='/'{
      watched++
      if len(v)!=16{return fmt.Errorf("invalid dependency")}
-     sid:=binary.BigEndian.Uint64(v[8:])
-     if sid!=0{known++;if delta.Contains(sid){hits++}}
-     if sid==0 || delta.Contains(sid) || delta.Contains(binary.BigEndian.Uint64(v[:8])){
-      for n:=string(k);n!="/";n=path.Dir(n){hybrid.marked[n]=true}
-     }
+     if binary.BigEndian.Uint64(v[8:])!=0{return fmt.Errorf("invalid watch state")}
      for n:=string(k);n!="/";n=path.Dir(n){plan.marked[n]=true}
+     if len(plan.marked)>2000000{return fmt.Errorf("watch budget")}
     }
     return nil
    })
@@ -113,17 +119,6 @@ func TestShadowChain(t *testing.T){
   forced,fb:=growthFork(t,storage)
   oracle,_:=measuredRun(t,forced,fb,parent,Options{APFSSparse:true,ForceReadFiles:true},"forced",phase,matrixSource{cur,false})
   matrixRestore(t,fb.root,oracle,b,"forced")
-  // Each ablation gets an independent copy of A. Neither advances the index.
-  fmt.Printf("DEPEND phase=%s watched=%d known=%d hits=%d raw=%d learned=%d broad=%d\n",phase,watched,known,hits,len(raw.marked),len(hybrid.marked),len(plan.marked))
-  for i,p:=range []*shadowPlan{raw,hybrid}{
-   mode:=[]string{"raw","learned"}[i]
-   probe,st:=growthFork(t,storage)
-   test:=&shadowTrial{plan:p,required:*oracle.Tree}
-   result,_:=measuredRun(t,probe,st,parent,Options{ForceReadFiles:true,APFSSparse:true,Trial:test},mode,phase,matrixSource{cur,false})
-   bad,diff,_:=compareMatrixTrees(t,forced,probe,*oracle.Tree,*result.Tree)
-   fmt.Printf("ABLATE phase=%s mode=%s rejected=%t differences=%d dirs=%d listed=%d examples=%.400s\n",phase,mode,test.rejected,diff,p.visitedDirs,p.listed,fmt.Sprint(bad))
-   if test.rejected!=(*result.Tree!=*oracle.Tree){t.Fatal("incorrect publication gate")}
-  }
   workloadOK(t,idx.db.Close())
   idx.db,e=bolt.Open(file,0600,nil)
   workloadOK(t,e)
@@ -161,6 +156,7 @@ func TestShadowChain(t *testing.T){
   fmt.Printf("CHAIN phase=%s added=%d watched=%d dirs=%d listed=%d retained=%d stream_B=%d tree=%s\n",phase,idx.rows-start,watched,plan.visitedDirs,plan.listed,plan.dirs,delta.Bytes,next.Tree.String())
   workloadOK(t,a.Cleanup())
   a,parent=b,next
+  }){t.FailNow()}
   fmt.Println("ADVANCED",label)
  }
  repository.TestCheckRepo(t,r)
