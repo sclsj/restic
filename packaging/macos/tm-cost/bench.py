@@ -19,7 +19,11 @@ MiB = 1<<20
 
 def space():
     row = info(source)
-    return {k:row.get(k) for k in ("APFSVolumeDiskUsed","VolumeUsedSpace","FreeSpace","APFSContainerFree")}
+    import plistlib
+    boxes=plistlib.loads(run("/usr/sbin/diskutil","apfs","list","-plist"))["Containers"]
+    volume, = [v for box in boxes for v in box["Volumes"] if v["DeviceIdentifier"]==srcdev]
+    return {"used":volume.get("CapacityInUse"), "container_free":row.get("APFSContainerFree"),
+            "source_free":shutil.disk_usage(source).free}
 
 
 def walk(root, read):
@@ -193,11 +197,13 @@ def bench(profile):
             pair(label,old,new,"resolve",["drain","index","walk","reread","native","audit"])
         return
     from generator import make
-    print("FREE",shutil.disk_usage(source))
+    print("FREE",shutil.disk_usage(source),space())
     seed,edit=make(profile,profiles,source)
     measure("seed",seed)
+    print("SEED_SPACE",space())
     a=snapshot()
     measure("edit",edit)
+    print("EDIT_SPACE",space())
     b=snapshot()
     q=snapshot()
     os.chdir(lab)

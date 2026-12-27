@@ -10,11 +10,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        profile: [blocks]
+        profile: [short, long, short-tiny, long-tiny]
     runs-on: macos-15
     env:
       PROFILE: ${{ matrix.profile }}
-    timeout-minutes: 95
+    timeout-minutes: 115
     steps:
       - uses: actions/checkout@v4
         with:
