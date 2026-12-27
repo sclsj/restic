@@ -1,7 +1,7 @@
 """Only run in an ephemeral checkout AFTER building the unmodified restore CLI."""
 from pathlib import Path
 import os,shutil
-assert os.environ['RUNNER_ENVIRONMENT']=='github-hosted' and os.environ['GITHUB_REF']=='refs/heads/test/apfs-replication-shadow-20261227'
+assert os.environ['RUNNER_ENVIRONMENT']=='github-hosted' and os.environ['GITHUB_REF']=='refs/heads/test/apfs-replication-coverage-20261227'
 src=Path("packaging/macos/replication")
 pkg=Path("internal/archiver")
 shutil.copy(src/"shadow.go.txt",pkg/"shadow_lab_darwin.go")
@@ -135,7 +135,10 @@ if phase=="unexclude" || os.Getenv("NATIVE_PHASE")=="chain" {
 edit(arch,'arch.summary.ItemStats.Add(s)','''arch.summary.ItemStats.Add(s)
  if idx:=arch.Options.ShadowSeed;idx!=nil&&current!=nil&&(idx.chain||os.Getenv("NATIVE_PHASE")=="forkgap"||os.Getenv("NATIVE_PHASE")=="forkids") {
   for _,attr:=range current.ExtendedAttributes{
-   if idx.chain||len(attr.Value)>1024{idx.external[path.Clean(item)]=true}
+   if idx.chain||len(attr.Value)>1024{
+    idx.external[path.Clean(item)]=true
+    if idx.chain && attr.Name=="com.apple.ResourceFork"{idx.forkOwners[path.Clean(item)]=current.Inode}
+   }
   }
  }''')
 edit(strategy,'planMeter.end(phase,"indexed","plan")','''var noDeps *shadowPlan

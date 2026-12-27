@@ -66,10 +66,15 @@ sudo -n env CHAIN="$PWD/candidate/packaging/macos/replication/chain.py" EDGES="$
   MUTATION_VERIFIER="$PWD/candidate/packaging/macos/replication/verify.py" SPARSE_VERIFY="$PWD/candidate/packaging/macos/replication/sparse.py" \
   /usr/bin/time -l "$py" -u "$profiles/$driver" "$profile" 2>&1 | tee "$out/result.log"
 if [[ "$SCENARIO" = chain ]]; then
+  expected="${LAB_CHAIN_STEPS:-3}"
+  if [[ "$expected" = 24 ]]; then
+    test "$(grep -c '^ROLLBACK_OK ' "$out/result.log")" -eq 24
+    test "$(grep -c '^GENERATION ' "$out/result.log")" -eq 24
+  fi
   grep -q '^CHAIN_OK' "$out/result.log"
-  test "$(grep -c '^CHAIN phase=' "$out/result.log")" -eq 3
-  test "$(grep -c '^DARWIN_METADATA_OK ' "$out/result.log")" -eq 6
-  test "$(grep -c '^RESTORE .*byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 ' "$out/result.log")" -eq 6
+  test "$(grep -c '^CHAIN phase=' "$out/result.log")" -eq "$expected"
+  test "$(grep -c '^DARWIN_METADATA_OK ' "$out/result.log")" -eq "$((expected * 2))"
+  test "$(grep -c '^RESTORE .*byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 ' "$out/result.log")" -eq "$((expected * 2))"
   exit 0
 fi
 "$py" candidate/packaging/macos/replication/matrix.py "$SCENARIO" "$out/result.log"

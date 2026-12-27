@@ -39,3 +39,14 @@ overlay("cmd/restic/cmd_backup.go", [
     }'''),
 ])
 (dest/"retention.json").write_text(json.dumps({"Replace": replacements}))
+
+# Run a separate comparison in an isolated checkout only on this research ref.
+if (os.getenv("GITHUB_REF") == "refs/heads/test/apfs-replication-coverage-20261227"
+        and os.getenv("GITHUB_REPOSITORY") == "sclsj/restic"
+        and os.getenv("GITHUB_WORKFLOW") == "APFS source loss and retention"
+        and os.getenv("GITHUB_EVENT_NAME") == "workflow_dispatch"
+        and os.getenv("RUNNER_ENVIRONMENT") == "github-hosted"):
+    import subprocess
+    assert os.geteuid() != 0
+    subprocess.run(["bash","-eo","pipefail","-c",
+        'bash packaging/macos/replication/rolling.sh 2>&1 | tee "$RUNNER_TEMP/evidence/rolling.log"'], check=True)
