@@ -1,0 +1,30 @@
+name: Reproduce replication measurements
+on:
+  push:
+    branches: [test/apfs-replication-stable3-20261227]
+    paths:
+      - .github/workflows/replication-evidence.yml
+      - packaging/macos/replication/report.mjs
+      - packaging/macos/replication/measurements.tsv
+      - packaging/macos/replication/evidence/*.txt
+permissions:
+  contents: read
+jobs:
+  reproduce:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Recompute and compare each four-way result
+        run: |
+          set -eu
+          node packaging/macos/replication/report.mjs > "$RUNNER_TEMP/rebuilt.tsv"
+          diff -u packaging/macos/replication/measurements.tsv "$RUNNER_TEMP/rebuilt.tsv"
+          wc -l "$RUNNER_TEMP/rebuilt.tsv"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: regenerated-measurements
+          path: ${{ runner.temp }}/rebuilt.tsv

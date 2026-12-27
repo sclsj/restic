@@ -36,8 +36,15 @@ function summarize(id) {
     const sum=k=>resources.every(x=>Number.isFinite(x[k]) && x[k]>=0)
       ? resources.reduce((n,v)=>n+v[k],0) : '';
     const f=n=>Number(n.toFixed(3));
+    const pair = lines.findIndex(x=>x.startsWith('PAIR '+phase+' '));
+    const latest = lines.slice(0,pair).filter(x=>x.startsWith('SNAPSHOT ')).at(-1);
+    const capture = f(Number(latest?.split(' ')[3])*1000);
+    const mount = rs.find(x=>x.phase===phase && x.mode==='shared' && x.step==='mount')?.ms;
+    const fork = rs.find(x=>same(x) && x.step==='fork')?.ms;
+    if (pair<0 || ![capture,mount,fork].every(Number.isFinite)) throw Error('Missing preparation '+phase);
+    const end = f(capture+mount+fork+sum("ms"));
     rows.push({
-      job:id,phase,mode,total_ms:f(sum("ms")),query_ms:t("discovery"),join_ms:t("join"),
+      job:id,phase,mode,total_ms:f(sum("ms")),snapshot_B_ms:capture,mount_ms:mount,fork_ms:fork,with_prep_ms:end,query_ms:t("discovery"),join_ms:t("join"),
       archive_ms:t("archive"),commit_ms:t("commit"),cpu_ms:f(sum("cpu_ms")),
       peak_to_date_B:Math.max(...resources.map(x=>x.rss_B)),
       task_read_B:sum("read_B"),task_write_B:sum("write_B"),
@@ -47,6 +54,14 @@ function summarize(id) {
       prior_mapping_B:m?seed?.bytes:"",next_mapping_B:m?.bytes??"",positive_names:m?.positive??"",
       stream_B:m?s?.bytes:"",payload_B:m?s?.payload:"",rechunked:r.rechunked,tree:r.tree
     });
+  }
+  const count = lines.filter(l=>l.startsWith('PAIR ')).length;
+  if (!count || rows.length!==4*count || new Set(rows.map(x=>x.phase)).size!==count) {
+    throw Error('Missing or duplicate phases '+id);
+  }
+  for (const phase of new Set(rows.map(x=>x.phase))) {
+    const modes=rows.filter(x=>x.phase===phase).map(x=>x.mode).sort();
+    if (modes.join()!=='forced,native,replication,walk') throw Error('Missing control '+phase);
   }
   return rows;
 }

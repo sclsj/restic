@@ -1,0 +1,275 @@
+BuildVersion:		25G342
+IMAGE ead5d5c9e71938269466bbc16cc7dbca
+EXPORTS 158
+EXPORT _APFSCancelContainerResize
+EXPORT _APFSCaptureCreatePreallocFile
+EXPORT _APFSCaptureDeletePreallocFile
+EXPORT _APFSCaptureExtendPreallocSizeForFile
+EXPORT _APFSCaptureFinishCaptureForFile
+EXPORT _APFSCaptureStartCaptureInFile
+EXPORT _APFSContainerCommitTemporaryCheckpoint
+EXPORT _APFSContainerDefrag
+EXPORT _APFSContainerEFIEmbed
+EXPORT _APFSContainerEFIGetVersion
+EXPORT _APFSContainerGetBootDevice
+EXPORT _APFSContainerGetDefrag
+EXPORT _APFSContainerGetFreeExtentHistogram
+EXPORT _APFSContainerGetFreespaceInfo
+EXPORT _APFSContainerGetMaxVolumeCount
+EXPORT _APFSContainerGetMinimalSize
+EXPORT _APFSContainerGetResizeProgress
+EXPORT _APFSContainerGetSpaceInfo
+EXPORT _APFSContainerMigrateMediaKeys
+EXPORT _APFSContainerResize
+EXPORT _APFSContainerResizeEx
+EXPORT _APFSContainerResizePrepare
+EXPORT _APFSContainerSetDefrag
+EXPORT _APFSContainerStitchVolumeGroup
+EXPORT _APFSContainerVolumeGroupAdd
+EXPORT _APFSContainerVolumeGroupGet
+EXPORT _APFSContainerVolumeGroupGetFirmlinks
+EXPORT _APFSContainerVolumeGroupGetSystemAndDataVolumes
+EXPORT _APFSContainerVolumeGroupGetVolumes
+EXPORT _APFSContainerVolumeGroupRemove
+EXPORT _APFSContainerVolumeGroupSyncUnlockRecords
+EXPORT _APFSContainerWaitForReaper
+EXPORT _APFSContainerWipeVolumeKeys
+EXPORT _APFSContainerWriteBurstStats
+EXPORT _APFSDecodeMetricsString
+EXPORT _APFSExtendedSpaceInfo
+EXPORT _APFSGetExclavePath
+EXPORT _APFSGetFragmentationHistogram
+EXPORT _APFSGetVolumeGroupID
+EXPORT _APFSMakeCompatibleName
+EXPORT _APFSOverProvModel
+EXPORT _APFSPersonaVolumeNeedsCryptoMigration
+EXPORT _APFSPurgeExtentIteratorCopyState
+EXPORT _APFSPurgeExtentIteratorCreate
+EXPORT _APFSPurgeExtentIteratorCreateWithState
+EXPORT _APFSPurgeExtentIteratorDestroy
+EXPORT _APFSPurgeExtentIteratorIterate
+EXPORT _APFSSetupMetadataRollingMediaKey
+EXPORT _APFSShouldSealSystemVolume
+EXPORT _APFSStatistics
+EXPORT _APFSStatisticsProcessContainer
+EXPORT _APFSStreamCreateEstimateProgress
+EXPORT _APFSStreamCreateFinish
+EXPORT _APFSStreamCreatePrepare
+EXPORT _APFSStreamCreateRead
+EXPORT _APFSStreamFingerprintFinish
+EXPORT _APFSStreamFingerprintPrepare
+EXPORT _APFSStreamFingerprintWrite
+EXPORT _APFSStreamRestoreFinish
+EXPORT _APFSStreamRestorePrepare
+EXPORT _APFSStreamRestoreWrite
+EXPORT _APFSUniquifyName
+EXPORT _APFSVolumeAddHints
+EXPORT _APFSVolumeAddHintsWithOptions
+EXPORT _APFSVolumeAddUnlockRecords
+EXPORT _APFSVolumeAddUnlockRecordsWithOptions
+EXPORT _APFSVolumeBindNewKEKToVEK
+EXPORT _APFSVolumeBindNewKEKToVEKWithOptions
+EXPORT _APFSVolumeCacheKey
+EXPORT _APFSVolumeCancelOfflinePurge
+EXPORT _APFSVolumeConvertToUserCrypto
+EXPORT _APFSVolumeCreate
+EXPORT _APFSVolumeCreateForMSU
+EXPORT _APFSVolumeDelete
+EXPORT _APFSVolumeDeleteOtiLockerData
+EXPORT _APFSVolumeDisableFileVault
+EXPORT _APFSVolumeDisableFileVaultWithOptions
+EXPORT _APFSVolumeEnableFilevault
+EXPORT _APFSVolumeEnableFilevaultWithOptions
+EXPORT _APFSVolumeEnableUserProtection
+EXPORT _APFSVolumeEnableUserProtectionWithOptions
+EXPORT _APFSVolumeEscrowVEK
+EXPORT _APFSVolumeEvictOtiLocker
+EXPORT _APFSVolumeGeneratePersonalRecoveryKey
+EXPORT _APFSVolumeGetDefrag
+EXPORT _APFSVolumeGetHint
+EXPORT _APFSVolumeGetOtiLockerData
+EXPORT _APFSVolumeGetPurgeableSpace
+EXPORT _APFSVolumeGetSiDPState
+EXPORT _APFSVolumeGetSpaceInfo
+EXPORT _APFSVolumeGetUnlockRecord
+EXPORT _APFSVolumeGetVEKState
+EXPORT _APFSVolumeGetWVEK
+EXPORT _APFSVolumeInfoForUnmountedDisk
+EXPORT _APFSVolumeListCFUUIDsOfUnlockRecords
+EXPORT _APFSVolumeListOtiLockerData
+EXPORT _APFSVolumeListUUIDsOfUnlockRecords
+EXPORT _APFSVolumeLock
+EXPORT _APFSVolumeMigrateMediaKey
+EXPORT _APFSVolumeNeedsCryptoMigration
+EXPORT _APFSVolumePauseCrypto
+EXPORT _APFSVolumePayloadGet
+EXPORT _APFSVolumePayloadSet
+EXPORT _APFSVolumePerformOfflinePurge
+EXPORT _APFSVolumePurgeOtiLocker
+EXPORT _APFSVolumeQueryCryptoProgress
+EXPORT _APFSVolumeRemoveHint
+EXPORT _APFSVolumeRemoveUnlockRecord
+EXPORT _APFSVolumeResetUnlockRecord
+EXPORT _APFSVolumeResetUnlockRecordWithOptions
+EXPORT _APFSVolumeResumeCrypto
+EXPORT _APFSVolumeRole
+EXPORT _APFSVolumeRoleFind
+EXPORT _APFSVolumeSetDefrag
+EXPORT _APFSVolumeSetHint
+EXPORT _APFSVolumeSetOtiLockerData
+EXPORT _APFSVolumeSetUnlockRecord
+EXPORT _APFSVolumeTranscribePFK
+EXPORT _APFSVolumeUnlockAnyUnlockRecord
+EXPORT _APFSVolumeUnlockAnyUnlockRecordWithOptions
+EXPORT _APFSVolumeUnlockGetUnlockRecordState
+EXPORT _APFSVolumeUnlockUnlockRecord
+EXPORT _APFSVolumeUnlockUnlockRecordWithOptions
+EXPORT _APFSVolumeUpdateBounds
+EXPORT _APFSVolumeUpdateUnlockRecord
+EXPORT _APFSVolumeUpdateUnlockRecordWithOptions
+EXPORT _APFSVolumeVerifyKey
+EXPORT _APFSVolumeVerifyUnlockRecord
+EXPORT _APFSVolumeVerifyUnlockRecordWithOptions
+EXPORT _kAPFSContainerBlocksizeKey
+EXPORT _kAPFSContainerExtentAddressKey
+EXPORT _kAPFSContainerExtentLengthKey
+EXPORT _kAPFSContainerExtentsListKey
+EXPORT _kAPFSContainerFSTypeKey
+EXPORT _kAPFSContainerSizeKey
+EXPORT _kAPFSContainerTidemarkKey
+EXPORT _kAPFSPurgeExtentIteratorBatchSize
+EXPORT _kAPFSPurgeExtentIteratorOptions
+EXPORT _kAPFSPurgeExtentIteratorUrgency
+EXPORT _kAPFSStreamCreateEmbedCRC
+EXPORT _kAPFSStreamCreateReadAlignment
+EXPORT _kAPFSStreamRestoreSkipSnapshot
+EXPORT _kAPFSVolumeAllowUnwrittenExtents
+EXPORT _kAPFSVolumeCaseSensitiveKey
+EXPORT _kAPFSVolumeContentProtectedKey
+EXPORT _kAPFSVolumeCreateSynchronousKey
+EXPORT _kAPFSVolumeEffaceableKey
+EXPORT _kAPFSVolumeEncryptedACMKey
+EXPORT _kAPFSVolumeEncryptedKey
+EXPORT _kAPFSVolumeFSIndexKey
+EXPORT _kAPFSVolumeGroupSiblingFSIndexKey
+EXPORT _kAPFSVolumeNameKey
+EXPORT _kAPFSVolumeNoAutomountAtCreateKey
+EXPORT _kAPFSVolumeQuotaSizeKey
+EXPORT _kAPFSVolumeReserveSizeKey
+EXPORT _kAPFSVolumeRoleKey
+EXPORT _kAPFSVolumeSkipEAPFSKey
+EXPORT _kAPFSVolumeUUIDKey
+STRING com.apple.apfs.iterator.extent.purge.batch_size
+STRING com.apple.apfs.iterator.extent.purge.cursor.atime
+STRING com.apple.apfs.iterator.extent.purge.cursor.urgency
+STRING com.apple.apfs.iterator.extent.purge.options
+STRING com.apple.apfs.iterator.extent.purge.path
+STRING com.apple.apfs.iterator.extent.purge.urgency
+STRING com.apple.apfs.iterator.extent.purge.version
+STRING com.apple.apfs.stream.create.embed.crc
+STRING com.apple.apfs.stream.create.read.alignment
+STRING com.apple.apfs.stream.restore.skip.snapshot
+ENTRY APFSStreamCreatePrepare 0x2974c
+CALL APFSStreamCreatePrepare 0x297c8 new_lock
+CALL APFSStreamCreatePrepare 0x29820 crc32c_init
+OPTION_REF APFSStreamCreatePrepare 0x29858 com.apple.apfs.stream.create.read.alignment
+OPTION_REF APFSStreamCreatePrepare 0x29898 com.apple.apfs.stream.create.embed.crc
+CALL APFSStreamCreatePrepare 0x298d8 apfs_container_iouc
+CALL APFSStreamCreatePrepare 0x29958 free_lock
+ENTRY APFSStreamCreateRead 0x29998
+CALL APFSStreamCreateRead 0x29a14 _APFSStreamCreateReadFlush
+CALL APFSStreamCreateRead 0x29bac _APFSStreamCreateReadFlush
+ENTRY APFSStreamCreateFinish 0x29e00
+CALL APFSStreamCreateFinish 0x29e40 free_lock
+ENTRY APFSPurgeExtentIteratorCreate 0x2e394
+OPTION_REF APFSPurgeExtentIteratorCreate 0x2e420 com.apple.apfs.iterator.extent.purge.urgency
+OPTION_REF APFSPurgeExtentIteratorCreate 0x2e4a8 com.apple.apfs.iterator.extent.purge.options
+OPTION_REF APFSPurgeExtentIteratorCreate 0x2e530 com.apple.apfs.iterator.extent.purge.batch_size
+CALL APFSPurgeExtentIteratorCreate 0x2e5c4 APFSPurgeExtentIteratorCreate.cold.6
+CALL APFSPurgeExtentIteratorCreate 0x2e650 APFSPurgeExtentIteratorCreate.cold.2
+CALL APFSPurgeExtentIteratorCreate 0x2e658 APFSPurgeExtentIteratorCreate.cold.9
+CALL APFSPurgeExtentIteratorCreate 0x2e67c APFSPurgeExtentIteratorCreate.cold.5
+CALL APFSPurgeExtentIteratorCreate 0x2e684 APFSPurgeExtentIteratorCreate.cold.8
+CALL APFSPurgeExtentIteratorCreate 0x2e6a4 APFSPurgeExtentIteratorCreate.cold.1
+CALL APFSPurgeExtentIteratorCreate 0x2e6c8 APFSPurgeExtentIteratorCreate.cold.7
+CALL APFSPurgeExtentIteratorCreate 0x2e6e8 APFSPurgeExtentIteratorCreate.cold.3
+CALL APFSPurgeExtentIteratorCreate 0x2e704 __APFSPurgeExtentIteratorCreate
+CALL APFSPurgeExtentIteratorCreate 0x2e720 APFSPurgeExtentIteratorCreate.cold.4
+CALL APFSPurgeExtentIteratorCreate 0x2e728 APFSPurgeExtentIteratorCreateWithState.cold.15
+ENTRY APFSPurgeExtentIteratorCreateWithState 0x2ea94
+OPTION_REF APFSPurgeExtentIteratorCreateWithState 0x2eae8 com.apple.apfs.iterator.extent.purge.version
+OPTION_REF APFSPurgeExtentIteratorCreateWithState 0x2eb64 com.apple.apfs.iterator.extent.purge.path
+OPTION_REF APFSPurgeExtentIteratorCreateWithState 0x2ebe0 com.apple.apfs.iterator.extent.purge.urgency
+OPTION_REF APFSPurgeExtentIteratorCreateWithState 0x2ec68 com.apple.apfs.iterator.extent.purge.options
+OPTION_REF APFSPurgeExtentIteratorCreateWithState 0x2ecf0 com.apple.apfs.iterator.extent.purge.batch_size
+CALL APFSPurgeExtentIteratorCreateWithState 0x2ed84 APFSPurgeExtentIteratorCreateWithState.cold.9
+CALL APFSPurgeExtentIteratorCreateWithState 0x2eda0 APFSPurgeExtentIteratorCreateWithState.cold.1
+CALL APFSPurgeExtentIteratorCreateWithState 0x2edc4 APFSPurgeExtentIteratorCreateWithState.cold.2
+CALL APFSPurgeExtentIteratorCreateWithState 0x2ede8 APFSPurgeExtentIteratorCreateWithState.cold.3
+CALL APFSPurgeExtentIteratorCreateWithState 0x2ee0c APFSPurgeExtentIteratorCreateWithState.cold.5
+CALL APFSPurgeExtentIteratorCreateWithState 0x2ee30 APFSPurgeExtentIteratorCreateWithState.cold.8
+CALL APFSPurgeExtentIteratorCreateWithState 0x2ee50 APFSPurgeExtentIteratorCreateWithState.cold.4
+CALL APFSPurgeExtentIteratorCreateWithState 0x2ee74 APFSPurgeExtentIteratorCreateWithState.cold.10
+CALL APFSPurgeExtentIteratorCreateWithState 0x2ee94 APFSPurgeExtentIteratorCreateWithState.cold.6
+OPTION_REF APFSPurgeExtentIteratorCreateWithState 0x2eeac com.apple.apfs.iterator.extent.purge.cursor.urgency
+CALL APFSPurgeExtentIteratorCreateWithState 0x2eee4 cf_unwrap_uint64
+OPTION_REF APFSPurgeExtentIteratorCreateWithState 0x2ef0c com.apple.apfs.iterator.extent.purge.cursor.atime
+CALL APFSPurgeExtentIteratorCreateWithState 0x2ef18 cf_dict_get_value
+CALL APFSPurgeExtentIteratorCreateWithState 0x2ef28 cf_unwrap_uint64
+CALL APFSPurgeExtentIteratorCreateWithState 0x2ef48 __APFSPurgeExtentIteratorCreate
+CALL APFSPurgeExtentIteratorCreateWithState 0x2ef64 APFSPurgeExtentIteratorCreateWithState.cold.11
+CALL APFSPurgeExtentIteratorCreateWithState 0x2ef80 APFSPurgeExtentIteratorCreateWithState.cold.7
+CALL APFSPurgeExtentIteratorCreateWithState 0x2ef9c APFSPurgeExtentIteratorCreateWithState.cold.13
+CALL APFSPurgeExtentIteratorCreateWithState 0x2f00c APFSPurgeExtentIteratorCreateWithState.cold.14
+CALL APFSPurgeExtentIteratorCreateWithState 0x2f014 APFSPurgeExtentIteratorCreateWithState.cold.15
+CALL APFSPurgeExtentIteratorCreateWithState 0x2f01c APFSPurgeExtentIteratorCreateWithState.cold.12
+ENTRY APFSPurgeExtentIteratorIterate 0x2f028
+CALL APFSPurgeExtentIteratorIterate 0x2f048 __APFSPurgeExtentIteratorAssertValid
+CALL APFSPurgeExtentIteratorIterate 0x2f0b0 iterate_purge
+CALL APFSPurgeExtentIteratorIterate 0x2f0d8 get_purgeable_extents_state
+CALL APFSPurgeExtentIteratorIterate 0x2f0ec set_purgeable_extents_state
+CALL APFSPurgeExtentIteratorIterate 0x2f114 APFSPurgeExtentIteratorIterate.cold.1
+CALL APFSPurgeExtentIteratorIterate 0x2f11c APFSPurgeExtentIteratorCreateWithState.cold.15
+ENTRY APFSContainerGetFreeExtentHistogram 0x28d88
+CALL APFSContainerGetFreeExtentHistogram 0x28df4 get_free_extent_hist
+BACKUPD /System/Library/CoreServices/TimeMachine/backupd
+TOOL /System/Library/CoreServices/TimeMachine/backupd
+DISASSEMBLY 0
+TOOL /usr/sbin/asr
+DISASSEMBLY 0
+TOOL_CALL 000000010002d81c	bl	0x100046fe8 ; symbol stub for: _APFSStreamCreateFinish
+TOOL_CALL 000000010002da88	bl	0x100046ff8 ; symbol stub for: _APFSStreamCreatePrepare
+TOOL_CALL 000000010002dbe8	bl	0x100047008 ; symbol stub for: _APFSStreamCreateRead
+TOOL_CALL 000000010002dbf8	bl	0x100046fd8 ; symbol stub for: _APFSStreamCreateEstimateProgress
+TOOL_CALL 000000010002dc84	bl	0x100046fe8 ; symbol stub for: _APFSStreamCreateFinish
+TOOL_CALL 000000010002ddc8	bl	0x100047028 ; symbol stub for: _APFSStreamRestorePrepare
+TOOL_CALL 000000010002dde0	bl	0x100047038 ; symbol stub for: _APFSStreamRestoreWrite
+TOOL_CALL 000000010002de3c	bl	0x100047018 ; symbol stub for: _APFSStreamRestoreFinish
+TOOL /usr/libexec/storagekitd
+DISASSEMBLY 0
+ABSENT /usr/libexec/diskmanagementd
+ABSENT /System/Library/CoreServices/backupd.bundle/Contents/Resources/backupd
+TOOL /usr/libexec/apfsd
+DISASSEMBLY 0
+TOOL_CALL 00000001000110d0	bl	0x100014a84 ; symbol stub for: _APFSContainerGetFreeExtentHistogram
+TOOL /System/Library/Filesystems/apfs.fs/Contents/Resources/apfs.util
+DISASSEMBLY 0
+TOOL_CALL 0000000100002474	bl	0x100003758 ; symbol stub for: _APFSVolumeGetPurgeableSpace
+TOOL_CALL 0000000100002fd4	bl	0x100003738 ; symbol stub for: _APFSVolumeCancelOfflinePurge
+TOOL_CALL 0000000100003050	bl	0x100003768 ; symbol stub for: _APFSVolumePerformOfflinePurge
+TOOL /System/Library/Filesystems/apfs.fs/Contents/Resources/fsck_apfs
+DISASSEMBLY 0
+ABSENT /System/Library/Extensions/apfs.kext/Contents/MacOS/apfs
+HEADER usr/include/sys/attr.h  * VOL_CAP_FMT_WRITE_GENERATION_COUNT: When set, the volume supports write
+HEADER usr/include/sys/attr.h  * generation counts (a count of how many times an object has been modified)
+HEADER usr/include/sys/attr.h #define VOL_CAP_FMT_WRITE_GENERATION_COUNT      0x00100000
+HEADER usr/include/sys/fcntl.h #define F_LOG2PHYS      49              /* file offset to device offset */
+HEADER usr/include/sys/fcntl.h #define F_LOG2PHYS_EXT  65              /* file offset to device offset, extended */
+HEADER usr/include/sys/fcntl.h  * For F_LOG2PHYS this information is passed back to user
+HEADER usr/include/sys/fcntl.h  * F_LOG2PHYS_EXT is a variant of F_LOG2PHYS that uses a passed in
+HEADER usr/include/sys/fcntl.h  * F_LOG2PHYS_EXT operates on the same structure as F_LOG2PHYS, but
+HEADER usr/include/sys/fcntl.h struct log2phys {
+HEADER usr/include/sys/fcntl.h 	off_t           l2p_contigbytes; /* F_LOG2PHYS:     unused so far */
+HEADER usr/include/sys/fcntl.h 	                                 /* F_LOG2PHYS_EXT: IN:  number of bytes to be queried */
+HEADER usr/include/sys/fcntl.h 	off_t           l2p_devoffset;   /* F_LOG2PHYS:     OUT: bytes into device */
+HEADER usr/include/sys/fcntl.h 	                                 /* F_LOG2PHYS_EXT: IN:  bytes into file */
