@@ -12,7 +12,7 @@ permissions:
 jobs:
   regression:
     if: "!contains(github.event.head_commit.message, '[probe-only]')"
-    runs-on: macos-latest
+    runs-on: ${{ vars.CI_RUNNER == 'groundbox' && 'groundbox-macos' || 'macos-latest' }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
@@ -34,7 +34,7 @@ jobs:
           name: writer-regression
           path: ${{ runner.temp }}/writer
   prototype:
-    runs-on: macos-latest
+    runs-on: ${{ vars.CI_RUNNER == 'groundbox' && 'groundbox-macos' || 'macos-latest' }}
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4

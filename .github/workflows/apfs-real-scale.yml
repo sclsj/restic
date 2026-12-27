@@ -18,7 +18,7 @@ permissions:
 
 jobs:
   compare:
-    runs-on: macos-latest
+    runs-on: ${{ vars.CI_RUNNER == 'groundbox' && 'groundbox-macos' || 'macos-latest' }}
     timeout-minutes: 355
     strategy:
       fail-fast: false
@@ -73,7 +73,7 @@ jobs:
 
   paired:
     if: github.event_name == 'push' && contains(github.event.head_commit.message, '[paired]')
-    runs-on: macos-latest
+    runs-on: ${{ vars.CI_RUNNER == 'groundbox' && 'groundbox-macos' || 'macos-latest' }}
     timeout-minutes: 70
     steps:
       - uses: actions/checkout@v4

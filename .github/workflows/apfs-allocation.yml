@@ -9,7 +9,7 @@ permissions:
   contents: read
 jobs:
   probe:
-    runs-on: macos-latest
+    runs-on: ${{ vars.CI_RUNNER == 'groundbox' && 'groundbox-macos' || 'macos-latest' }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
