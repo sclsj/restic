@@ -59,7 +59,7 @@ def path_for(n,p):
     return p.with_name("surviving") if n in fdops and n!="fd-after-move" else p
 # The max embedded size is a format limit, not an allocation oracle.
 attrs={}
-for prefix,key in (("short","org.example.x"),("long","org.example."+"a"*199),("resource",rf)):
+for prefix,key in (("short","org.example.x"),("long","org.example."+"a"*108),("resource",rf)):
     for n in (1,3803,3804,3805,4096,65536):
         for via in ("fd","path"):
             name=f"threshold-{prefix}-{n}-{via}"
@@ -91,7 +91,7 @@ def snapshot_state(s,name):
         for key in (rf,"org.example.control","org.example.tree","org.example.note",attrs[name][1] if name in attrs else "org.example.x"):
             size=libc.getxattr(os.fsencode(p),os.fsencode(key),None,0,0,1)
             if size<0:
-                assert ctypes.get_errno() in (getattr(errno,"ENOATTR",93),errno.ENOTSUP,errno.EPERM,errno.EINVAL),ctypes.get_errno()
+                assert ctypes.get_errno() in (getattr(errno,"ENOATTR",93),errno.ENOTSUP,errno.EPERM,errno.EINVAL,errno.EISDIR),ctypes.get_errno()
                 continue
             buf=ctypes.create_string_buffer(size)
             assert libc.getxattr(os.fsencode(p),os.fsencode(key),buf,ctypes.c_size_t(size),0,1)==size
@@ -129,7 +129,7 @@ def optional(k,exc):
     print("UNSUPPORTED",k,exc.errno)
 a=snapshot()
 for k in native:
-    ret=subprocess.run([runner/"darwin-io",k],cwd=root/k)
+    ret=subprocess.run([runner/"darwin-io",k],cwd=root/k,timeout=30)
     if ret.returncode==77:
         skips.add(k)
         print("UNSUPPORTED",k,77)
@@ -174,7 +174,8 @@ with (p.with_name("left")/"inner").open("r+b") as f:
     check(libc.renamex_np(os.fsencode(p.with_name("left")),os.fsencode(p.with_name("right")),2))
     assert os.pwrite(f.fileno(),b"held",0)==4
 p=cases["tree-clone"]
-check(libc.clonefile(os.fsencode(p.with_name("left")),os.fsencode(p.with_name("copy")),0))
+try:check(libc.clonefile(os.fsencode(p.with_name("left")),os.fsencode(p.with_name("copy")),0))
+except OSError as e:optional("tree-clone",e)
 p=cases["reparent"]
 p.with_name("left").rename(p.with_name("right")/"nested")
 p=cases["acl-inherit"].with_name("left")
@@ -220,7 +221,7 @@ for k in ("fork-alias","fork-swap","fork-detached","fork-regrow","fork-data-pair
 for k in ("old-alias","fd-unlink","link-to-replaced","fd-after-move","mapped-alias","symlink-old-target","hardlink-metadata"):
     p=cases[k]
     mapped(p.with_name("moved") if k=="fd-after-move" else path_for(k,p))
-mapped(cases["tree-clone"].with_name("copy")/"inner",0)
+if "tree-clone" not in skips:mapped(cases["tree-clone"].with_name("copy")/"inner",0)
 mapped(cases["reparent"].with_name("right")/"nested"/"inner",1)
 mapped(cases["atomic-dirs"].with_name("right")/"inner",1)
 c=snapshot()

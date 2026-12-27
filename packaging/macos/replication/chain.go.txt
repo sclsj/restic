@@ -46,7 +46,10 @@ func TestShadowChain(t *testing.T){
  old.CollectOwners=true
  parent,_:=measuredRun(t,r,storage,nil,Options{APFSSparse:true,ForceReadFiles:true,ShadowSeed:idx},"seed","chain-A",matrixSource{old,false})
  idx.advance(t,"chain-A",a.UUID+":"+parent.ID().String())
- for _,label:=range []string{"B","C","D"}{
+ labels:=os.Getenv("CHAIN_LABELS")
+ if labels==""{labels="BCD"}else if labels!="BCDEFGHIJKLMNOPQRSTUVWXY"{t.Fatal("unexpected chain length")}
+ for _,letter:=range labels{
+  label:=string(letter)
   b:=mount(label)
   phase:="chain-"+label
   cur:=apfs.NewSnapshotFS(fs.NewLocal(),b)
@@ -78,13 +81,32 @@ func TestShadowChain(t *testing.T){
   workloadOK(t,idx.db.Close())
   idx.db,e=bolt.Open(file,0600,nil)
   workloadOK(t,e)
+  if len(labels)>3 {
+   // Abandon an uncommitted parent change and check it after a real close/reopen.
+   tx,err:=idx.db.Begin(true)
+   workloadOK(t,err)
+   workloadOK(t,tx.Bucket([]byte("state")).Put([]byte("parent"),[]byte("unpublished")))
+   workloadOK(t,tx.Rollback())
+   workloadOK(t,idx.db.Close())
+   idx.db,e=bolt.Open(file,0600,nil)
+   workloadOK(t,e)
+   workloadOK(t,idx.db.View(func(tx *bolt.Tx)error{
+    if string(tx.Bucket([]byte("state")).Get([]byte("parent")))!=a.UUID+":"+parent.ID().String(){return fmt.Errorf("aborted parent survived restart")}
+    return nil
+   }))
+   fmt.Println("ROLLBACK_OK",phase)
+  }
   idx.tx,e=idx.db.Begin(true)
   workloadOK(t,e)
   cur.CollectOwners=true
   trial:=&shadowTrial{plan:plan,required:*oracle.Tree}
   start:=idx.rows
   next,_:=measuredRun(t,r,storage,parent,Options{ForceReadFiles:true,APFSSparse:true,Trial:trial,ShadowSeed:idx},"indexed",phase,matrixSource{cur,false})
-  if trial.rejected||*next.Tree!=*oracle.Tree{t.Fatal("candidate rejected")}
+  if trial.rejected||*next.Tree!=*oracle.Tree{
+   fmt.Printf("REJECTED phase=%s oracle=%s candidate=%s\n",phase,oracle.Tree.String(),next.Tree.String())
+   bad,diff,_:=compareMatrixTrees(t,forced,r,*oracle.Tree,*next.Tree)
+   t.Fatalf("candidate rejected at %s differences=%d sample=%.600s",phase,diff,fmt.Sprint(bad))
+  }
   matrixRestore(t,storage.root,next,b,"indexed")
   workloadOK(t,b.ValidateSource(ctx))
   meter=repStart()

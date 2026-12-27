@@ -46,6 +46,13 @@ runs:
           clang -Wall -Wextra -O2 "$lab/io.c" -o "$RUNNER_TEMP/darwin-io"
           cp "$lab/coverage.py" "$lab/chain.py"
           export SCENARIO=chain
+        elif [[ "$SCENARIO" == generations ]]; then
+          cp "$lab/generations.py" "$lab/chain.py"
+          export LAB_CHAIN_STEPS=24 SCENARIO=chain
+        elif [[ "$SCENARIO" == restart || "$SCENARIO" == check ]]; then
+          cd candidate
+          bash "packaging/macos/replication/$SCENARIO.sh" 2>&1 | tee "$RUNNER_TEMP/native-results/result.log"
+          exit 0
         fi
         bash "$lab/shadow.sh"
     - name: Save completed and partial results

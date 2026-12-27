@@ -3,7 +3,7 @@ set -euo pipefail
 test "$RUNNER_ENVIRONMENT" = github-hosted
 test "$RUNNER_ARCH" = ARM64
 test "$GITHUB_REPOSITORY" = sclsj/restic
-test "$GITHUB_REF" = refs/heads/test/apfs-replication-stable3-20261227
+test "$GITHUB_REF" = refs/heads/test/apfs-replication-overnight-20261227
 sw_vers
 cli="$RUNNER_TEMP/replica"
 go build -o "$cli" ./cmd/restic

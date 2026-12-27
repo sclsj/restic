@@ -4,7 +4,7 @@ test "$RUNNER_ENVIRONMENT" = github-hosted
 test "$RUNNER_ARCH" = ARM64
 test "$RUNNER_OS" = macOS
 test "$GITHUB_REPOSITORY" = sclsj/restic
-test "$GITHUB_REF" = refs/heads/test/apfs-replication-stable3-20261227
+test "$GITHUB_REF" = refs/heads/test/apfs-replication-overnight-20261227
 sw_vers
 # No fault switches in the shipped sources. Omit one old inventory row
 # in memory only. Fail a save just before writing the repository snapshot.
