@@ -22,7 +22,29 @@ jobs:
           set -eu
           node packaging/macos/replication/report.mjs > "$RUNNER_TEMP/rebuilt.tsv"
           diff -u packaging/macos/replication/measurements.tsv "$RUNNER_TEMP/rebuilt.tsv"
-          wc -l "$RUNNER_TEMP/rebuilt.tsv"
+          python3 - <<'PY'
+          import csv, os, re
+          from collections import defaultdict
+          from pathlib import Path
+          docs=Path("docs/apfs-replication-backup.md")
+          for link in re.findall(r'\]\((\.\./[^)]+)\)',docs.read_text()):
+              assert (docs.parent/link).exists(),link
+          cases=defaultdict(list)
+          jobs=set()
+          with open(Path(os.environ["RUNNER_TEMP"])/"rebuilt.tsv") as fd:
+              for row in csv.DictReader(fd,delimiter="\t"):
+                  jobs.add(row["job"])
+                  cases[row["job"],row["phase"]].append(row["tree"])
+          assert all(len(ids)==4 and len(set(ids))==1 and re.fullmatch('[0-9a-f]{64}',ids[0]) for ids in cases.values())
+          evidence=Path("packaging/macos/replication/evidence")
+          restores=metadata=0
+          for j in jobs:
+              lines=(evidence/(j+".txt")).read_text().splitlines()
+              restores+=sum(x.startswith(('RESTORE ','SPARSE_VERIFIED ')) for x in lines)
+              metadata+=sum(x.startswith("DARWIN_METADATA_OK ") for x in lines)
+          print("Jobs",len(jobs),"identical four-way trees",len(cases),"restores",restores,"metadata",metadata)
+          assert (len(jobs),len(cases),restores,metadata)==(22,41,108,108)
+          PY
       - uses: actions/upload-artifact@v4
         if: always()
         with:

@@ -1,0 +1,30 @@
+BuildVersion:		25G342
+replication: full seed read
+processed 3 files, 25 B in 0:05
+snapshot f1d033b4 saved
+using parent snapshot f1d033b4
+replication: guarded walk, 174 IDs, 78960565 stream bytes
+Fatal: unable to save snapshot: injected snapshot publication failure
+FAILED_PUBLISH_PRESERVED_PARENT
+using parent snapshot f1d033b4
+resume: restored checkpoint journal (authenticated directory checkpoints, snapshot=com.apple.TimeMachine.2026-12-27-041755.local)
+replication fallback: no parent reuse or mapping publication on resume or dry run
+processed 3 files, 37 B in 0:00
+snapshot 071d6d16 saved
+RESUME_FROZEN_SOURCE_OK
+using parent snapshot 071d6d16
+replication fallback: forced reread (absent or incompatible authenticated parent mapping)
+processed 3 files, 45 B in 0:16
+snapshot 549ba53a saved
+STALE_PARENT_REBUILT
+using parent snapshot 549ba53a
+replication fallback: forced reread (apfs: snapshot "com.apple.TimeMachine.2026-12-27-041858.local" missing from inventory)
+processed 3 files, 27 B in 0:27
+snapshot 69ee4977 saved
+MISSING_SNAPSHOT_REBUILT
+using parent snapshot 69ee4977
+replication: guarded walk, 1773 IDs, 99155524 stream bytes
+processed 3 files, 23 B in 0:40
+snapshot 59114920 saved
+no errors were found
+RESTART_OK
