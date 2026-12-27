@@ -1,0 +1,235 @@
+HARNESS_PYTHON 3.13.17 (v3.13.17:64e080d3815, Oct 21 2026, 07:24:09) [Clang 21.0.0 (clang-2100.1.1.101)]
+ProductVersion:		26.7.3
+BuildVersion:		25G342
+SNAPSHOT 9174 seconds 0.591
+RESOURCE phase=chain-A mode=seed step=archive ms=191.466 cpu_ms=213.069 read_B=5070848 write_B=405504 rss_B=59113472 driver_read_B=5308416 driver_write_B=1523712
+    chain_lab_darwin_test.go:71: WORKLOAD mode=seed phase=chain-A ms=191.460 cpu_ms=214.946 allocated=103904640 opens=1098 reads=1031 logical=260284 new_data=87077 blobs=1030 puts=4 sent=216729 gets=0 received=0 clone_hits=0 clone_bytes=0 ref_hits=0 ref_misses=0 disk=233472
+ASSOC phase=chain-A refreshed=10 learned=0
+INDEX phase=chain-A rows=1099 bytes=262144
+ADVANCED A
+SNAPSHOT 9212 seconds 19.061
+GENERATION B cycle 0 stage 0 verified_mapped_changes 0
+RESOURCE phase=chain-B mode=indexed step=discovery ms=25430.846 cpu_ms=7272.401 read_B=949919744 write_B=0 rss_B=66682880 driver_read_B=987127808 driver_write_B=58331136
+PLAN phase=chain-B mode=indexed ids=2301 hits=62 marked=119 parents=60 ms=0.359
+PLAN phase=chain-B mode=raw ids=2301 hits=62 marked=119 parents=60 ms=0.220
+PLAN phase=chain-B mode=learned ids=2301 hits=62 marked=119 parents=60 ms=0.203
+RESOURCE phase=chain-B mode=indexed step=plan ms=0.888 cpu_ms=0.888 read_B=0 write_B=0 rss_B=66994176 driver_read_B=16384 driver_write_B=0
+RESOURCE phase=chain-B mode=forced step=archive ms=407.286 cpu_ms=340.269 read_B=8990720 write_B=188416 rss_B=138199040 driver_read_B=10395648 driver_write_B=1511424
+    chain_lab_darwin_test.go:114: WORKLOAD mode=forced phase=chain-B ms=407.275 cpu_ms=344.625 allocated=133998688 opens=1102 reads=1034 logical=530675 new_data=905 blobs=4 puts=4 sent=87730 gets=68 received=85673 clone_hits=0 clone_bytes=0 ref_hits=0 ref_misses=0 disk=331776
+RESTORE forced entries 1101 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+DARWIN_METADATA_OK 1102 entries including root, ACLs, flags, birth_ns and mtime_ns
+DEPEND phase=chain-B watched=10 known=0 hits=0 raw=119 learned=137 broad=137
+RESOURCE phase=chain-B mode=raw step=archive ms=105.696 cpu_ms=108.193 read_B=90112 write_B=188416 rss_B=139788288 driver_read_B=262144 driver_write_B=1859584
+    chain_lab_darwin_test.go:122: WORKLOAD mode=raw phase=chain-B ms=105.688 cpu_ms=112.998 allocated=115465928 opens=122 reads=62 logical=459095 new_data=905 blobs=4 puts=4 sent=87574 gets=60 received=75234 clone_hits=0 clone_bytes=0 ref_hits=0 ref_misses=0 disk=331776
+ABLATE phase=chain-B mode=raw rejected=false differences=0 dirs=60 listed=973 examples=[]
+RESOURCE phase=chain-B mode=learned step=archive ms=113.053 cpu_ms=130.534 read_B=90112 write_B=188416 rss_B=169508864 driver_read_B=176128 driver_write_B=1277952
+    chain_lab_darwin_test.go:122: WORKLOAD mode=learned phase=chain-B ms=113.044 cpu_ms=134.039 allocated=125289200 opens=140 reads=72 logical=459123 new_data=905 blobs=4 puts=4 sent=87613 gets=68 received=85673 clone_hits=0 clone_bytes=0 ref_hits=0 ref_misses=0 disk=331776
+ABLATE phase=chain-B mode=learned rejected=false differences=0 dirs=68 listed=1101 examples=[]
+ROLLBACK_OK chain-B
+RESOURCE phase=chain-B mode=indexed step=archive ms=108.452 cpu_ms=114.571 read_B=90112 write_B=237568 rss_B=172146688 driver_read_B=249856 driver_write_B=1339392
+    chain_lab_darwin_test.go:150: WORKLOAD mode=indexed phase=chain-B ms=108.444 cpu_ms=116.899 allocated=94439096 opens=140 reads=72 logical=459123 new_data=905 blobs=4 puts=4 sent=87589 gets=68 received=85673 clone_hits=0 clone_bytes=0 ref_hits=0 ref_misses=0 disk=331776
+RESTORE indexed entries 1101 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+DARWIN_METADATA_OK 1102 entries including root, ACLs, flags, birth_ns and mtime_ns
+ASSOC phase=chain-B refreshed=66 learned=56
+INDEX phase=chain-B rows=1104 bytes=262144
+RESOURCE phase=chain-B mode=indexed step=commit ms=3.259 cpu_ms=0.740 read_B=0 write_B=81920 rss_B=172146688 driver_read_B=0 driver_write_B=978944
+CHAIN phase=chain-B added=5 watched=10 dirs=68 listed=1101 retained=0 stream_B=101291035 tree=94558f6cf9280dac708fb52920a76c5b799a41075345caa6195e80474abebf69
+ADVANCED B
+SNAPSHOT 9327 seconds 30.6
+GENERATION C cycle 0 stage 1 verified_mapped_changes 4
+RESOURCE phase=chain-C mode=indexed step=discovery ms=17788.062 cpu_ms=7127.270 read_B=1041772544 write_B=0 rss_B=178388992 driver_read_B=1070029824 driver_write_B=5562368
+PLAN phase=chain-C mode=indexed ids=7801 hits=4 marked=4 parents=2 ms=0.646
+PLAN phase=chain-C mode=raw ids=7801 hits=4 marked=4 parents=2 ms=0.596
+PLAN phase=chain-C mode=learned ids=7801 hits=4 marked=4 parents=2 ms=0.580
+RESOURCE phase=chain-C mode=indexed step=plan ms=2.001 cpu_ms=2.089 read_B=0 write_B=0 rss_B=178520064 driver_read_B=0 driver_write_B=0
+RESOURCE phase=chain-C mode=forced step=archive ms=420.391 cpu_ms=453.718 read_B=9048064 write_B=40960 rss_B=203964416 driver_read_B=9654272 driver_write_B=3018752
+    chain_lab_darwin_test.go:114: WORKLOAD mode=forced phase=chain-C ms=420.381 cpu_ms=458.820 allocated=143505824 opens=1102 reads=1034 logical=530675 new_data=118 blobs=1 puts=4 sent=9526 gets=69 received=91375 clone_hits=0 clone_bytes=0 ref_hits=0 ref_misses=0 disk=356352
+RESTORE forced entries 1101 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+DARWIN_METADATA_OK 1102 entries including root, ACLs, flags, birth_ns and mtime_ns
+DEPEND phase=chain-C watched=66 known=56 hits=1 raw=4 learned=24 broad=134
+RESOURCE phase=chain-C mode=raw step=archive ms=46.208 cpu_ms=17.547 read_B=16384 write_B=28672 rss_B=206061568 driver_read_B=57344 driver_write_B=1658880
+ABLATE phase=chain-C mode=raw rejected=true differences=4 dirs=2 listed=73 examples=[/src/quiet-0/name-0 /src/quiet-15/name-0 /src/resource-alias /src/tree-0/resource]
+RESOURCE phase=chain-C mode=learned step=archive ms=64.332 cpu_ms=39.172 read_B=98304 write_B=40960 rss_B=206159872 driver_read_B=143360 driver_write_B=1216512
+    chain_lab_darwin_test.go:122: WORKLOAD mode=learned phase=chain-C ms=64.323 cpu_ms=42.869 allocated=62406216 opens=24 reads=13 logical=262174 new_data=118 blobs=1 puts=4 sent=9418 gets=12 received=17320 clone_hits=0 clone_bytes=0 ref_hits=0 ref_misses=0 disk=356352
+ABLATE phase=chain-C mode=learned rejected=false differences=0 dirs=11 listed=217 examples=[]
+ROLLBACK_OK chain-C
+RESOURCE phase=chain-C mode=indexed step=archive ms=162.861 cpu_ms=156.954 read_B=4096 write_B=40960 rss_B=207536128 driver_read_B=163840 driver_write_B=1069056
+    chain_lab_darwin_test.go:150: WORKLOAD mode=indexed phase=chain-C ms=162.853 cpu_ms=159.750 allocated=120534152 opens=134 reads=68 logical=262284 new_data=118 blobs=1 puts=4 sent=9424 gets=67 received=90555 clone_hits=0 clone_bytes=0 ref_hits=0 ref_misses=0 disk=356352
+RESTORE indexed entries 1101 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+DARWIN_METADATA_OK 1102 entries including root, ACLs, flags, birth_ns and mtime_ns
+ASSOC phase=chain-C refreshed=66 learned=0
+INDEX phase=chain-C rows=1104 bytes=262144
+RESOURCE phase=chain-C mode=indexed step=commit ms=4.321 cpu_ms=0.614 read_B=0 write_B=49152 rss_B=208224256 driver_read_B=0 driver_write_B=1163264
+CHAIN phase=chain-C added=0 watched=66 dirs=66 listed=1097 retained=2 stream_B=192629716 tree=fe3fe4acce193b8758031a3469cf3d3c2734afb2567c4c372f7a6d3dab37ca00
+ADVANCED C
+SNAPSHOT 9395 seconds 14.223
+GENERATION D cycle 0 stage 2 verified_mapped_changes 0
+RESOURCE phase=chain-D mode=indexed step=discovery ms=17303.291 cpu_ms=7159.548 read_B=1091506176 write_B=0 rss_B=212631552 driver_read_B=1130151936 driver_write_B=9433088
+PLAN phase=chain-D mode=indexed ids=6165 hits=8 marked=6 parents=3 ms=0.448
+PLAN phase=chain-D mode=raw ids=6165 hits=8 marked=6 parents=3 ms=0.419
+PLAN phase=chain-D mode=learned ids=6165 hits=8 marked=6 parents=3 ms=0.418
+RESOURCE phase=chain-D mode=indexed step=plan ms=1.391 cpu_ms=1.391 read_B=0 write_B=0 rss_B=212779008 driver_read_B=12288 driver_write_B=0
+RESOURCE phase=chain-D mode=forced step=archive ms=258.623 cpu_ms=318.776 read_B=9478144 write_B=32768 rss_B=246349824 driver_read_B=9928704 driver_write_B=1298432
+    chain_lab_darwin_test.go:114: WORKLOAD mode=forced phase=chain-D ms=258.618 cpu_ms=322.807 allocated=152391328 opens=1104 reads=1036 logical=858358 new_data=345 blobs=3 puts=4 sent=7230 gets=68 received=90819 clone_hits=0 clone_bytes=0 ref_hits=0 ref_misses=0 disk=376832
+RESTORE forced entries 1103 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+DARWIN_METADATA_OK 1104 entries including root, ACLs, flags, birth_ns and mtime_ns
+DEPEND phase=chain-D watched=66 known=56 hits=0 raw=6 learned=24 broad=136
+RESOURCE phase=chain-D mode=raw step=archive ms=51.524 cpu_ms=20.284 read_B=12288 write_B=32768 rss_B=246366208 driver_read_B=659456 driver_write_B=2162688
+    chain_lab_darwin_test.go:122: WORKLOAD mode=raw phase=chain-D ms=51.517 cpu_ms=22.847 allocated=52211088 opens=9 reads=7 logical=786441 new_data=345 blobs=3 puts=4 sent=7124 gets=2 received=4961 clone_hits=0 clone_bytes=0 ref_hits=0 ref_misses=0 disk=376832
+ABLATE phase=chain-D mode=raw rejected=false differences=0 dirs=2 listed=75 examples=[]
+RESOURCE phase=chain-D mode=learned step=archive ms=60.052 cpu_ms=37.433 read_B=98304 write_B=32768 rss_B=246366208 driver_read_B=294912 driver_write_B=1179648
+    chain_lab_darwin_test.go:122: WORKLOAD mode=learned phase=chain-D ms=60.046 cpu_ms=40.817 allocated=61762432 opens=26 reads=16 logical=786463 new_data=345 blobs=3 puts=4 sent=7127 gets=10 received=15414 clone_hits=0 clone_bytes=0 ref_hits=0 ref_misses=0 disk=376832
+ABLATE phase=chain-D mode=learned rejected=false differences=0 dirs=10 listed=203 examples=[]
+ROLLBACK_OK chain-D
+RESOURCE phase=chain-D mode=indexed step=archive ms=192.975 cpu_ms=174.772 read_B=188416 write_B=32768 rss_B=266469376 driver_read_B=524288 driver_write_B=1150976
+    chain_lab_darwin_test.go:150: WORKLOAD mode=indexed phase=chain-D ms=192.969 cpu_ms=176.909 allocated=120836952 opens=138 reads=72 logical=786575 new_data=345 blobs=3 puts=4 sent=7127 gets=66 received=89999 clone_hits=0 clone_bytes=0 ref_hits=0 ref_misses=0 disk=376832
+RESTORE indexed entries 1103 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+DARWIN_METADATA_OK 1104 entries including root, ACLs, flags, birth_ns and mtime_ns
+ASSOC phase=chain-D refreshed=67 learned=0
+INDEX phase=chain-D rows=1112 bytes=262144
+RESOURCE phase=chain-D mode=indexed step=commit ms=4.624 cpu_ms=0.684 read_B=4096 write_B=81920 rss_B=267157504 driver_read_B=16384 driver_write_B=1671168
+CHAIN phase=chain-D added=8 watched=66 dirs=66 listed=1099 retained=2 stream_B=239700871 tree=a17589556aae192a39de3e3cb148f1a384c98cd5456fbf6d677a5114124be94d
+ADVANCED D
+SNAPSHOT 9467 seconds 0.653
+GENERATION E cycle 0 stage 3 verified_mapped_changes 5
+RESOURCE phase=chain-E mode=indexed step=discovery ms=18755.350 cpu_ms=7426.466 read_B=1024008192 write_B=0 rss_B=271597568 driver_read_B=1049485312 driver_write_B=2613248
+PLAN phase=chain-E mode=indexed ids=4452 hits=11 marked=10 parents=3 ms=0.417
+PLAN phase=chain-E mode=raw ids=4452 hits=11 marked=10 parents=3 ms=0.332
+PLAN phase=chain-E mode=learned ids=4452 hits=11 marked=10 parents=3 ms=0.311
+RESOURCE phase=chain-E mode=indexed step=plan ms=1.244 cpu_ms=1.268 read_B=0 write_B=0 rss_B=271777792 driver_read_B=0 driver_write_B=0
+RESOURCE phase=chain-E mode=forced step=archive ms=356.599 cpu_ms=371.480 read_B=9465856 write_B=32768 rss_B=282411008 driver_read_B=10035200 driver_write_B=2482176
+    chain_lab_darwin_test.go:114: WORKLOAD mode=forced phase=chain-E ms=356.593 cpu_ms=377.529 allocated=144578648 opens=1104 reads=1036 logical=858358 new_data=362 blobs=3 puts=4 sent=8730 gets=69 received=91639 clone_hits=0 clone_bytes=0 ref_hits=0 ref_misses=0 disk=397312
+RESTORE forced entries 1103 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+DARWIN_METADATA_OK 1104 entries including root, ACLs, flags, birth_ns and mtime_ns
+DEPEND phase=chain-E watched=68 known=56 hits=1 raw=10 learned=31 broad=141
+RESOURCE phase=chain-E mode=raw step=archive ms=53.630 cpu_ms=18.580 read_B=8192 write_B=28672 rss_B=282443776 driver_read_B=77824 driver_write_B=2928640
+ABLATE phase=chain-E mode=raw rejected=true differences=3 dirs=2 listed=75 examples=[/src/quiet-32/name-0 /src/resource-alias /src/tree-1/resource]
+RESOURCE phase=chain-E mode=learned step=archive ms=66.481 cpu_ms=43.421 read_B=118784 write_B=32768 rss_B=293814272 driver_read_B=139264 driver_write_B=1175552
+    chain_lab_darwin_test.go:122: WORKLOAD mode=learned phase=chain-E ms=66.475 cpu_ms=45.877 allocated=71880944 opens=27 reads=16 logical=655390 new_data=362 blobs=3 puts=4 sent=8624 gets=12 received=17571 clone_hits=0 clone_bytes=0 ref_hits=0 ref_misses=0 disk=397312
+ABLATE phase=chain-E mode=learned rejected=false differences=0 dirs=11 listed=219 examples=[]
+ROLLBACK_OK chain-E
+RESOURCE phase=chain-E mode=indexed step=archive ms=197.296 cpu_ms=155.316 read_B=196608 write_B=32768 rss_B=310198272 driver_read_B=925696 driver_write_B=2392064
+    chain_lab_darwin_test.go:150: WORKLOAD mode=indexed phase=chain-E ms=197.289 cpu_ms=157.773 allocated=121692192 opens=137 reads=71 logical=655500 new_data=362 blobs=3 puts=4 sent=8625 gets=67 received=90819 clone_hits=0 clone_bytes=0 ref_hits=0 ref_misses=0 disk=397312
+RESTORE indexed entries 1103 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+DARWIN_METADATA_OK 1104 entries including root, ACLs, flags, birth_ns and mtime_ns
+ASSOC phase=chain-E refreshed=67 learned=0
+INDEX phase=chain-E rows=1113 bytes=262144
+RESOURCE phase=chain-E mode=indexed step=commit ms=9.818 cpu_ms=1.158 read_B=0 write_B=81920 rss_B=310657024 driver_read_B=32768 driver_write_B=2953216
+CHAIN phase=chain-E added=1 watched=68 dirs=66 listed=1099 retained=2 stream_B=169313895 tree=dddbdcaecd9e9f83b71a38523412d4b894a174732b1a487e824bbf121228d07d
+ADVANCED E
+SNAPSHOT 9510 seconds 3.23
+GENERATION F cycle 0 stage 4 verified_mapped_changes 0
+RESOURCE phase=chain-F mode=indexed step=discovery ms=16978.025 cpu_ms=7046.156 read_B=892698624 write_B=0 rss_B=315310080 driver_read_B=908513280 driver_write_B=75788288
+PLAN phase=chain-F mode=indexed ids=6358 hits=20 marked=17 parents=6 ms=0.535
+PLAN phase=chain-F mode=raw ids=6358 hits=20 marked=17 parents=6 ms=0.470
+PLAN phase=chain-F mode=learned ids=6358 hits=20 marked=17 parents=6 ms=0.482
+RESOURCE phase=chain-F mode=indexed step=plan ms=1.617 cpu_ms=1.617 read_B=0 write_B=0 rss_B=315441152 driver_read_B=4096 driver_write_B=0
+RESOURCE phase=chain-F mode=forced step=archive ms=455.868 cpu_ms=422.995 read_B=8916992 write_B=32768 rss_B=328220672 driver_read_B=10022912 driver_write_B=2093056
+    chain_lab_darwin_test.go:114: WORKLOAD mode=forced phase=chain-F ms=455.859 cpu_ms=426.094 allocated=142401936 opens=1100 reads=1032 logical=247827 new_data=599 blobs=3 puts=4 sent=9077 gets=69 received=91697 clone_hits=0 clone_bytes=0 ref_hits=0 ref_misses=0 disk=417792
+RESTORE forced entries 1099 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+DARWIN_METADATA_OK 1100 entries including root, ACLs, flags, birth_ns and mtime_ns
+DEPEND phase=chain-F watched=68 known=56 hits=1 raw=17 learned=36 broad=146
+RESOURCE phase=chain-F mode=raw step=archive ms=68.040 cpu_ms=25.706 read_B=24576 write_B=32768 rss_B=338919424 driver_read_B=65536 driver_write_B=2928640
+    chain_lab_darwin_test.go:122: WORKLOAD mode=raw phase=chain-F ms=68.023 cpu_ms=28.622 allocated=51792344 opens=10 reads=6 logical=245762 new_data=599 blobs=3 puts=4 sent=8969 gets=5 received=7652 clone_hits=0 clone_bytes=0 ref_hits=0 ref_misses=0 disk=417792
+ABLATE phase=chain-F mode=raw rejected=false differences=0 dirs=4 listed=90 examples=[]
+RESOURCE phase=chain-F mode=learned step=archive ms=78.420 cpu_ms=46.264 read_B=118784 write_B=32768 rss_B=338968576 driver_read_B=163840 driver_write_B=1581056
+    chain_lab_darwin_test.go:122: WORKLOAD mode=learned phase=chain-F ms=78.411 cpu_ms=48.858 allocated=61571400 opens=28 reads=16 logical=245790 new_data=599 blobs=3 puts=4 sent=8972 gets=13 received=18105 clone_hits=0 clone_bytes=0 ref_hits=0 ref_misses=0 disk=417792
+ABLATE phase=chain-F mode=learned rejected=false differences=0 dirs=12 listed=218 examples=[]
+ROLLBACK_OK chain-F
+RESOURCE phase=chain-F mode=indexed step=archive ms=188.915 cpu_ms=192.677 read_B=28672 write_B=32768 rss_B=347734016 driver_read_B=364544 driver_write_B=1134592
+    chain_lab_darwin_test.go:150: WORKLOAD mode=indexed phase=chain-F ms=188.903 cpu_ms=195.120 allocated=129015704 opens=138 reads=71 logical=245900 new_data=599 blobs=3 puts=4 sent=8973 gets=68 received=91366 clone_hits=0 clone_bytes=0 ref_hits=0 ref_misses=0 disk=417792
+RESTORE indexed entries 1099 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+DARWIN_METADATA_OK 1100 entries including root, ACLs, flags, birth_ns and mtime_ns
+ASSOC phase=chain-F refreshed=66 learned=1
+INDEX phase=chain-F rows=1115 bytes=262144
+RESOURCE phase=chain-F mode=indexed step=commit ms=6.846 cpu_ms=0.808 read_B=0 write_B=81920 rss_B=347734016 driver_read_B=32768 driver_write_B=2179072
+CHAIN phase=chain-F added=2 watched=68 dirs=67 listed=1098 retained=1 stream_B=36332547 tree=c5b8afb4d1c3d73f5eaf60ad527b191c6893a6ec96b552be3fef04e67e246e18
+ADVANCED F
+SNAPSHOT 9574 seconds 3.828
+GENERATION G cycle 0 stage 5 verified_mapped_changes 0
+RESOURCE phase=chain-G mode=indexed step=discovery ms=17628.532 cpu_ms=7100.290 read_B=1067192320 write_B=0 rss_B=351617024 driver_read_B=1089904640 driver_write_B=5242880
+PLAN phase=chain-G mode=indexed ids=9145 hits=0 marked=1 parents=0 ms=0.683
+PLAN phase=chain-G mode=raw ids=9145 hits=0 marked=1 parents=0 ms=0.712
+PLAN phase=chain-G mode=learned ids=9145 hits=0 marked=1 parents=0 ms=0.681
+RESOURCE phase=chain-G mode=indexed step=plan ms=2.230 cpu_ms=2.241 read_B=0 write_B=0 rss_B=351780864 driver_read_B=8192 driver_write_B=0
+RESOURCE phase=chain-G mode=forced step=archive ms=379.064 cpu_ms=315.732 read_B=8937472 write_B=4096 rss_B=361496576 driver_read_B=10539008 driver_write_B=1253376
+    chain_lab_darwin_test.go:114: WORKLOAD mode=forced phase=chain-G ms=379.054 cpu_ms=319.493 allocated=130382424 opens=1100 reads=1032 logical=247827 new_data=0 blobs=0 puts=1 sent=389 gets=69 received=91234 clone_hits=0 clone_bytes=0 ref_hits=0 ref_misses=0 disk=421888
+RESTORE forced entries 1099 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+DARWIN_METADATA_OK 1100 entries including root, ACLs, flags, birth_ns and mtime_ns
+DEPEND phase=chain-G watched=68 known=56 hits=0 raw=1 learned=22 broad=134
+RESOURCE phase=chain-G mode=raw step=archive ms=43.807 cpu_ms=10.558 read_B=8192 write_B=4096 rss_B=361545728 driver_read_B=331776 driver_write_B=1204224
+    chain_lab_darwin_test.go:122: WORKLOAD mode=raw phase=chain-G ms=43.801 cpu_ms=13.524 allocated=3901768 opens=1 reads=0 logical=0 new_data=0 blobs=0 puts=1 sent=297 gets=2 received=4883 clone_hits=0 clone_bytes=0 ref_hits=0 ref_misses=0 disk=421888
+ABLATE phase=chain-G mode=raw rejected=false differences=0 dirs=1 listed=69 examples=[]
+RESOURCE phase=chain-G mode=learned step=archive ms=55.177 cpu_ms=30.571 read_B=102400 write_B=4096 rss_B=361545728 driver_read_B=167936 driver_write_B=503808
+    chain_lab_darwin_test.go:122: WORKLOAD mode=learned phase=chain-G ms=55.170 cpu_ms=33.309 allocated=39976672 opens=20 reads=10 logical=28 new_data=0 blobs=0 puts=1 sent=297 gets=11 received=15871 clone_hits=0 clone_bytes=0 ref_hits=0 ref_misses=0 disk=421888
+ABLATE phase=chain-G mode=learned rejected=false differences=0 dirs=10 listed=199 examples=[]
+ROLLBACK_OK chain-G
+RESOURCE phase=chain-G mode=indexed step=archive ms=151.293 cpu_ms=152.123 read_B=28672 write_B=4096 rss_B=369885184 driver_read_B=237568 driver_write_B=315392
+    chain_lab_darwin_test.go:150: WORKLOAD mode=indexed phase=chain-G ms=151.287 cpu_ms=154.186 allocated=102880376 opens=132 reads=66 logical=140 new_data=0 blobs=0 puts=1 sent=297 gets=67 received=90450 clone_hits=0 clone_bytes=0 ref_hits=0 ref_misses=0 disk=421888
+RESTORE indexed entries 1099 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+DARWIN_METADATA_OK 1100 entries including root, ACLs, flags, birth_ns and mtime_ns
+ASSOC phase=chain-G refreshed=66 learned=0
+INDEX phase=chain-G rows=1115 bytes=262144
+RESOURCE phase=chain-G mode=indexed step=commit ms=4.589 cpu_ms=0.611 read_B=0 write_B=49152 rss_B=369885184 driver_read_B=20480 driver_write_B=1093632
+CHAIN phase=chain-G added=0 watched=68 dirs=66 listed=1095 retained=2 stream_B=209601822 tree=c5b8afb4d1c3d73f5eaf60ad527b191c6893a6ec96b552be3fef04e67e246e18
+ADVANCED G
+SNAPSHOT 9626 seconds 8.23
+GENERATION H cycle 1 stage 0 verified_mapped_changes 0
+RESOURCE phase=chain-H mode=indexed step=discovery ms=17536.336 cpu_ms=7182.866 read_B=1123004416 write_B=0 rss_B=369885184 driver_read_B=1141210112 driver_write_B=3846144
+PLAN phase=chain-H mode=indexed ids=7152 hits=13 marked=10 parents=5 ms=0.692
+PLAN phase=chain-H mode=raw ids=7152 hits=13 marked=10 parents=5 ms=0.524
+PLAN phase=chain-H mode=learned ids=7152 hits=13 marked=10 parents=5 ms=0.499
+RESOURCE phase=chain-H mode=indexed step=plan ms=1.846 cpu_ms=1.885 read_B=0 write_B=0 rss_B=369885184 driver_read_B=20480 driver_write_B=0
+RESOURCE phase=chain-H mode=forced step=archive ms=404.291 cpu_ms=391.853 read_B=9076736 write_B=32768 rss_B=370049024 driver_read_B=9555968 driver_write_B=2265088
+    chain_lab_darwin_test.go:114: WORKLOAD mode=forced phase=chain-H ms=404.283 cpu_ms=396.174 allocated=134881920 opens=1102 reads=1034 logical=518243 new_data=504 blobs=3 puts=4 sent=7815 gets=69 received=91234 clone_hits=0 clone_bytes=0 ref_hits=0 ref_misses=0 disk=442368
+RESTORE forced entries 1101 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+DARWIN_METADATA_OK 1102 entries including root, ACLs, flags, birth_ns and mtime_ns
+DEPEND phase=chain-H watched=68 known=56 hits=0 raw=10 learned=29 broad=141
+RESOURCE phase=chain-H mode=raw step=archive ms=57.373 cpu_ms=19.108 read_B=8192 write_B=32768 rss_B=370311168 driver_read_B=98304 driver_write_B=3026944
+    chain_lab_darwin_test.go:122: WORKLOAD mode=raw phase=chain-H ms=57.367 cpu_ms=23.580 allocated=42928944 opens=8 reads=5 logical=434256 new_data=504 blobs=3 puts=4 sent=7713 gets=4 received=5871 clone_hits=0 clone_bytes=0 ref_hits=0 ref_misses=0 disk=442368
+ABLATE phase=chain-H mode=raw rejected=false differences=0 dirs=3 listed=76 examples=[]
+RESOURCE phase=chain-H mode=learned step=archive ms=65.956 cpu_ms=41.359 read_B=102400 write_B=32768 rss_B=378650624 driver_read_B=172032 driver_write_B=1232896
+    chain_lab_darwin_test.go:122: WORKLOAD mode=learned phase=chain-H ms=65.950 cpu_ms=45.659 allocated=61255472 opens=26 reads=15 logical=434284 new_data=504 blobs=3 puts=4 sent=7704 gets=12 received=16324 clone_hits=0 clone_bytes=0 ref_hits=0 ref_misses=0 disk=442368
+ABLATE phase=chain-H mode=learned rejected=false differences=0 dirs=11 listed=204 examples=[]
+ROLLBACK_OK chain-H
+RESOURCE phase=chain-H mode=indexed step=archive ms=159.386 cpu_ms=158.888 read_B=28672 write_B=32768 rss_B=395558912 driver_read_B=196608 driver_write_B=1019904
+    chain_lab_darwin_test.go:150: WORKLOAD mode=indexed phase=chain-H ms=159.378 cpu_ms=161.529 allocated=120577208 opens=138 reads=71 logical=434396 new_data=504 blobs=3 puts=4 sent=7714 gets=68 received=90903 clone_hits=0 clone_bytes=0 ref_hits=0 ref_misses=0 disk=442368
+RESTORE indexed entries 1101 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+DARWIN_METADATA_OK 1102 entries including root, ACLs, flags, birth_ns and mtime_ns
+ASSOC phase=chain-H refreshed=66 learned=0
+INDEX phase=chain-H rows=1119 bytes=262144
+RESOURCE phase=chain-H mode=indexed step=commit ms=3.880 cpu_ms=1.707 read_B=0 write_B=81920 rss_B=395608064 driver_read_B=4096 driver_write_B=380928
+CHAIN phase=chain-H added=4 watched=68 dirs=67 listed=1100 retained=1 stream_B=264752164 tree=93ec1a4f6d2b93a4091dd64f27705a727f4940c5715cf40f5c5b9e878638f123
+ADVANCED H
+SNAPSHOT 9685 seconds 7.569
+GENERATION I cycle 1 stage 1 verified_mapped_changes 4
+RESOURCE phase=chain-I mode=indexed step=discovery ms=17641.629 cpu_ms=7174.842 read_B=983302144 write_B=0 rss_B=399966208 driver_read_B=995995648 driver_write_B=3026944
+PLAN phase=chain-I mode=indexed ids=8124 hits=4 marked=4 parents=2 ms=0.623
+PLAN phase=chain-I mode=raw ids=8124 hits=4 marked=4 parents=2 ms=0.568
+PLAN phase=chain-I mode=learned ids=8124 hits=4 marked=4 parents=2 ms=0.549
+RESOURCE phase=chain-I mode=indexed step=plan ms=1.873 cpu_ms=1.901 read_B=0 write_B=0 rss_B=400130048 driver_read_B=0 driver_write_B=0
+RESOURCE phase=chain-I mode=forced step=archive ms=372.797 cpu_ms=350.941 read_B=9076736 write_B=40960 rss_B=422658048 driver_read_B=9531392 driver_write_B=2981888
+    chain_lab_darwin_test.go:114: WORKLOAD mode=forced phase=chain-I ms=372.790 cpu_ms=355.802 allocated=151851544 opens=1102 reads=1034 logical=518243 new_data=140 blobs=1 puts=4 sent=9573 gets=69 received=91477 clone_hits=0 clone_bytes=0 ref_hits=0 ref_misses=0 disk=466944
+RESTORE forced entries 1101 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+DARWIN_METADATA_OK 1102 entries including root, ACLs, flags, birth_ns and mtime_ns
+DEPEND phase=chain-I watched=68 known=56 hits=1 raw=4 learned=26 broad=136
+RESOURCE phase=chain-I mode=raw step=archive ms=48.650 cpu_ms=16.745 read_B=8192 write_B=28672 rss_B=425639936 driver_read_B=57344 driver_write_B=1650688
+ABLATE phase=chain-I mode=raw rejected=true differences=4 dirs=2 listed=73 examples=[/src/quiet-1/name-0 /src/quiet-16/name-0 /src/resource-alias /src/tree-1/resource]
+RESOURCE phase=chain-I mode=learned step=archive ms=63.775 cpu_ms=38.017 read_B=110592 write_B=40960 rss_B=425672704 driver_read_B=176128 driver_write_B=1179648
+    chain_lab_darwin_test.go:122: WORKLOAD mode=learned phase=chain-I ms=63.769 cpu_ms=41.997 allocated=54187512 opens=24 reads=13 logical=262174 new_data=140 blobs=1 puts=4 sent=9473 gets=12 received=17389 clone_hits=0 clone_bytes=0 ref_hits=0 ref_misses=0 disk=466944
+ABLATE phase=chain-I mode=learned rejected=false differences=0 dirs=11 listed=217 examples=[]
+ROLLBACK_OK chain-I
+RESOURCE phase=chain-I mode=indexed step=archive ms=163.280 cpu_ms=162.585 read_B=212992 write_B=40960 rss_B=426262528 driver_read_B=397312 driver_write_B=1187840
+    chain_lab_darwin_test.go:150: WORKLOAD mode=indexed phase=chain-I ms=163.270 cpu_ms=165.449 allocated=112005784 opens=134 reads=68 logical=262284 new_data=140 blobs=1 puts=4 sent=9473 gets=67 received=90650 clone_hits=0 clone_bytes=0 ref_hits=0 ref_misses=0 disk=466944
+RESTORE indexed entries 1101 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+DARWIN_METADATA_OK 1102 entries including root, ACLs, flags, birth_ns and mtime_ns
+ASSOC phase=chain-I refreshed=66 learned=0
+INDEX phase=chain-I rows=1119 bytes=262144
+RESOURCE phase=chain-I mode=indexed step=commit ms=5.698 cpu_ms=0.630 read_B=0 write_B=49152 rss_B=427032576 driver_read_B=20480 driver_write_B=1331200
+CHAIN phase=chain-I added=0 watched=68 dirs=66 listed=1097 retained=2 stream_B=122472324 tree=d10ff4178b0347a62aed09e1e2be5722ef282d05aa4def30dad55fb712d54af0
+ADVANCED I
+CHAIN_OK
+--- PASS: TestShadowChain (273.38s)
+      281.34 real        12.52 user        69.06 sys
+           427409408  maximum resident set size
+            15647936  peak memory footprint
