@@ -84,7 +84,7 @@ case "walk", "clone":''')
 edit(strategy,'equal := diff == 0',r'''equal := diff == 0
 if trial:=o.Trial;trial!=nil{
  p:=trial.plan
- fmt.Printf("SHADOW phase=%s mode=%s visited_dirs=%d listed=%d reused_dirs=%d reused_leaves=%d rejected=%t differences=%d sample=%.240q\n",phase,mode,p.visitedDirs,p.listed,p.dirs,p.files,trial.rejected,diff,bad)
+ fmt.Printf("SHADOW phase=%s mode=%s visited_dirs=%d listed=%d reused_dirs=%d reused_leaves=%d rejected=%t differences=%d sample=%.240s\n",phase,mode,p.visitedDirs,p.listed,p.dirs,p.files,trial.rejected,diff,fmt.Sprint(bad))
  if strings.HasPrefix(mode,"omit-"){
   if mode=="omit-delta" && (!trial.rejected||diff==0){t.Error("failed negative control")}
   return
@@ -103,3 +103,5 @@ edit(check,'report = []','''for phase in expected:
         for mode in ("indexed","neighborhood"):
             assert len([line for line in log.splitlines() if line.startswith(f"SHADOW phase={phase} mode={mode} ") and "rejected=false differences=0 " in line])==1
     report = []''')
+edit(strategy,'if mutation || phase == "split"','if mutation || phase == "challenge" || phase == "split"')
+edit(check,'if case in ("split","smoke","parallel-10000"','if case in ("challenge","split","smoke","parallel-10000"')

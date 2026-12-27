@@ -24,7 +24,7 @@ def phases(case):
     if case in groups:
         prefix, suffixes = groups[case]
         return [prefix + "-" + suffix for suffix in suffixes.split()]
-    if not re.fullmatch(r"mutation-fuzz-[0-9]+|parallel-(10000|100000|2000000)|legacy-(pilot|minimal|metadata|mixed|append|large)|scale-(100000|500000|10000000(-paced)?)|volume-(short|long)(-warm)?|split|smoke", case):
+    if not re.fullmatch(r"mutation-fuzz-[0-9]+|parallel-(10000|100000|2000000)|legacy-(pilot|minimal|metadata|mixed|append|large)|scale-(100000|500000|10000000(-paced)?)|volume-(short|long)(-warm)?|challenge|split|smoke", case):
         raise ValueError(case)
     return [case]
 

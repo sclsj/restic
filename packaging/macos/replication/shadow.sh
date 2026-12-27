@@ -30,6 +30,16 @@ if ! sudo -n launchctl print system/com.apple.backupd >/dev/null; then
 fi
 sudo -n launchctl kickstart system/com.apple.backupd
 profiles="$PWD/fixtures/packaging/macos/profiles"
+if [[ "$SCENARIO" = challenge ]]; then
+  python3 - "$profiles/native_matrix.py" <<'PY'
+import sys
+from pathlib import Path
+p=Path(sys.argv[1])
+anchor='    elif name=="smoke":'
+assert p.read_text().count(anchor)==1
+p.write_text(p.read_text().replace(anchor,'    elif name=="challenge":exec(Path(os.environ["CHALLENGE"]).read_text())\n'+anchor))
+PY
+fi
 if [[ "$SCENARIO" = split ]]; then
   sed -i '' '/^    elif name=="locality":/i\
     elif name=="split":exec(Path(os.environ["SPLIT_SCRIPT"]).read_text())
@@ -49,7 +59,7 @@ esac
 label="$SCENARIO"
 if [[ "$scale" == control && "$driver" == run.py ]]; then label="control-$SCENARIO"; fi
 py="$(command -v python3)"
-sudo -n env SPLIT_SCRIPT="$PWD/candidate/packaging/macos/replication/split.py" RESTIC_EPHEMERAL_MAC=1 GITHUB_ACTIONS=true RUNNER_TEMP="$RUNNER_TEMP" \
+sudo -n env CHALLENGE="$PWD/candidate/packaging/macos/replication/challenge.py" SPLIT_SCRIPT="$PWD/candidate/packaging/macos/replication/split.py" RESTIC_EPHEMERAL_MAC=1 GITHUB_ACTIONS=true RUNNER_TEMP="$RUNNER_TEMP" \
   STRATEGIES=walk+indexed+neighborhood GOMEMLIMIT=3GiB SCENARIO="$label" MEASURED_SCALE="$scale" \
   NATIVE_RUN=1 MEASURED_MINUTES=330 MATRIX_PYTHON="$py" \
   MATRIX_VERIFY="$PWD/candidate/packaging/macos/check-darwin-metadata.py" \
