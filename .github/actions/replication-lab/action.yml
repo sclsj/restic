@@ -1,0 +1,74 @@
+name: Run one synthetic APFS comparison
+description: Run a pinned fixture on an ephemeral ARM64 Mac and retain evidence on failure.
+inputs:
+  scenario:
+    required: true
+    description: Test case
+  runner-label:
+    required: true
+    description: OS label for artifacts
+runs:
+  using: composite
+  steps:
+    - uses: actions/checkout@v4
+      with:
+        ref: 7c7a0a6adc796738d3608e971a39f3c2ff2c8358
+        path: fixtures
+        persist-credentials: false
+        sparse-checkout: |
+          internal/archiver
+          packaging/macos
+    - uses: actions/setup-go@v5
+      with:
+        go-version-file: candidate/go.mod
+        cache-dependency-path: candidate/go.sum
+    - uses: actions/setup-python@v5
+      with:
+        python-version: '3.13'
+    - name: Compare frozen sources and retain the forced publication check
+      shell: bash
+      env:
+        CANDIDATE: ${{ github.sha }}
+        FIXTURES: 7c7a0a6adc796738d3608e971a39f3c2ff2c8358
+        SCENARIO: ${{ inputs.scenario }}
+        MACOSX_DEPLOYMENT_TARGET: "12.0"
+        CGO_ENABLED: "1"
+      run: |
+        set -euo pipefail
+        test "$RUNNER_ENVIRONMENT" = github-hosted
+        test "$GITHUB_REF" = refs/heads/test/apfs-replication-overnight-20261227
+        test "$GITHUB_REPOSITORY" = sclsj/restic
+        test "$RUNNER_OS/$RUNNER_ARCH" = macOS/ARM64
+        mkdir -p "$RUNNER_TEMP/native-results"
+        lab=candidate/packaging/macos/replication
+        printf '%s\n' "$SCENARIO" >"$RUNNER_TEMP/native-results/scenario.txt"
+        if [[ "$SCENARIO" == coverage ]]; then
+          clang -Wall -Wextra -O2 "$lab/io.c" -o "$RUNNER_TEMP/darwin-io"
+          cp "$lab/coverage.py" "$lab/chain.py"
+          export SCENARIO=chain
+        fi
+        bash "$lab/shadow.sh"
+    - name: Save completed and partial results
+      if: always()
+      shell: bash
+      env:
+        CASE_NAME: ${{ inputs.scenario }}
+      run: |
+        out="$RUNNER_TEMP/native-results"
+        mkdir -p "$out"
+        sudo -n chown -R "$(id -u):$(id -g)" "$out"
+        {
+          echo "### $CASE_NAME at $GITHUB_SHA"
+          echo '~~~'
+          if test -f "$out/result.log"; then
+            grep -E '^(OBSERVED |CHAIN|INDEX |WITNESSES |COUNTS |UNSUPPORTED |SHADOW |RESULT |FINISHED |RESTORE |FALLBACK |RESTART_OK|FAIL|--- FAIL)' "$out/result.log" | cut -c1-230 | tail -90 || true
+          fi
+          echo '~~~'
+        } >> "$GITHUB_STEP_SUMMARY"
+    - uses: actions/upload-artifact@v4
+      if: always()
+      with:
+        name: ${{ inputs.runner-label }}-${{ inputs.scenario }}-${{ github.run_attempt }}
+        path: ${{ runner.temp }}/native-results/
+        if-no-files-found: error
+        retention-days: 30

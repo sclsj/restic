@@ -1,7 +1,7 @@
 """Only run in an ephemeral checkout AFTER building the unmodified restore CLI."""
 from pathlib import Path
 import os,shutil
-assert os.environ['RUNNER_ENVIRONMENT']=='github-hosted' and os.environ['GITHUB_REF']=='refs/heads/test/apfs-replication-shadow-20261227'
+assert os.environ['RUNNER_ENVIRONMENT']=='github-hosted' and os.environ['GITHUB_REF']=='refs/heads/test/apfs-replication-overnight-20261227'
 src=Path("packaging/macos/replication")
 pkg=Path("internal/archiver")
 shutil.copy(src/"shadow.go.txt",pkg/"shadow_lab_darwin.go")

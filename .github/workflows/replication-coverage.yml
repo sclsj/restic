@@ -1,0 +1,27 @@
+name: APFS extended mutations and historical witnesses
+on:
+  push:
+    branches: [test/apfs-replication-overnight-20261227]
+    paths: [.github/workflows/replication-coverage.yml, packaging/macos/replication/io.c, packaging/macos/replication/coverage.py]
+permissions:
+  contents: read
+jobs:
+  compare:
+    if: github.repository == 'sclsj/restic'
+    name: ${{ matrix.scenario }} / ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-26]
+        scenario: [coverage, mutation-fuzz-9127]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: candidate
+          persist-credentials: false
+      - uses: ./candidate/.github/actions/replication-lab
+        with:
+          scenario: ${{ matrix.scenario }}
+          runner-label: ${{ matrix.os }}
