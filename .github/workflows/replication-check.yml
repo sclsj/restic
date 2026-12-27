@@ -34,7 +34,9 @@ jobs:
       - if: runner.os == 'macOS'
         run: |
           set -eo pipefail
-          REPLICATION_OWNER_COST=hosted go test -v -count=1 -run '^TestReplicationOwnerCost 2>&1 | tee "$RUNNER_TEMP/check.log"
+          REPLICATION_OWNER_COST=hosted go test -v -count=1 -run '^TestReplicationOwnerCost$' ./internal/apfs 2>&1 | tee "$RUNNER_TEMP/owner.log"
+          go test -v -count=1 -run '^TestReplicationSilentEvidenceModel$' ./internal/archiver 2>&1 | tee "$RUNNER_TEMP/silence.log"
+          bash packaging/macos/replication/check.sh 2>&1 | tee "$RUNNER_TEMP/check.log"
       - if: runner.os == 'Linux'
         run: |
           set -eo pipefail
@@ -50,31 +52,3 @@ jobs:
             ${{ runner.temp }}/check.log
             ${{ runner.temp }}/owner.log
             ${{ runner.temp }}/silence.log
- ./internal/apfs 2>&1 | tee "$RUNNER_TEMP/owner.log"
-          go test -v -count=1 -run '^TestReplicationSilentEvidenceModel 2>&1 | tee "$RUNNER_TEMP/check.log"
-      - if: runner.os == 'Linux'
-        run: |
-          set -eo pipefail
-          {
-            go test -race -count=1 -run '^(TestReplication|TestNative|TestAuthenticatedAPFSDiffBaseline)' ./internal/apfs ./internal/archiver ./cmd/restic ./internal/repository
-            GOOS=darwin GOARCH=arm64 CGO_ENABLED=0 go build -o "$RUNNER_TEMP/nocgo" ./cmd/restic
-          } 2>&1 | tee "$RUNNER_TEMP/check.log"
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: check-${{ matrix.os }}
-          path: ${{ runner.temp }}/check.log
- ./internal/archiver 2>&1 | tee "$RUNNER_TEMP/silence.log"
-          bash packaging/macos/replication/check.sh 2>&1 | tee "$RUNNER_TEMP/check.log"
-      - if: runner.os == 'Linux'
-        run: |
-          set -eo pipefail
-          {
-            go test -race -count=1 -run '^(TestReplication|TestNative|TestAuthenticatedAPFSDiffBaseline)' ./internal/apfs ./internal/archiver ./cmd/restic ./internal/repository
-            GOOS=darwin GOARCH=arm64 CGO_ENABLED=0 go build -o "$RUNNER_TEMP/nocgo" ./cmd/restic
-          } 2>&1 | tee "$RUNNER_TEMP/check.log"
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: check-${{ matrix.os }}
-          path: ${{ runner.temp }}/check.log
