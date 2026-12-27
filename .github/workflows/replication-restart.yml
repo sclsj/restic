@@ -1,0 +1,27 @@
+name: APFS replication publication and restart
+on:
+  push:
+    branches: [test/apfs-replication-stable3-20261227]
+    paths: [.github/workflows/replication-restart.yml, packaging/macos/replication/restart.sh]
+permissions:
+  contents: read
+jobs:
+  restart:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Inject failures in a disposable build only
+        run: |
+          set -eo pipefail
+          bash packaging/macos/replication/restart.sh 2>&1 | tee "$RUNNER_TEMP/restart.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: restart-log
+          path: ${{ runner.temp }}/restart.log
