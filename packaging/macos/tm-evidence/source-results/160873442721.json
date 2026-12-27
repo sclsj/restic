@@ -1,0 +1,83 @@
+{
+  "build": "25G342",
+  "evidence": [
+    "CAPTURE {'LimitingContainerShrink': True, 'Purgeable': True, 'RevertTo': False, 'RootTo': False, 'SnapshotName': 'com.apple.TimeMachine.2026-12-27-001314.local', 'SnapshotUUID': '9FEDC18A-2A90-4054-BBEC-AB866C092D9E', 'SnapshotXID': 9124} wall_s 21.493275667000006",
+    "CAPTURE {'LimitingContainerShrink': True, 'Purgeable': True, 'RevertTo': False, 'RootTo': False, 'SnapshotName': 'com.apple.TimeMachine.2026-12-27-001321.local', 'SnapshotUUID': '12C14B5E-A884-4FC1-817B-B818FF307AED', 'SnapshotXID': 9165} wall_s 4.716739375000003",
+    "CAPTURE {'LimitingContainerShrink': True, 'Purgeable': True, 'RevertTo': False, 'RootTo': False, 'SnapshotName': 'com.apple.TimeMachine.2026-12-27-001334.local', 'SnapshotUUID': 'D7829505-94C8-4ED1-82D1-DB287A1447F0', 'SnapshotXID': 9200} wall_s 12.401302416000007",
+    "PREPARE 0x0 True",
+    "HEADER 052c317c3b000000000000000000000000000000000010000012c14b5ea8844fc1817bb818ff307aedd782950594c84ed182d1db287a1447f0 UUID offsets 25 41",
+    "CHECKSUM 0xceacea78 0xceacea78",
+    "STREAM 1557461 1 wall 0.027123415999994904 cpu 0.007504000000000011 process_rss 38305792",
+    "DECODE 1557461 Counter({7: 50, 9: 42, 8: 24, 10: 14, 5: 1, 6: 1}) Counter({(7, 3): 33, (8, 3): 11, (8, 6): 10, (7, 6): 9, (7, 9): 8, (8, 9): 3}) tail 0",
+    "CATEGORIES 33 11 2 8 unsupported_ops []",
+    "RANGES 41 writes 1548288",
+    "NATIVE_CONTROL 42 wall_s 0.001719624999992675",
+    "PREPARE 0x0 True",
+    "HEADER 052c317c3b00000000000000000000000000000000001000009fedc18a2a904054bbecab866c092d9e12c14b5ea8844fc1817bb818ff307aed UUID offsets 25 41",
+    "CHECKSUM 0x462caf88 0x462caf88",
+    "STREAM 6856216 4 wall 0.025991375000018024 cpu 0.010560000000000014 process_rss 47382528",
+    "DECODE 6856216 Counter({7: 126, 9: 54, 8: 22, 10: 12, 5: 1, 6: 1}) Counter({(7, 3): 62, (7, 9): 29, (7, 6): 19, (8, 3): 12, (8, 6): 10, (7, 5): 8, (7, 12): 8}) tail 0",
+    "CATEGORIES 62 12 7 14 unsupported_ops []",
+    "RANGES 51 writes 6840320",
+    "ID_MISMATCH B 3",
+    "RESOLVE B 4 {'2': 26, 'identity': 1} diagnostic_only",
+    "OWNER ordinary inode 214 previous_private 214 current_private None clone_ids 214 214 same_stat True native False direct_paths True lookup_sid True direct_patch True cached_patch True ranges [(9, 393216, 16384)]",
+    "OWNER base-split inode 218 previous_private 220 current_private None clone_ids 220 220 same_stat True native False direct_paths False lookup_sid False direct_patch False cached_patch True ranges [(9, 393216, 16384)]",
+    "OWNER clone-split inode 225 previous_private 226 current_private None clone_ids 226 226 same_stat True native False direct_paths False lookup_sid False direct_patch False cached_patch True ranges [(9, 393216, 16384)]",
+    "OWNER still-shared inode 231 previous_private 230 current_private 260 clone_ids 230 260 same_stat True native False direct_paths True lookup_sid False direct_patch True cached_patch True ranges [(9, 0, 393216), (9, 393216, 16384), (9, 409600, 638976)]",
+    "OWNER_TOTAL direct 2 requires_prior 2 cached 4"
+  ],
+  "metrics": {
+    "range-replay": {
+      "driver_rw": {
+        "4294967825": [
+          1638400,
+          0
+        ],
+        "4294968153": [
+          0,
+          0
+        ],
+        "4294968186": [
+          0,
+          0
+        ]
+      },
+      "maxrss": 38305792,
+      "process_rw": [
+        1638400,
+        0
+      ],
+      "ru_oublock": 0,
+      "sys_s": 0.004718,
+      "user_s": 0.002842000000000011,
+      "wall_ns": 27160833
+    },
+    "range-replay-baseline": {
+      "driver_rw": {
+        "4294967825": [
+          6885376,
+          0
+        ],
+        "4294968153": [
+          0,
+          0
+        ],
+        "4294968186": [
+          0,
+          0
+        ]
+      },
+      "maxrss": 47382528,
+      "process_rw": [
+        6885376,
+        0
+      ],
+      "ru_oublock": 0,
+      "sys_s": 0.006399999999999989,
+      "user_s": 0.00428400000000001,
+      "wall_ns": 26118917
+    }
+  },
+  "workers": []
+}

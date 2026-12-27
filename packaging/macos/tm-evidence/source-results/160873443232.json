@@ -1,0 +1,75 @@
+{
+  "build": "24H241",
+  "evidence": [
+    "CAPTURE {'LimitingContainerShrink': True, 'Purgeable': True, 'RevertTo': False, 'RootTo': False, 'SnapshotName': 'com.apple.TimeMachine.2026-12-27-001412.local', 'SnapshotUUID': '2D326955-BBBF-48C1-B93F-79AC68BD5CED', 'SnapshotXID': 7495} wall_s 17.173949917",
+    "CAPTURE {'LimitingContainerShrink': True, 'Purgeable': True, 'RevertTo': False, 'RootTo': False, 'SnapshotName': 'com.apple.TimeMachine.2026-12-27-001426.local', 'SnapshotUUID': '775A8614-42C9-4F45-95A4-FAA2E1BC8194', 'SnapshotXID': 7522} wall_s 13.156014541000005",
+    "CAPTURE {'LimitingContainerShrink': True, 'Purgeable': True, 'RevertTo': False, 'RootTo': False, 'SnapshotName': 'com.apple.TimeMachine.2026-12-27-001444.local', 'SnapshotUUID': 'AA6D1B18-9A31-4B8A-87DE-E0DF32035948', 'SnapshotXID': 7556} wall_s 16.475083292000008",
+    "PREPARE 0x0 True",
+    "HEADER 052c317c3b0000000000000000000000000000000000100000775a861442c94f4595a4faa2e1bc8194aa6d1b189a314b8a87dee0df32035948 UUID offsets 25 41",
+    "CHECKSUM 0x4b17fe76 0x4b17fe76",
+    "STREAM 1496712 1 wall 0.012782208000004402 cpu 0.005122000000000015 process_rss 36323328",
+    "DECODE 1496712 Counter({7: 54, 9: 41, 8: 23, 10: 13, 5: 1, 6: 1}) Counter({(7, 3): 37, (8, 3): 11, (8, 6): 9, (7, 6): 9, (7, 9): 8, (8, 9): 3}) tail 0",
+    "CATEGORIES 37 11 2 8 unsupported_ops []",
+    "RANGES 41 writes 1486848",
+    "NATIVE_CONTROL 46 wall_s 0.000592333000000167",
+    "PREPARE 0x0 True",
+    "HEADER 052c317c3b00000000000000000000000000000000001000002d326955bbbf48c1b93f79ac68bd5ced775a861442c94f4595a4faa2e1bc8194 UUID offsets 25 41",
+    "CHECKSUM 0xa55f9bd5 0xa55f9bd5",
+    "STREAM 6865751 4 wall 0.030862833999989903 cpu 0.012802000000000036 process_rss 50495488",
+    "DECODE 6865751 Counter({7: 105, 9: 59, 8: 13, 10: 8, 5: 1, 6: 1}) Counter({(7, 3): 49, (7, 9): 25, (7, 6): 15, (7, 5): 8, (7, 12): 8, (8, 3): 7, (8, 6): 6}) tail 0",
+    "CATEGORIES 49 7 7 10 unsupported_ops []",
+    "RANGES 55 writes 6852608",
+    "ID_MISMATCH B 3",
+    "RESOLVE B 4 {'identity': 1, '2': 26} diagnostic_only",
+    "OWNER ordinary inode 142 previous_private 142 current_private None clone_ids 142 142 same_stat True native False direct_paths True lookup_sid True direct_patch True cached_patch True ranges [(9, 393216, 16384)]",
+    "OWNER base-split inode 146 previous_private 148 current_private None clone_ids 148 148 same_stat True native False direct_paths False lookup_sid False direct_patch False cached_patch True ranges [(9, 393216, 16384)]",
+    "OWNER clone-split inode 153 previous_private 154 current_private None clone_ids 154 154 same_stat True native False direct_paths False lookup_sid False direct_patch False cached_patch True ranges [(9, 393216, 16384)]",
+    "OWNER still-shared inode 159 previous_private 158 current_private 195 clone_ids 158 195 same_stat True native False direct_paths True lookup_sid False direct_patch True cached_patch True ranges [(9, 0, 393216), (9, 393216, 16384), (9, 409600, 638976)]",
+    "OWNER_TOTAL direct 2 requires_prior 2 cached 4"
+  ],
+  "metrics": {
+    "range-replay": {
+      "driver_rw": {
+        "4294967751": [
+          1622016,
+          0
+        ],
+        "4294968084": [
+          0,
+          0
+        ]
+      },
+      "maxrss": 36323328,
+      "process_rw": [
+        1589248,
+        0
+      ],
+      "ru_oublock": 0,
+      "sys_s": 0.0036279999999999923,
+      "user_s": 0.0016320000000000084,
+      "wall_ns": 12911208
+    },
+    "range-replay-baseline": {
+      "driver_rw": {
+        "4294967751": [
+          7090176,
+          0
+        ],
+        "4294968084": [
+          0,
+          0
+        ]
+      },
+      "maxrss": 50495488,
+      "process_rw": [
+        6897664,
+        0
+      ],
+      "ru_oublock": 0,
+      "sys_s": 0.006724000000000008,
+      "user_s": 0.006144999999999998,
+      "wall_ns": 30934958
+    }
+  },
+  "workers": []
+}

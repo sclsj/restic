@@ -1,0 +1,22 @@
+{
+  "build": "25G342",
+  "evidence": [
+    "CAPTURE {'LimitingContainerShrink': True, 'Purgeable': True, 'RevertTo': False, 'RootTo': False, 'SnapshotName': 'com.apple.TimeMachine.2026-12-26-150945.local', 'SnapshotUUID': 'C06B370B-2681-4762-A94B-E0C4DA06B6A3', 'SnapshotXID': 9198} wall_s 27.312350374999994",
+    "UNSUPPORTED name-exchange [Errno 45] Operation not supported",
+    "CAPTURE {'LimitingContainerShrink': True, 'Purgeable': True, 'RevertTo': False, 'RootTo': False, 'SnapshotName': 'com.apple.TimeMachine.2026-12-26-150958.local', 'SnapshotUUID': '57B2EF80-CB44-42C8-9B79-841C4F771DD7', 'SnapshotXID': 9239} wall_s 11.398930957999994",
+    "COUNTS 723 applied 722 sampled_paths 0 Counter({'random': 384, 'map': 64, 'io': 56, 'xattr': 26, 'resize': 24, 'attr': 22, 'name': 21, 'flush': 20, 'perm': 18, 'regrow': 15, 'symlink': 9, 'hardlink': 9, 'owner': 8, 'time': 8, 'copyfile': 8, 'sparse': 7, 'clone': 7, 'restored-mtime': 7, 'flags': 5, 'control': 3, 'acl': 2})",
+    "PREPARE 0x0 True",
+    "HEADER 052c317c3b0000000000000000000000000000000000100000c06b370b26814762a94be0c4da06b6a357b2ef80cb4442c89b79841c4f771dd7 UUID offsets 25 41",
+    "STREAM 17923101 9 wall 0.11527066600000069 cpu 0.020231 process_rss 42876928",
+    "DECODE 17923101 Counter({7: 2018, 9: 835, 8: 613, 10: 376, 12: 78, 5: 1, 2: 1, 6: 1}) Counter({(7, 3): 1092, (7, 9): 357, (7, 6): 313, (8, 3): 290, (8, 6): 281, (7, 4): 251, (8, 9): 19, (8, 4): 15, (8, 5): 4, (8, 12): 4, (7, 5): 3, (7, 12): 2}) tail 0",
+    "RANGES 936 writes 17682432",
+    "NATIVE_CONTROL 1374 wall_s 0.0029849170000062486",
+    "WITNESS control-quiet/data False 1676 False False []",
+    "WITNESS control-gap/data True 1680 False False [(9, 0, 65536)]",
+    "WITNESS sqlite/db-shm True 1685 False False [(9, 0, 32768)]",
+    "WITNESS sqlite/db-wal True 1684 True True [(9, 0, 4096), (9, 4096, 8192), (9, 12288, 4096)]",
+    "WITNESS sparse-punch-0-4096/data True 372 True True [(12, 0, 4096)]"
+  ],
+  "metrics": {},
+  "workers": []
+}

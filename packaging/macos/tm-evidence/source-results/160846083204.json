@@ -1,0 +1,753 @@
+{
+  "build": "24H241",
+  "evidence": [
+    "CAPTURE {'LimitingContainerShrink': True, 'Purgeable': True, 'RevertTo': False, 'RootTo': False, 'SnapshotName': 'com.apple.TimeMachine.2026-12-26-225643.local', 'SnapshotUUID': 'E1F1D2BD-4955-40A6-BC3F-6F81C079CD7E', 'SnapshotXID': 7498} wall_s 18.00165862499999",
+    "CAPTURE {'LimitingContainerShrink': True, 'Purgeable': True, 'RevertTo': False, 'RootTo': False, 'SnapshotName': 'com.apple.TimeMachine.2026-12-26-225645.local', 'SnapshotUUID': 'CEED1A35-CDAD-4A99-AC57-D272AD0FF889', 'SnapshotXID': 7516} wall_s 0.6288781659999927",
+    "CAPTURE {'LimitingContainerShrink': True, 'Purgeable': True, 'RevertTo': False, 'RootTo': False, 'SnapshotName': 'com.apple.TimeMachine.2026-12-26-225656.local', 'SnapshotUUID': 'A5C1BDEE-4822-45DD-BE24-C8FE28F1E2F3', 'SnapshotXID': 7553} wall_s 9.841565334000009",
+    "CAPTURE {'LimitingContainerShrink': True, 'Purgeable': True, 'RevertTo': False, 'RootTo': False, 'SnapshotName': 'com.apple.TimeMachine.2026-12-26-225715.local', 'SnapshotUUID': 'DBC752FD-26E3-4DBD-97E0-955E657F56BB', 'SnapshotXID': 7583} wall_s 17.343972667000003",
+    "PREPARE 0x0 True",
+    "HEADER 052c317c3b0000000000000000000000000000000000100000e1f1d2bd495540a6bc3f6f81c079cd7eceed1a35cdad4a99ac57d272ad0ff889 UUID offsets 25 41",
+    "STREAM 5455 1 wall 0.0070986249999975826 cpu 0.0035199999999999954 process_rss 26476544",
+    "PREPARE 0x0 True",
+    "HEADER 052c317c3b0000000000000000000000000000000000100000e1f1d2bd495540a6bc3f6f81c079cd7eceed1a35cdad4a99ac57d272ad0ff889 UUID offsets 25 41",
+    "CHECKSUM 0x2fafc2de 0x2fafc2de",
+    "STREAM 5455 1 wall 0.0010939170000057175 cpu 0.0009509999999999935 process_rss 26558464",
+    "DECODE 5455 Counter({5: 1, 7: 1, 9: 1, 6: 1}) Counter({(7, 3): 1}) tail 0",
+    "CATEGORIES 1 0 0 0 unsupported_ops []",
+    "RANGES 1 writes 4096",
+    "PAYLOAD unchanged total 5455 by_op {9: 4096, 10: 0, 12: 0}",
+    "RESOLVE A 0 {} diagnostic_only",
+    "RESOLVE B 0 {} diagnostic_only",
+    "CENSUS {'dirs': 1, 'regular': 1} e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "CENSUS {'dirs': 1, 'regular': 1, 'logical_read': 268435456} 86b9012514e05e1e6e028c22c712ce47d9989d996eca971d84b757f54b2af86b",
+    "NATIVE_CONTROL 1 wall_s 0.0003172499999948286",
+    "PREPARE 0x0 True",
+    "HEADER 052c317c3b0000000000000000000000000000000000100000e1f1d2bd495540a6bc3f6f81c079cd7eceed1a35cdad4a99ac57d272ad0ff889 UUID offsets 25 41",
+    "CHECKSUM 0x2fafc2de 0x2fafc2de",
+    "STREAM 5455 1 wall 0.0013142920000035474 cpu 0.0011929999999999996 process_rss 26902528",
+    "FORCED_RANGE_AUDIT {'regular_B': 1, 'B_bytes': 268435456, 'A_bytes': 268435456} []",
+    "PREPARE 0x0 True",
+    "HEADER 052c317c3b0000000000000000000000000000000000100000ceed1a35cdad4a99ac57d272ad0ff889a5c1bdee482245ddbe24c8fe28f1e2f3 UUID offsets 25 41",
+    "STREAM 84126 1 wall 0.0056293330000016795 cpu 0.002242999999999995 process_rss 26148864",
+    "PREPARE 0x0 True",
+    "HEADER 052c317c3b0000000000000000000000000000000000100000ceed1a35cdad4a99ac57d272ad0ff889a5c1bdee482245ddbe24c8fe28f1e2f3 UUID offsets 25 41",
+    "CHECKSUM 0x7c56c590 0x7c56c590",
+    "STREAM 84126 1 wall 0.0022996249999920337 cpu 0.0017169999999999963 process_rss 26689536",
+    "DECODE 84126 Counter({9: 8, 7: 5, 5: 1, 6: 1}) Counter({(7, 3): 5}) tail 0",
+    "CATEGORIES 5 0 0 0 unsupported_ops []",
+    "RANGES 8 writes 81920",
+    "PAYLOAD one-byte total 84126 by_op {9: 81920, 10: 0, 12: 0}",
+    "RESOLVE A 1 {} diagnostic_only",
+    "RESOLVE B 1 {} diagnostic_only",
+    "CENSUS {'dirs': 1, 'regular': 1} e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "CENSUS {'dirs': 1, 'regular': 1, 'logical_read': 268435456} fe995a2e4ee69fe4fd7930d7ccd48c1726e21c60840ab7fab05077d48a9beb43",
+    "NATIVE_CONTROL 5 wall_s 0.00034637499999234933",
+    "PREPARE 0x0 True",
+    "HEADER 052c317c3b0000000000000000000000000000000000100000ceed1a35cdad4a99ac57d272ad0ff889a5c1bdee482245ddbe24c8fe28f1e2f3 UUID offsets 25 41",
+    "CHECKSUM 0x7c56c590 0x7c56c590",
+    "STREAM 84126 1 wall 0.0025292500000091422 cpu 0.0016120000000000023 process_rss 26542080",
+    "FORCED_RANGE_AUDIT {'regular_B': 1, 'B_bytes': 268435456, 'A_bytes': 268435456, 'new_or_changed_regular_ids': 1} []",
+    "PREPARE 0x0 True",
+    "HEADER 052c317c3b0000000000000000000000000000000000100000a5c1bdee482245ddbe24c8fe28f1e2f3dbc752fd26e34dbd97e0955e657f56bb UUID offsets 25 41",
+    "STREAM 67446095 33 wall 0.12154320800001983 cpu 0.025548 process_rss 28835840",
+    "PREPARE 0x0 True",
+    "HEADER 052c317c3b0000000000000000000000000000000000100000a5c1bdee482245ddbe24c8fe28f1e2f3dbc752fd26e34dbd97e0955e657f56bb UUID offsets 25 41",
+    "CHECKSUM 0x3603a780 0x3603a780",
+    "STREAM 67446095 33 wall 0.1264420830000006 cpu 0.039612999999999995 process_rss 41615360",
+    "DECODE 67446095 Counter({9: 111, 7: 45, 8: 13, 10: 10, 5: 1, 6: 1}) Counter({(7, 3): 29, (7, 9): 9, (8, 3): 7, (7, 6): 7, (8, 6): 6}) tail 0",
+    "CATEGORIES 29 7 2 6 unsupported_ops []",
+    "RANGES 29 writes 67436544",
+    "PAYLOAD 64MiB total 67446095 by_op {9: 67436544, 10: 188416, 12: 0}",
+    "ID_MISMATCH A 3",
+    "RESOLVE A 1 {'identity': 1, '2': 20} diagnostic_only",
+    "ID_MISMATCH B 3",
+    "RESOLVE B 1 {'identity': 1, '2': 18} diagnostic_only",
+    "CENSUS {'dirs': 1, 'regular': 1} e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "CENSUS {'dirs': 1, 'regular': 1, 'logical_read': 268435456} 9fe7c753c7ce34c23e4fb233408b48dd643345eb5e0ca13edf82e7c2a8153faa",
+    "NATIVE_CONTROL 35 wall_s 0.00033037500000432374",
+    "PREPARE 0x0 True",
+    "HEADER 052c317c3b0000000000000000000000000000000000100000a5c1bdee482245ddbe24c8fe28f1e2f3dbc752fd26e34dbd97e0955e657f56bb UUID offsets 25 41",
+    "CHECKSUM 0x3603a780 0x3603a780",
+    "STREAM 67446095 33 wall 0.0658685410000146 cpu 0.041924 process_rss 41615360",
+    "FORCED_RANGE_AUDIT {'regular_B': 1, 'B_bytes': 268435456, 'A_bytes': 268435456, 'new_or_changed_regular_ids': 1} []"
+  ],
+  "metrics": {
+    "64MiB-drain": {
+      "driver_rw": {
+        "4294967741": [
+          67440640,
+          16384
+        ],
+        "4294968095": [
+          0,
+          0
+        ]
+      },
+      "maxrss": 28835840,
+      "process_rw": [
+        67440640,
+        0
+      ],
+      "ru_oublock": 0,
+      "sys_s": 0.010037,
+      "user_s": 0.015594000000000004,
+      "wall_ns": 121677625
+    },
+    "64MiB-forced-range-census": {
+      "driver_rw": {
+        "4294967741": [
+          537231360,
+          634880
+        ],
+        "4294968095": [
+          0,
+          0
+        ]
+      },
+      "maxrss": 41680896,
+      "process_rw": [
+        536870912,
+        0
+      ],
+      "ru_oublock": 0,
+      "sys_s": 0.11799899999999998,
+      "user_s": 0.014334,
+      "wall_ns": 234836917
+    },
+    "64MiB-index": {
+      "driver_rw": {
+        "4294967741": [
+          67457024,
+          0
+        ],
+        "4294968095": [
+          0,
+          0
+        ]
+      },
+      "maxrss": 41615360,
+      "process_rw": [
+        67436544,
+        0
+      ],
+      "ru_oublock": 0,
+      "sys_s": 0.013804999999999998,
+      "user_s": 0.025849000000000004,
+      "wall_ns": 126479167
+    },
+    "64MiB-lookup-A": {
+      "driver_rw": {
+        "4294967741": [
+          4096,
+          0
+        ],
+        "4294968095": [
+          0,
+          0
+        ]
+      },
+      "maxrss": 41680896,
+      "process_rw": [
+        0,
+        0
+      ],
+      "ru_oublock": 0,
+      "sys_s": 0.0016259999999999955,
+      "user_s": 0.0030919999999999975,
+      "wall_ns": 4725000
+    },
+    "64MiB-lookup-B": {
+      "driver_rw": {
+        "4294967741": [
+          24576,
+          0
+        ],
+        "4294968095": [
+          0,
+          0
+        ]
+      },
+      "maxrss": 41730048,
+      "process_rw": [
+        0,
+        0
+      ],
+      "ru_oublock": 0,
+      "sys_s": 0.0008890000000000009,
+      "user_s": 0.0019389999999999963,
+      "wall_ns": 2823084
+    },
+    "64MiB-native": {
+      "driver_rw": {
+        "4294967741": [
+          45056,
+          0
+        ],
+        "4294968095": [
+          0,
+          0
+        ]
+      },
+      "maxrss": 22282240,
+      "process_rw": [
+        0,
+        0
+      ],
+      "ru_oublock": 0,
+      "sys_s": 0.00025500000000000175,
+      "user_s": 0.00010999999999999899,
+      "wall_ns": 359459
+    },
+    "64MiB-replay": {
+      "driver_rw": {
+        "4294967741": [
+          67457024,
+          0
+        ],
+        "4294968095": [
+          0,
+          0
+        ]
+      },
+      "maxrss": 41615360,
+      "process_rw": [
+        67436544,
+        0
+      ],
+      "ru_oublock": 0,
+      "sys_s": 0.014005,
+      "user_s": 0.028002,
+      "wall_ns": 65944667
+    },
+    "64MiB-reread": {
+      "driver_rw": {
+        "4294967741": [
+          268484608,
+          0
+        ],
+        "4294968095": [
+          0,
+          0
+        ]
+      },
+      "maxrss": 28672000,
+      "process_rw": [
+        268435456,
+        0
+      ],
+      "ru_oublock": 0,
+      "sys_s": 0.03826,
+      "user_s": 0.130437,
+      "wall_ns": 191115708
+    },
+    "64MiB-walk": {
+      "driver_rw": {
+        "4294967741": [
+          8192,
+          0
+        ],
+        "4294968095": [
+          0,
+          0
+        ]
+      },
+      "maxrss": 22626304,
+      "process_rw": [
+        0,
+        0
+      ],
+      "ru_oublock": 0,
+      "sys_s": 0.00024099999999999816,
+      "user_s": 0.00021000000000000185,
+      "wall_ns": 438417
+    },
+    "one-byte-drain": {
+      "driver_rw": {
+        "4294967741": [
+          184320,
+          0
+        ],
+        "4294968095": [
+          0,
+          0
+        ]
+      },
+      "maxrss": 26148864,
+      "process_rw": [
+        102400,
+        0
+      ],
+      "ru_oublock": 0,
+      "sys_s": 0.002044999999999998,
+      "user_s": 0.00028100000000000347,
+      "wall_ns": 5709334
+    },
+    "one-byte-forced-range-census": {
+      "driver_rw": {
+        "4294967741": [
+          539164672,
+          0
+        ],
+        "4294968095": [
+          0,
+          0
+        ]
+      },
+      "maxrss": 35274752,
+      "process_rw": [
+        536870912,
+        0
+      ],
+      "ru_oublock": 0,
+      "sys_s": 0.10763500000000001,
+      "user_s": 0.015248999999999999,
+      "wall_ns": 199184583
+    },
+    "one-byte-index": {
+      "driver_rw": {
+        "4294967741": [
+          81920,
+          20480
+        ],
+        "4294968095": [
+          0,
+          0
+        ]
+      },
+      "maxrss": 26689536,
+      "process_rw": [
+        81920,
+        0
+      ],
+      "ru_oublock": 0,
+      "sys_s": 0.0014850000000000002,
+      "user_s": 0.0002710000000000004,
+      "wall_ns": 2329875
+    },
+    "one-byte-lookup-A": {
+      "driver_rw": {
+        "4294967741": [
+          0,
+          0
+        ],
+        "4294968095": [
+          0,
+          0
+        ]
+      },
+      "maxrss": 26804224,
+      "process_rw": [
+        0,
+        0
+      ],
+      "ru_oublock": 0,
+      "sys_s": 0.000336999999999997,
+      "user_s": 0.0006940000000000002,
+      "wall_ns": 1025542
+    },
+    "one-byte-lookup-B": {
+      "driver_rw": {
+        "4294967741": [
+          0,
+          8192
+        ],
+        "4294968095": [
+          0,
+          0
+        ]
+      },
+      "maxrss": 26836992,
+      "process_rw": [
+        0,
+        0
+      ],
+      "ru_oublock": 0,
+      "sys_s": 0.000341000000000001,
+      "user_s": 0.0005549999999999999,
+      "wall_ns": 892750
+    },
+    "one-byte-native": {
+      "driver_rw": {
+        "4294967741": [
+          77824,
+          0
+        ],
+        "4294968095": [
+          0,
+          0
+        ]
+      },
+      "maxrss": 22462464,
+      "process_rw": [
+        0,
+        0
+      ],
+      "ru_oublock": 0,
+      "sys_s": 0.0002570000000000003,
+      "user_s": 0.00012199999999999711,
+      "wall_ns": 376791
+    },
+    "one-byte-replay": {
+      "driver_rw": {
+        "4294967741": [
+          81920,
+          0
+        ],
+        "4294968095": [
+          0,
+          0
+        ]
+      },
+      "maxrss": 26542080,
+      "process_rw": [
+        81920,
+        0
+      ],
+      "ru_oublock": 0,
+      "sys_s": 0.0012969999999999995,
+      "user_s": 0.0003820000000000004,
+      "wall_ns": 2591042
+    },
+    "one-byte-reread": {
+      "driver_rw": {
+        "4294967741": [
+          268578816,
+          0
+        ],
+        "4294968095": [
+          0,
+          0
+        ]
+      },
+      "maxrss": 28606464,
+      "process_rw": [
+        268435456,
+        0
+      ],
+      "ru_oublock": 0,
+      "sys_s": 0.041864,
+      "user_s": 0.13518799999999997,
+      "wall_ns": 195768458
+    },
+    "one-byte-walk": {
+      "driver_rw": {
+        "4294967741": [
+          0,
+          0
+        ],
+        "4294968095": [
+          0,
+          0
+        ]
+      },
+      "maxrss": 22347776,
+      "process_rw": [
+        0,
+        0
+      ],
+      "ru_oublock": 0,
+      "sys_s": 0.00031100000000000225,
+      "user_s": 0.00022199999999999998,
+      "wall_ns": 521459
+    },
+    "unchanged-drain": {
+      "driver_rw": {
+        "4294967741": [
+          139264,
+          413696
+        ],
+        "4294968095": [
+          0,
+          0
+        ]
+      },
+      "maxrss": 26476544,
+      "process_rw": [
+        106496,
+        0
+      ],
+      "ru_oublock": 0,
+      "sys_s": 0.0031340000000000014,
+      "user_s": 0.0005059999999999995,
+      "wall_ns": 7213958
+    },
+    "unchanged-forced-range-census": {
+      "driver_rw": {
+        "4294967741": [
+          537497600,
+          16384
+        ],
+        "4294968095": [
+          0,
+          0
+        ]
+      },
+      "maxrss": 33488896,
+      "process_rw": [
+        536870912,
+        0
+      ],
+      "ru_oublock": 0,
+      "sys_s": 0.12822599999999998,
+      "user_s": 0.017018,
+      "wall_ns": 386234666
+    },
+    "unchanged-index": {
+      "driver_rw": {
+        "4294967741": [
+          20480,
+          0
+        ],
+        "4294968095": [
+          0,
+          0
+        ]
+      },
+      "maxrss": 26558464,
+      "process_rw": [
+        4096,
+        0
+      ],
+      "ru_oublock": 0,
+      "sys_s": 0.0008120000000000002,
+      "user_s": 0.00017099999999999754,
+      "wall_ns": 1120208
+    },
+    "unchanged-lookup-A": {
+      "driver_rw": {
+        "4294967741": [
+          0,
+          0
+        ],
+        "4294968095": [
+          0,
+          0
+        ]
+      },
+      "maxrss": 26673152,
+      "process_rw": [
+        0,
+        0
+      ],
+      "ru_oublock": 0,
+      "sys_s": 0.00018299999999999914,
+      "user_s": 0.00035099999999999715,
+      "wall_ns": 529375
+    },
+    "unchanged-lookup-B": {
+      "driver_rw": {
+        "4294967741": [
+          0,
+          0
+        ],
+        "4294968095": [
+          0,
+          0
+        ]
+      },
+      "maxrss": 26673152,
+      "process_rw": [
+        0,
+        0
+      ],
+      "ru_oublock": 0,
+      "sys_s": 0.00018699999999999967,
+      "user_s": 0.00018900000000000167,
+      "wall_ns": 372750
+    },
+    "unchanged-native": {
+      "driver_rw": {
+        "4294967741": [
+          16384,
+          0
+        ],
+        "4294968095": [
+          0,
+          0
+        ]
+      },
+      "maxrss": 22380544,
+      "process_rw": [
+        0,
+        0
+      ],
+      "ru_oublock": 0,
+      "sys_s": 0.0002580000000000013,
+      "user_s": 0.00010299999999999893,
+      "wall_ns": 354542
+    },
+    "unchanged-replay": {
+      "driver_rw": {
+        "4294967741": [
+          4096,
+          0
+        ],
+        "4294968095": [
+          0,
+          0
+        ]
+      },
+      "maxrss": 26902528,
+      "process_rw": [
+        4096,
+        0
+      ],
+      "ru_oublock": 0,
+      "sys_s": 0.0010550000000000004,
+      "user_s": 0.00017000000000000348,
+      "wall_ns": 1340834
+    },
+    "unchanged-reread": {
+      "driver_rw": {
+        "4294967741": [
+          268484608,
+          135168
+        ],
+        "4294968095": [
+          0,
+          0
+        ]
+      },
+      "maxrss": 28606464,
+      "process_rw": [
+        268435456,
+        0
+      ],
+      "ru_oublock": 0,
+      "sys_s": 0.083266,
+      "user_s": 0.15878299999999998,
+      "wall_ns": 359799250
+    },
+    "unchanged-walk": {
+      "driver_rw": {
+        "4294967741": [
+          0,
+          4096
+        ],
+        "4294968095": [
+          0,
+          0
+        ]
+      },
+      "maxrss": 22593536,
+      "process_rw": [
+        0,
+        0
+      ],
+      "ru_oublock": 0,
+      "sys_s": 0.0001449999999999993,
+      "user_s": 0.00011300000000000199,
+      "wall_ns": 251833
+    }
+  },
+  "workers": [
+    {
+      "action": "drain",
+      "scenario": "unchanged",
+      "seconds": 0.4662,
+      "space": "space {'APFSVolumeDiskUsed': None, 'VolumeUsedSpace': None, 'FreeSpace': 0, 'APFSContainerFree': 47119749120} {'APFSVolumeDiskUsed': None, 'VolumeUsedSpace': None, 'FreeSpace': 0, 'APFSContainerFree': 47118524416}"
+    },
+    {
+      "action": "index",
+      "scenario": "unchanged",
+      "seconds": 0.7688,
+      "space": "space {'APFSVolumeDiskUsed': None, 'VolumeUsedSpace': None, 'FreeSpace': 0, 'APFSContainerFree': 47118524416} {'APFSVolumeDiskUsed': None, 'VolumeUsedSpace': None, 'FreeSpace': 0, 'APFSContainerFree': 47118499840}"
+    },
+    {
+      "action": "walk",
+      "scenario": "unchanged",
+      "seconds": 0.4777,
+      "space": "space {'APFSVolumeDiskUsed': None, 'VolumeUsedSpace': None, 'FreeSpace': 0, 'APFSContainerFree': 47118491648} {'APFSVolumeDiskUsed': None, 'VolumeUsedSpace': None, 'FreeSpace': 0, 'APFSContainerFree': 47118381056}"
+    },
+    {
+      "action": "reread",
+      "scenario": "unchanged",
+      "seconds": 0.7873,
+      "space": "space {'APFSVolumeDiskUsed': None, 'VolumeUsedSpace': None, 'FreeSpace': 0, 'APFSContainerFree': 47118368768} {'APFSVolumeDiskUsed': None, 'VolumeUsedSpace': None, 'FreeSpace': 0, 'APFSContainerFree': 47118213120}"
+    },
+    {
+      "action": "native",
+      "scenario": "unchanged",
+      "seconds": 0.3375,
+      "space": "space {'APFSVolumeDiskUsed': None, 'VolumeUsedSpace': None, 'FreeSpace': 0, 'APFSContainerFree': 47118180352} {'APFSVolumeDiskUsed': None, 'VolumeUsedSpace': None, 'FreeSpace': 0, 'APFSContainerFree': 47117320192}"
+    },
+    {
+      "action": "audit",
+      "scenario": "unchanged",
+      "seconds": 1.0692,
+      "space": "space {'APFSVolumeDiskUsed': None, 'VolumeUsedSpace': None, 'FreeSpace': 0, 'APFSContainerFree': 47111675904} {'APFSVolumeDiskUsed': None, 'VolumeUsedSpace': None, 'FreeSpace': 0, 'APFSContainerFree': 47111471104}"
+    },
+    {
+      "action": "drain",
+      "scenario": "one-byte",
+      "seconds": 0.5,
+      "space": "space {'APFSVolumeDiskUsed': None, 'VolumeUsedSpace': None, 'FreeSpace': 0, 'APFSContainerFree': 47111471104} {'APFSVolumeDiskUsed': None, 'VolumeUsedSpace': None, 'FreeSpace': 0, 'APFSContainerFree': 47111471104}"
+    },
+    {
+      "action": "index",
+      "scenario": "one-byte",
+      "seconds": 0.6542,
+      "space": "space {'APFSVolumeDiskUsed': None, 'VolumeUsedSpace': None, 'FreeSpace': 0, 'APFSContainerFree': 47111471104} {'APFSVolumeDiskUsed': None, 'VolumeUsedSpace': None, 'FreeSpace': 0, 'APFSContainerFree': 47111110656}"
+    },
+    {
+      "action": "walk",
+      "scenario": "one-byte",
+      "seconds": 0.5423,
+      "space": "space {'APFSVolumeDiskUsed': None, 'VolumeUsedSpace': None, 'FreeSpace': 0, 'APFSContainerFree': 47111094272} {'APFSVolumeDiskUsed': None, 'VolumeUsedSpace': None, 'FreeSpace': 0, 'APFSContainerFree': 47110316032}"
+    },
+    {
+      "action": "reread",
+      "scenario": "one-byte",
+      "seconds": 0.7016,
+      "space": "space {'APFSVolumeDiskUsed': None, 'VolumeUsedSpace': None, 'FreeSpace': 0, 'APFSContainerFree': 47110316032} {'APFSVolumeDiskUsed': None, 'VolumeUsedSpace': None, 'FreeSpace': 0, 'APFSContainerFree': 47110316032}"
+    },
+    {
+      "action": "native",
+      "scenario": "one-byte",
+      "seconds": 0.4138,
+      "space": "space {'APFSVolumeDiskUsed': None, 'VolumeUsedSpace': None, 'FreeSpace': 0, 'APFSContainerFree': 47110316032} {'APFSVolumeDiskUsed': None, 'VolumeUsedSpace': None, 'FreeSpace': 0, 'APFSContainerFree': 47110316032}"
+    },
+    {
+      "action": "audit",
+      "scenario": "one-byte",
+      "seconds": 1.0216,
+      "space": "space {'APFSVolumeDiskUsed': None, 'VolumeUsedSpace': None, 'FreeSpace': 0, 'APFSContainerFree': 47110316032} {'APFSVolumeDiskUsed': None, 'VolumeUsedSpace': None, 'FreeSpace': 0, 'APFSContainerFree': 47110316032}"
+    },
+    {
+      "action": "drain",
+      "scenario": "64MiB",
+      "seconds": 0.6026,
+      "space": "space {'APFSVolumeDiskUsed': None, 'VolumeUsedSpace': None, 'FreeSpace': 0, 'APFSContainerFree': 47110316032} {'APFSVolumeDiskUsed': None, 'VolumeUsedSpace': None, 'FreeSpace': 0, 'APFSContainerFree': 47110299648}"
+    },
+    {
+      "action": "index",
+      "scenario": "64MiB",
+      "seconds": 0.8811,
+      "space": "space {'APFSVolumeDiskUsed': None, 'VolumeUsedSpace': None, 'FreeSpace': 0, 'APFSContainerFree': 47110299648} {'APFSVolumeDiskUsed': None, 'VolumeUsedSpace': None, 'FreeSpace': 0, 'APFSContainerFree': 47110299648}"
+    },
+    {
+      "action": "walk",
+      "scenario": "64MiB",
+      "seconds": 0.453,
+      "space": "space {'APFSVolumeDiskUsed': None, 'VolumeUsedSpace': None, 'FreeSpace': 0, 'APFSContainerFree': 47110299648} {'APFSVolumeDiskUsed': None, 'VolumeUsedSpace': None, 'FreeSpace': 0, 'APFSContainerFree': 47110299648}"
+    },
+    {
+      "action": "reread",
+      "scenario": "64MiB",
+      "seconds": 0.7048,
+      "space": "space {'APFSVolumeDiskUsed': None, 'VolumeUsedSpace': None, 'FreeSpace': 0, 'APFSContainerFree': 47110299648} {'APFSVolumeDiskUsed': None, 'VolumeUsedSpace': None, 'FreeSpace': 0, 'APFSContainerFree': 47110299648}"
+    },
+    {
+      "action": "native",
+      "scenario": "64MiB",
+      "seconds": 0.411,
+      "space": "space {'APFSVolumeDiskUsed': None, 'VolumeUsedSpace': None, 'FreeSpace': 0, 'APFSContainerFree': 47110299648} {'APFSVolumeDiskUsed': None, 'VolumeUsedSpace': None, 'FreeSpace': 0, 'APFSContainerFree': 47110299648}"
+    },
+    {
+      "action": "audit",
+      "scenario": "64MiB",
+      "seconds": 1.0283,
+      "space": "space {'APFSVolumeDiskUsed': None, 'VolumeUsedSpace': None, 'FreeSpace': 0, 'APFSContainerFree': 47110299648} {'APFSVolumeDiskUsed': None, 'VolumeUsedSpace': None, 'FreeSpace': 0, 'APFSContainerFree': 47109570560}"
+    }
+  ]
+}

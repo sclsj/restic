@@ -1,0 +1,142 @@
+{
+  "build": "24H241",
+  "evidence": [
+    "CAPTURE {'LimitingContainerShrink': True, 'Purgeable': True, 'RevertTo': False, 'RootTo': False, 'SnapshotName': 'com.apple.TimeMachine.2026-12-26-190818.local', 'SnapshotUUID': 'B7F80448-9CC0-4D71-A186-8891DFFF6041', 'SnapshotXID': 7555} wall_s 20.31714425",
+    "UNSUPPORTED name-exchange [Errno 45] Operation not supported",
+    "CAPTURE {'LimitingContainerShrink': True, 'Purgeable': True, 'RevertTo': False, 'RootTo': False, 'SnapshotName': 'com.apple.TimeMachine.2026-12-26-190822.local', 'SnapshotUUID': '4AA86B93-CDDD-43CE-BA43-8FAB8E024254', 'SnapshotXID': 7609} wall_s 2.2831116249999894",
+    "COUNTS 723 applied 722 sampled_paths 0 Counter({'random': 384, 'map': 64, 'io': 56, 'xattr': 26, 'resize': 24, 'attr': 22, 'name': 21, 'flush': 20, 'perm': 18, 'regrow': 15, 'symlink': 9, 'hardlink': 9, 'owner': 8, 'time': 8, 'copyfile': 8, 'sparse': 7, 'clone': 7, 'restored-mtime': 7, 'flags': 5, 'control': 3, 'acl': 2})",
+    "PREPARE 0x0 True",
+    "HEADER 052c317c3b0000000000000000000000000000000000100000b7f804489cc04d71a1868891dfff60414aa86b93cddd43ceba438fab8e024254 UUID offsets 25 41",
+    "CHECKSUM 0x16abc7ef 0x16abc7ef",
+    "STREAM 17053654 9 wall 0.14479537500000106 cpu 0.04440299999999997 process_rss 57917440",
+    "DECODE 17053654 Counter({7: 1856, 9: 792, 8: 601, 10: 380, 12: 77, 5: 1, 2: 1, 6: 1}) Counter({(7, 3): 1027, (7, 9): 315, (7, 6): 294, (8, 3): 286, (8, 6): 280, (7, 4): 215, (8, 9): 20, (8, 4): 7, (8, 5): 4, (8, 12): 4, (7, 5): 3, (7, 12): 2}) tail 0",
+    "CATEGORIES 1027 286 311 16 unsupported_ops []",
+    "RANGES 885 writes 16830464",
+    "NATIVE_CONTROL 1308 wall_s 0.005864291999998272",
+    "RESOLVE A 1021 {'identity': 1, '2': 321} diagnostic_only",
+    "RESOLVE B 1027 {'identity': 1, '2': 312} diagnostic_only",
+    "MANIFEST 1536 1542 1044 {'ctime': 970, 'mtime': 778, 'acl': 2, 'birth': 281, 'xattrs': 209, 'flags': 7, 'gid': 8, 'uid': 6, 'mode': 190, 'content': 560, 'size': 394, 'presence': 48, 'atime': 205, 'link': 7, 'type': 4, 'target': 2}",
+    "PATCH 'clone-append/clone' silent False inode_op True ranges [] ok False",
+    "PATCH 'clone-truncate/clone' silent False inode_op True ranges [] ok True",
+    "PATCH 'clone-write-base/data' silent False inode_op True ranges [] ok False",
+    "PATCH 'clone-write-clone/clone' silent False inode_op True ranges [] ok False",
+    "PATCH 'control-gap/data' silent True inode_op False ranges [(9, 0, 65536)] ok True",
+    "PATCH 'copyfile-16777216/data' silent False inode_op True ranges [] ok False",
+    "PATCH 'copyfile-33554432/data' silent False inode_op True ranges [] ok False",
+    "PATCH 'flush-write-held/data' silent False inode_op True ranges [(9, 0, 16384)] ok True",
+    "PATCH 'hardlink-add/sub/alias' silent False inode_op True ranges [] ok False",
+    "PATCH 'hardlink-rename/sub/moved' silent False inode_op True ranges [] ok False",
+    "PATCH 'hardlink-write-base/data' silent False inode_op True ranges [(9, 0, 65536)] ok True",
+    "PATCH 'hardlink-write-base/sub/alias' silent False inode_op True ranges [(9, 0, 65536)] ok True",
+    "PATCH 'map-fresh-detached-active-0/data' silent True inode_op False ranges [(9, 0, 16384)] ok True",
+    "PATCH 'map-fresh-detached-active-32769/data' silent True inode_op False ranges [(9, 32768, 16384)] ok True",
+    "PATCH 'map-fresh-detached-reader-0/data' silent True inode_op False ranges [(9, 0, 16384)] ok True",
+    "PATCH 'map-fresh-detached-reader-32769/data' silent True inode_op False ranges [(9, 32768, 16384)] ok True",
+    "PATCH 'map-fresh-detached-readonly-0/data' silent True inode_op False ranges [(9, 0, 16384)] ok True",
+    "PATCH 'map-fresh-detached-readonly-32769/data' silent True inode_op False ranges [(9, 32768, 16384)] ok True",
+    "PATCH 'map-fresh-fd-active-0/data' silent True inode_op False ranges [(9, 0, 16384)] ok True",
+    "PATCH 'map-fresh-fd-active-32769/data' silent True inode_op False ranges [(9, 32768, 16384)] ok True",
+    "PATCH 'map-fresh-fd-reader-0/data' silent True inode_op False ranges [(9, 0, 16384)] ok True",
+    "PATCH 'map-fresh-fd-reader-32769/data' silent True inode_op False ranges [(9, 32768, 16384)] ok True",
+    "PATCH 'map-fresh-fd-readonly-0/data' silent True inode_op False ranges [(9, 0, 16384)] ok True",
+    "PATCH 'map-fresh-fd-readonly-32769/data' silent True inode_op False ranges [(9, 32768, 16384)] ok True",
+    "PATCH 'map-hot-detached-active-0/data' silent True inode_op False ranges [(9, 0, 16384)] ok True",
+    "PATCH 'map-hot-detached-active-32769/data' silent True inode_op False ranges [(9, 32768, 16384)] ok True",
+    "PATCH 'map-hot-detached-reader-0/data' silent True inode_op False ranges [(9, 0, 16384)] ok True",
+    "PATCH 'map-hot-detached-reader-32769/data' silent True inode_op False ranges [(9, 32768, 16384)] ok True",
+    "PATCH 'map-hot-detached-readonly-0/data' silent True inode_op False ranges [(9, 0, 16384)] ok True",
+    "PATCH 'map-hot-detached-readonly-32769/data' silent True inode_op False ranges [(9, 32768, 16384)] ok True",
+    "PATCH 'map-hot-fd-active-0/data' silent True inode_op False ranges [(9, 0, 16384)] ok True",
+    "PATCH 'map-hot-fd-active-32769/data' silent True inode_op False ranges [(9, 32768, 16384)] ok True",
+    "PATCH 'map-hot-fd-reader-0/data' silent True inode_op False ranges [(9, 0, 16384)] ok True",
+    "PATCH 'map-hot-fd-reader-32769/data' silent True inode_op False ranges [(9, 32768, 16384)] ok True",
+    "PATCH 'map-hot-fd-readonly-0/data' silent True inode_op False ranges [(9, 0, 16384)] ok True",
+    "PATCH 'map-hot-fd-readonly-32769/data' silent True inode_op False ranges [(9, 32768, 16384)] ok True",
+    "PATCH 'name-atomic/data' silent False inode_op True ranges [] ok False",
+    "PATCH 'name-case/DATA' silent False inode_op True ranges [] ok False",
+    "PATCH 'name-cross-dir/sub/file' silent False inode_op True ranges [] ok False",
+    "PATCH 'name-hidden/.secret' silent False inode_op True ranges [] ok False",
+    "PATCH 'name-move-dir-new/data' silent False inode_op False ranges [] ok False",
+    "PATCH 'name-move-dir-new/peer' silent False inode_op False ranges [] ok False",
+    "PATCH 'name-newline/two\\nlines' silent False inode_op True ranges [] ok False",
+    "PATCH 'name-rename/file' silent False inode_op True ranges [] ok False",
+    "PATCH 'name-swap/data' silent False inode_op True ranges [] ok False",
+    "PATCH 'name-swap/peer' silent False inode_op True ranges [] ok False",
+    "PATCH 'name-unicode/caf\u00e9-\u540d\u5b57' silent False inode_op True ranges [] ok False",
+    "PATCH 'sparse-punch-0-4096/data' silent False inode_op True ranges [(12, 0, 4096)] ok True",
+    "PATCH 'sparse-punch-0-65536/data' silent False inode_op True ranges [(12, 0, 65536)] ok True",
+    "PATCH 'sparse-punch-16384-16384/data' silent False inode_op True ranges [(12, 16384, 16384)] ok True",
+    "PATCH 'sparse-punch-32768-32768/data' silent False inode_op True ranges [(12, 32768, 32768)] ok True",
+    "PATCH 'sparse-punch-4096-4096/data' silent False inode_op True ranges [(12, 4096, 4096)] ok True",
+    "PATCH 'sqlite/db-shm' silent True inode_op False ranges [(9, 0, 32768)] ok True",
+    "PATCH 'sqlite/db-wal' silent False inode_op True ranges [(9, 0, 4096), (9, 4096, 8192), (9, 12288, 4096)] ok True",
+    "COVERAGE {\"content\": 577, \"silent\": 26, \"no_inode\": 28, \"silent_patched\": 26, \"not_resolved\": [\"name-move-dir-new/data\", \"name-move-dir-new/peer\"], \"unresolved_count\": 2, \"patch_failures\": 18, \"examples\": [\"clone-append/clone\", \"clone-write-base/data\", \"clone-write-clone/clone\", \"copyfile-16777216/data\", \"copyfile-33554432/data\", \"hardlink-add/sub/alias\", \"hardlink-rename/sub/moved\", \"name-atomic/data\", \"name-case/DATA\", \"name-cross-dir/sub/file\", \"name-hidden/.secret\", \"name-move-dir-new/data\", \"name-move-dir-new/peer\", \"name-newline/two\\nlines\", \"name-rename/file\", \"name-swap/data\", \"name-swap/peer\", \"name-unicode/caf\\u00e9-\\u540d\\u5b57\"], \"all_fields_unresolved\": 6, \"unresolved_examples\": [\"name-move-dir-new/data\", \"name-move-dir-new/peer\", \"name-move-dir-new/sub\", \"name-move-dir/data\", \"name-move-dir/peer\", \"name-move-dir/sub\"]}",
+    "DIAGNOSTIC_ONLY unproven_range_or_path True"
+  ],
+  "metrics": {
+    "decode_and_buffer": {
+      "driver_rw": {
+        "4294967755": [
+          17477632,
+          28672
+        ],
+        "4294968086": [
+          0,
+          0
+        ]
+      },
+      "maxrss": 57917440,
+      "process_rw": [
+        17375232,
+        0
+      ],
+      "ru_oublock": 0,
+      "sys_s": 0.02824100000000007,
+      "user_s": 0.016234,
+      "wall_ns": 144850125
+    },
+    "forced_manifests_AB": {
+      "driver_rw": {
+        "4294967755": [
+          84550656,
+          135168
+        ],
+        "4294968086": [
+          0,
+          0
+        ]
+      },
+      "maxrss": 62685184,
+      "process_rw": [
+        83288064,
+        0
+      ],
+      "ru_oublock": 0,
+      "sys_s": 0.256742,
+      "user_s": 0.28084599999999993,
+      "wall_ns": 1013966834
+    },
+    "lookup_AB": {
+      "driver_rw": {
+        "4294967755": [
+          815104,
+          0
+        ],
+        "4294968086": [
+          0,
+          0
+        ]
+      },
+      "maxrss": 58064896,
+      "process_rw": [
+        32768,
+        0
+      ],
+      "ru_oublock": 0,
+      "sys_s": 0.06551499999999999,
+      "user_s": 0.147308,
+      "wall_ns": 217859500
+    }
+  },
+  "workers": []
+}
