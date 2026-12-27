@@ -1,0 +1,39 @@
+CONFIG files=10000000 changed=1000000 clone_groups=False free_GiB=93.48
+SNAPSHOT 10210 seconds 0.549
+CONFIG files=10000000 changed=1000000 clone_groups=False free_GiB=51.78
+SNAPSHOT 10723 seconds 12.008
+PAIR scale-10000000 archive False free_GiB 48.68
+PINNED scale-10000000 verified 2
+BUILD integrated scale-10000000
+RESOURCE phase=scale-10000000 mode=shared step=mount ms=191.494 cpu_ms=12.611 read_B=458752 write_B=0 rss_B=15400960 driver_read_B=1363968 driver_write_B=421888
+RESOURCE phase=scale-10000000 mode=native step=discovery ms=117557.896 cpu_ms=38799.398 read_B=4918046720 write_B=0 rss_B=596377600 driver_read_B=5137008640 driver_write_B=82178048
+RESOURCE phase=scale-10000000 mode=seed step=archive ms=1288542.563 cpu_ms=2039148.698 read_B=47069741056 write_B=4171898880 rss_B=2666577920 driver_read_B=48335247360 driver_write_B=6526697472
+    strategy_matrix_darwin_test.go:227: WORKLOAD mode=seed phase=scale-10000000 ms=1288542.542 cpu_ms=2039157.747 allocated=186872985072 opens=10101001 reads=10000000 logical=320000000 new_data=1140001512 blobs=10000000 puts=124 sent=2099364842 gets=0 received=0 clone_hits=0 clone_bytes=0 ref_hits=0 ref_misses=0 disk=2099630080
+MAPPING phase=scale-10000000 mode=seed files=10000000 rows=0 missing=0 bytes=0 err=<nil>
+INDEX phase=scale-10000000 rows=10101001 bytes=886030336
+RESOURCE phase=scale-10000000 mode=seed step=commit ms=7.774 cpu_ms=4.135 read_B=0 write_B=835584 rss_B=2666627072 driver_read_B=0 driver_write_B=1339392
+RESOURCE phase=scale-10000000 mode=replication step=discovery ms=173570.413 cpu_ms=52800.231 read_B=7402897408 write_B=0 rss_B=2672787456 driver_read_B=7597684736 driver_write_B=50155520
+RESOURCE phase=scale-10000000 mode=replication step=join ms=0.867 cpu_ms=0.601 read_B=4096 write_B=0 rss_B=2672787456 driver_read_B=4096 driver_write_B=0
+STREAM phase=scale-10000000 bytes=2721115800 payload=2484195328 ranges=905598 ids=1362509 joined=0 err=<nil>
+PLAN phase=scale-10000000 mode=indexed ids=1362509 hits=1055000 marked=1056001 parents=56000 ms=2922.414
+RESOURCE phase=scale-10000000 mode=indexed step=plan ms=2922.573 cpu_ms=2213.465 read_B=76210176 write_B=0 rss_B=2938765312 driver_read_B=166445056 driver_write_B=13791232
+RESOURCE phase=scale-10000000 mode=forced step=fork ms=12779.462 cpu_ms=30150.768 read_B=369115136 write_B=0 rss_B=3293937664 driver_read_B=409989120 driver_write_B=44097536
+RESOURCE phase=scale-10000000 mode=forced step=archive ms=2510488.471 cpu_ms=3705140.507 read_B=47933263872 write_B=455090176 rss_B=3368026112 driver_read_B=49876475904 driver_write_B=2028572672
+    strategy_matrix_darwin_test.go:465: WORKLOAD mode=forced phase=scale-10000000 ms=2510488.442 cpu_ms=3705165.521 allocated=143877389584 opens=10101001 reads=10000000 logical=323900000 new_data=57700155 blobs=500001 puts=30 sent=424211765 gets=101002 received=586705363 clone_hits=0 clone_bytes=0 ref_hits=0 ref_misses=0 disk=2523897856
+RESOURCE phase=scale-10000000 mode=walk step=fork ms=15446.823 cpu_ms=36581.349 read_B=368734208 write_B=196608 rss_B=3368026112 driver_read_B=371924992 driver_write_B=4927488
+RESOURCE phase=scale-10000000 mode=walk step=archive ms=1294762.182 cpu_ms=1383066.022 read_B=8271077376 write_B=460025856 rss_B=3368026112 driver_read_B=9871964160 driver_write_B=2121998336
+    strategy_matrix_darwin_test.go:465: WORKLOAD mode=walk phase=scale-10000000 ms=1294762.143 cpu_ms=1383099.316 allocated=84765502920 opens=10101001 reads=1000000 logical=323900000 new_data=57700155 blobs=500001 puts=29 sent=424216022 gets=101002 received=586705363 clone_hits=0 clone_bytes=0 ref_hits=0 ref_misses=0 disk=2523906048
+RESOURCE phase=scale-10000000 mode=indexed step=fork ms=10350.875 cpu_ms=25862.124 read_B=368726016 write_B=262144 rss_B=3368026112 driver_read_B=370233344 driver_write_B=1609728
+RESOURCE phase=scale-10000000 mode=indexed step=archive ms=456159.351 cpu_ms=587781.863 read_B=5573898240 write_B=474726400 rss_B=3368026112 driver_read_B=5911401472 driver_write_B=1175048192
+    strategy_matrix_darwin_test.go:465: WORKLOAD mode=indexed phase=scale-10000000 ms=456159.324 cpu_ms=587817.224 allocated=41832097408 opens=1056001 reads=1000000 logical=35900000 new_data=57700155 blobs=500001 puts=28 sent=424216089 gets=56002 received=325471476 clone_hits=0 clone_bytes=0 ref_hits=0 ref_misses=0 disk=2523906048
+SHADOW phase=scale-10000000 mode=indexed visited_dirs=56001 listed=5601000 reused_dirs=45000 reused_leaves=4500000 rejected=false differences=0 sample=[]
+RESOURCE phase=scale-10000000 mode=neighborhood step=fork ms=12084.097 cpu_ms=32163.678 read_B=368726016 write_B=966656 rss_B=3368026112 driver_read_B=372248576 driver_write_B=43540480
+RESOURCE phase=scale-10000000 mode=neighborhood step=archive ms=1529352.194 cpu_ms=2262385.457 read_B=26939969536 write_B=456667136 rss_B=3368026112 driver_read_B=27661368320 driver_write_B=1150185472
+    strategy_matrix_darwin_test.go:465: WORKLOAD mode=neighborhood phase=scale-10000000 ms=1529352.177 cpu_ms=2262416.258 allocated=103858844280 opens=5601001 reads=5500000 logical=179900000 new_data=57700155 blobs=500001 puts=29 sent=424212602 gets=101002 received=586705363 clone_hits=0 clone_bytes=0 ref_hits=0 ref_misses=0 disk=2523901952
+SHADOW phase=scale-10000000 mode=neighborhood visited_dirs=101001 listed=10101000 reused_dirs=0 reused_leaves=4500000 rejected=false differences=0 sample=[]
+
+os,case,phase,mode,archive_ms,query_ms,cpu_ms,allocated,opens,reads,logical,new_data,puts,sent,gets,received,disk,tree,rechunked
+26,scale-10000000,scale-10000000,forced,2510488.442,0,3705165.521,143877389584,10101001,10000000,323900000,57700155,30,424211765,101002,586705363,2523897856,138db88f9a9670737126e3d71f0a129b50c56061f5feeab5a33ed8814526d4aa,0
+26,scale-10000000,scale-10000000,walk,1294762.143,0,1383099.316,84765502920,10101001,1000000,323900000,57700155,29,424216022,101002,586705363,2523906048,138db88f9a9670737126e3d71f0a129b50c56061f5feeab5a33ed8814526d4aa,0
+26,scale-10000000,scale-10000000,indexed,456159.324,176493.853,587817.224,41832097408,1056001,1000000,35900000,57700155,28,424216089,56002,325471476,2523906048,138db88f9a9670737126e3d71f0a129b50c56061f5feeab5a33ed8814526d4aa,0
+26,scale-10000000,scale-10000000,neighborhood,1529352.177,176493.853,2262416.258,103858844280,5601001,5500000,179900000,57700155,29,424212602,101002,586705363,2523901952,138db88f9a9670737126e3d71f0a129b50c56061f5feeab5a33ed8814526d4aa,0

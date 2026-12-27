@@ -1,0 +1,39 @@
+PROFILE short {'parents': 142, 'grandparents': 76, 'siblings': 176647, 'all_changed': 95, 'in_new': 34, 'new_dirs': 14, 'gone_dirs': 4, 'reached': 177316, 'linked': 49255, 'quiet': 26868} {'added': 52, 'removed': 2, 'replaced': 56, 'grew': 60, 'shrank': 3, 'same': 82, 'ctime': 1} current 9065282 prior 9065232
+SNAPSHOT 13701 seconds 13.402
+SNAPSHOT 13743 seconds 17.608
+SNAPSHOT 13755 seconds 30.227
+PAIR volume-short-warm archive False free_GiB 47.07
+PINNED volume-short-warm verified 2
+BUILD integrated volume-short-warm
+RESOURCE phase=volume-short-warm mode=shared step=mount ms=283.556 cpu_ms=19.868 read_B=360448 write_B=0 rss_B=15335424 driver_read_B=1298432 driver_write_B=53248
+RESOURCE phase=volume-short-warm mode=native step=discovery ms=165744.485 cpu_ms=42335.195 read_B=4177297408 write_B=0 rss_B=59228160 driver_read_B=4281275392 driver_write_B=129667072
+RESOURCE phase=volume-short-warm mode=seed step=archive ms=3453258.478 cpu_ms=4170471.164 read_B=291937034240 write_B=23848730624 rss_B=2694725632 driver_read_B=294818136064 driver_write_B=28213104640
+    strategy_matrix_darwin_test.go:227: WORKLOAD mode=seed phase=volume-short-warm ms=3453258.458 cpu_ms=4170476.830 allocated=244838623136 opens=10693343 reads=9065282 logical=3178152251294 new_data=2532300606 blobs=5499814 puts=235 sent=3904537298 gets=0 received=0 clone_hits=0 clone_bytes=0 ref_hits=0 ref_misses=0 disk=3904995328
+MAPPING phase=volume-short-warm mode=seed files=9065282 rows=3498475 missing=0 bytes=111951200 err=<nil>
+INDEX phase=volume-short-warm rows=10693343 bytes=2594324480
+RESOURCE phase=volume-short-warm mode=seed step=commit ms=355.284 cpu_ms=84.006 read_B=0 write_B=27115520 rss_B=2694725632 driver_read_B=98304 driver_write_B=27504640
+RESOURCE phase=volume-short-warm mode=replication step=discovery ms=182596.919 cpu_ms=48251.932 read_B=4251807744 write_B=0 rss_B=2694725632 driver_read_B=4369921024 driver_write_B=5091328
+RESOURCE phase=volume-short-warm mode=replication step=join ms=223.868 cpu_ms=205.471 read_B=111955968 write_B=0 rss_B=2694725632 driver_read_B=112091136 driver_write_B=0
+STREAM phase=volume-short-warm bytes=72694635 payload=71393280 ranges=2650 ids=6366 joined=0 err=<nil>
+PLAN phase=volume-short-warm mode=indexed ids=6366 hits=0 marked=1 parents=0 ms=6.192
+RESOURCE phase=volume-short-warm mode=indexed step=plan ms=6.270 cpu_ms=4.030 read_B=110592 write_B=0 rss_B=2694725632 driver_read_B=233472 driver_write_B=0
+RESOURCE phase=volume-short-warm mode=forced step=fork ms=6184.001 cpu_ms=15760.796 read_B=281272320 write_B=0 rss_B=2694725632 driver_read_B=283746304 driver_write_B=114688
+RESOURCE phase=volume-short-warm mode=forced step=archive ms=3392996.838 cpu_ms=4297880.864 read_B=291332976640 write_B=4096 rss_B=2694725632 driver_read_B=294165135360 driver_write_B=2038067200
+    strategy_matrix_darwin_test.go:465: WORKLOAD mode=forced phase=volume-short-warm ms=3392996.818 cpu_ms=4297902.456 allocated=163138782208 opens=10693343 reads=9065282 logical=3178152251294 new_data=0 blobs=0 puts=1 sent=403 gets=1315258 received=1044861703 clone_hits=0 clone_bytes=0 ref_hits=0 ref_misses=0 disk=3904999424
+RESOURCE phase=volume-short-warm mode=walk step=fork ms=6780.879 cpu_ms=17024.082 read_B=280604672 write_B=0 rss_B=2694725632 driver_read_B=280965120 driver_write_B=1413120
+RESOURCE phase=volume-short-warm mode=walk step=archive ms=1792785.849 cpu_ms=1465527.805 read_B=11642327040 write_B=4096 rss_B=2694725632 driver_read_B=11837115392 driver_write_B=52199424
+    strategy_matrix_darwin_test.go:465: WORKLOAD mode=walk phase=volume-short-warm ms=1792785.703 cpu_ms=1465542.222 allocated=100359437680 opens=10693343 reads=0 logical=3178152251294 new_data=0 blobs=0 puts=1 sent=401 gets=1315258 received=1044861703 clone_hits=0 clone_bytes=0 ref_hits=0 ref_misses=0 disk=3904999424
+RESOURCE phase=volume-short-warm mode=indexed step=fork ms=9488.884 cpu_ms=23835.422 read_B=280592384 write_B=0 rss_B=2700034048 driver_read_B=283541504 driver_write_B=2617344
+RESOURCE phase=volume-short-warm mode=indexed step=archive ms=91.008 cpu_ms=23.211 read_B=36864 write_B=4096 rss_B=2700034048 driver_read_B=335872 driver_write_B=835584
+    strategy_matrix_darwin_test.go:465: WORKLOAD mode=indexed phase=volume-short-warm ms=90.989 cpu_ms=49.382 allocated=2573616 opens=1 reads=0 logical=0 new_data=0 blobs=0 puts=1 sent=294 gets=2 received=1584 clone_hits=0 clone_bytes=0 ref_hits=0 ref_misses=0 disk=3904999424
+SHADOW phase=volume-short-warm mode=indexed visited_dirs=1 listed=16 reused_dirs=15 reused_leaves=1 rejected=false differences=0 sample=[]
+RESOURCE phase=volume-short-warm mode=neighborhood step=fork ms=7901.829 cpu_ms=20584.232 read_B=280440832 write_B=0 rss_B=2700034048 driver_read_B=283639808 driver_write_B=4820992
+RESOURCE phase=volume-short-warm mode=neighborhood step=archive ms=109.808 cpu_ms=30.451 read_B=16384 write_B=4096 rss_B=2700034048 driver_read_B=245760 driver_write_B=704512
+    strategy_matrix_darwin_test.go:465: WORKLOAD mode=neighborhood phase=volume-short-warm ms=109.789 cpu_ms=62.715 allocated=2573536 opens=1 reads=0 logical=0 new_data=0 blobs=0 puts=1 sent=295 gets=2 received=1584 clone_hits=0 clone_bytes=0 ref_hits=0 ref_misses=0 disk=3904999424
+SHADOW phase=volume-short-warm mode=neighborhood visited_dirs=1 listed=16 reused_dirs=15 reused_leaves=1 rejected=false differences=0 sample=[]
+
+os,case,phase,mode,archive_ms,query_ms,cpu_ms,allocated,opens,reads,logical,new_data,puts,sent,gets,received,disk,tree,rechunked
+26,volume-short-warm,volume-short-warm,forced,3392996.818,0,4297902.456,163138782208,10693343,9065282,3178152251294,0,1,403,1315258,1044861703,3904999424,6ebc98b670aec167855e60521a0495ad456a44ce654a23f1a739f5eae32e5ec4,0
+26,volume-short-warm,volume-short-warm,walk,1792785.703,0,1465542.222,100359437680,10693343,0,3178152251294,0,1,401,1315258,1044861703,3904999424,6ebc98b670aec167855e60521a0495ad456a44ce654a23f1a739f5eae32e5ec4,0
+26,volume-short-warm,volume-short-warm,indexed,90.989,182827.05699999997,49.382,2573616,1,0,0,0,1,294,2,1584,3904999424,6ebc98b670aec167855e60521a0495ad456a44ce654a23f1a739f5eae32e5ec4,0
+26,volume-short-warm,volume-short-warm,neighborhood,109.789,182827.05699999997,62.715,2573536,1,0,0,0,1,295,2,1584,3904999424,6ebc98b670aec167855e60521a0495ad456a44ce654a23f1a739f5eae32e5ec4,0
