@@ -105,3 +105,48 @@ edit(check,'report = []','''for phase in expected:
     report = []''')
 edit(strategy,'if mutation || phase == "split"','if mutation || phase == "challenge" || phase == "split"')
 edit(check,'if case in ("split","smoke","parallel-10000"','if case in ("challenge","split","smoke","parallel-10000"')
+# Additional dependency experiments. They run only for two tiny fixtures.
+edit(work,'"github.com/restic/restic/internal/apfs"','"github.com/restic/restic/internal/apfs"\n "github.com/restic/restic/internal/macos"')
+edit(work,'arch.SelectByName = matrixSelection(t)', '''arch.SelectByName = matrixSelection(t)
+if phase=="unexclude" {
+ view:=source.(matrixSource)
+ root,e:=filepath.Abs("src")
+ workloadOK(t,e)
+ arch.SelectByName=func(item string)bool{
+   p,e:=view.MetadataPath(item)
+   if e!=nil{panic(e)}
+   if !macos.IsTimeMachineExcludedAt(item,p){return true}
+   if opt.ShadowSeed!=nil{
+    st,e:=os.Lstat(p)
+    if e!=nil{panic(e)}
+    rel,e:=filepath.Rel(root,item)
+    if e!=nil{panic(e)}
+    opt.ShadowSeed.excluded[st.Sys().(*syscall.Stat_t).Ino]=filepath.Join("/src",rel)
+   }
+   return false
+ }
+}''')
+edit(arch,'arch.summary.ItemStats.Add(s)','''arch.summary.ItemStats.Add(s)
+ if idx:=arch.Options.ShadowSeed;idx!=nil&&current!=nil&&os.Getenv("NATIVE_PHASE")=="forkgap" {
+  for _,attr:=range current.ExtendedAttributes{
+   if len(attr.Value)>1024{idx.external[path.Clean(item)]=true}
+  }
+ }''')
+edit(strategy,'planMeter.end(phase,"indexed","plan")','''var noDeps *shadowPlan
+if phase=="forkgap"||phase=="unexclude"{
+ noDeps,e=index.plan(delta,phase,"omit-deps")
+ workloadOK(t,e)
+ watch:=func(name string){
+  plan.parents[filepath.Dir(name)]=true
+  for ;name!="/";name=filepath.Dir(name){plan.marked[name]=true}
+ }
+ for name:=range index.external{watch(name)}
+ for id,name:=range index.excluded{if delta.Contains(id){watch(name)}}
+ fmt.Printf("WATCH phase=%s omitted=%d external=%d extra=%d\\n",phase,len(index.excluded),len(index.external),len(plan.marked)-len(noDeps.marked))
+}
+planMeter.end(phase,"indexed","plan")''')
+edit(strategy,'if unjoined!=nil{modes=', 'if noDeps!=nil{modes=append(modes,"omit-deps")}\nif unjoined!=nil{modes=')
+edit(strategy,'case "indexed","neighborhood","omit-owners","omit-delta":','case "indexed","neighborhood","omit-owners","omit-delta","omit-deps":')
+edit(strategy,'if mode=="omit-owners"{copyPlan=*unjoined}', 'if mode=="omit-owners"{copyPlan=*unjoined}\n if mode=="omit-deps"{copyPlan=*noDeps}')
+edit(strategy,'if mutation || phase == "challenge"', 'if mutation || phase=="forkgap" || phase=="unexclude" || phase == "challenge"')
+edit(check,'if case in ("challenge","split","smoke","parallel-10000"', 'if case in ("forkgap","unexclude","challenge","split","smoke","parallel-10000"')

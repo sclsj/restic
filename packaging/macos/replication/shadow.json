@@ -1,21 +1,11 @@
 {
   "cases": {
     "macos-26": [
-      "challenge",
-      "parallel-10000"
-    ],
-    "macos-15": [
-      "mutation-fuzz-571",
-      "split"
+      "unexclude",
+      "forkgap"
     ]
   },
-  "large": [
-    "parallel-2000000",
-    "short",
-    "long",
-    "writers-series",
-    "2tib"
-  ],
+  "large": [],
   "required": [
     161049725432,
     161049725451,
