@@ -22,6 +22,11 @@ edit(arch,"meta, err := arch.FS.OpenFile(target, fs.O_NOFOLLOW, true)","""if tri
 meta, err := arch.FS.OpenFile(target, fs.O_NOFOLLOW, true)""")
 edit(arch,"switch {\n\tcase fi.Mode.IsRegular():","""if idx:=arch.Options.ShadowSeed;idx!=nil{
  if err:=idx.record(fi.Inode,snPath,fi.Mode.IsDir());err!=nil{return futureNode{},false,err}
+ if idx.chain && fi.Mode.IsRegular(){
+  sid:=meta.(interface{ReplicationStream(uint64)uint64}).ReplicationStream(fi.Inode)
+  if sid==0{return futureNode{},false,fmt.Errorf("missing file stream")}
+  if sid!=fi.Inode{if err:=idx.record(sid,snPath,false);err!=nil{return futureNode{},false,err}}
+ }
 }
 if trial:=arch.Options.Trial;trial!=nil && fi.Mode.IsDir() && previous!=nil && previous.Inode!=fi.Inode{
  // A different directory at the same name cannot inherit old children.
@@ -108,7 +113,7 @@ edit(check,'if case in ("split","smoke","parallel-10000"','if case in ("challeng
 # Additional dependency experiments. They run only for two tiny fixtures.
 edit(work,'"github.com/restic/restic/internal/apfs"','"github.com/restic/restic/internal/apfs"\n "github.com/restic/restic/internal/macos"')
 edit(work,'arch.SelectByName = matrixSelection(t)', '''arch.SelectByName = matrixSelection(t)
-if phase=="unexclude" {
+if phase=="unexclude" || os.Getenv("NATIVE_PHASE")=="chain" {
  view:=source.(matrixSource)
  root,e:=filepath.Abs("src")
  workloadOK(t,e)
@@ -128,9 +133,9 @@ if phase=="unexclude" {
  }
 }''')
 edit(arch,'arch.summary.ItemStats.Add(s)','''arch.summary.ItemStats.Add(s)
- if idx:=arch.Options.ShadowSeed;idx!=nil&&current!=nil&&(os.Getenv("NATIVE_PHASE")=="forkgap"||os.Getenv("NATIVE_PHASE")=="forkids") {
+ if idx:=arch.Options.ShadowSeed;idx!=nil&&current!=nil&&(idx.chain||os.Getenv("NATIVE_PHASE")=="forkgap"||os.Getenv("NATIVE_PHASE")=="forkids") {
   for _,attr:=range current.ExtendedAttributes{
-   if len(attr.Value)>1024{idx.external[path.Clean(item)]=true}
+   if idx.chain||len(attr.Value)>1024{idx.external[path.Clean(item)]=true}
   }
  }''')
 edit(strategy,'planMeter.end(phase,"indexed","plan")','''var noDeps *shadowPlan
@@ -227,3 +232,5 @@ if phase=="forkids"{
 planMeter:=repStart()''')
 edit(strategy,'"github.com/restic/restic/internal/apfs"','"syscall"\n "github.com/restic/restic/internal/apfs"')
 edit(strategy,'var noDeps *shadowPlan','noDeps:=ordinary')
+
+shutil.copy(src/"chain.go.txt",pkg/"chain_lab_darwin_test.go")

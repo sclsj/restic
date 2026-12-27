@@ -20,6 +20,7 @@ type shadowIndex struct {
  db *bolt.DB
  tx *bolt.Tx
  rows uint64
+ chain bool
  excluded map[uint64][]string
  external map[string]bool
 }
@@ -44,10 +45,11 @@ func (idx *shadowIndex) record(ino uint64, name string, dir bool) error {
  tag:=byte(1)
  if dir{tag=2}
  bucket:=idx.tx.Bucket(shadowBucket)
- if bucket.Get(k)!=nil{return errors.New("duplicate source index row")}
+ if bucket.Get(k)!=nil{if idx.chain{return nil};return errors.New("duplicate source index row")}
+ if idx.chain && idx.rows>=1000000{return errors.New("chain row budget")}
  if err:=bucket.Put(k,[]byte{tag});err!=nil{return err}
  idx.rows++
- if idx.rows%32768==0{
+ if !idx.chain && idx.rows%32768==0{
   if err:=idx.tx.Commit();err!=nil{return err}
   var err error
   idx.tx,err=idx.db.Begin(true)

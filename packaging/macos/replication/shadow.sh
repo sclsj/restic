@@ -30,14 +30,14 @@ if ! sudo -n launchctl print system/com.apple.backupd >/dev/null; then
 fi
 sudo -n launchctl kickstart system/com.apple.backupd
 profiles="$PWD/fixtures/packaging/macos/profiles"
-if [[ "$SCENARIO" = challenge || "$SCENARIO" = unexclude || "$SCENARIO" = forkgap || "$SCENARIO" = forkids ]]; then
+if [[ "$SCENARIO" = challenge || "$SCENARIO" = unexclude || "$SCENARIO" = forkgap || "$SCENARIO" = forkids || "$SCENARIO" = chain ]]; then
   python3 - "$profiles/native_matrix.py" <<'PY'
 import sys
 from pathlib import Path
 p=Path(sys.argv[1])
 anchor='    elif name=="smoke":'
 assert p.read_text().count(anchor)==1
-p.write_text(p.read_text().replace(anchor,'    elif name in ("challenge","unexclude","forkgap","forkids"):exec(Path(os.environ["CHALLENGE" if name=="challenge" else "EDGES"]).read_text())\n'+anchor))
+p.write_text(p.read_text().replace(anchor,'    elif name in ("challenge","unexclude","forkgap","forkids","chain"):exec(Path(os.environ["CHAIN" if name=="chain" else "CHALLENGE" if name=="challenge" else "EDGES"]).read_text())\n'+anchor))
 PY
 fi
 if [[ "$SCENARIO" = split ]]; then
@@ -59,10 +59,17 @@ esac
 label="$SCENARIO"
 if [[ "$scale" == control && "$driver" == run.py ]]; then label="control-$SCENARIO"; fi
 py="$(command -v python3)"
-sudo -n env EDGES="$PWD/candidate/packaging/macos/replication/edges.py" CHALLENGE="$PWD/candidate/packaging/macos/replication/challenge.py" SPLIT_SCRIPT="$PWD/candidate/packaging/macos/replication/split.py" RESTIC_EPHEMERAL_MAC=1 GITHUB_ACTIONS=true RUNNER_TEMP="$RUNNER_TEMP" \
+sudo -n env CHAIN="$PWD/candidate/packaging/macos/replication/chain.py" EDGES="$PWD/candidate/packaging/macos/replication/edges.py" CHALLENGE="$PWD/candidate/packaging/macos/replication/challenge.py" SPLIT_SCRIPT="$PWD/candidate/packaging/macos/replication/split.py" RESTIC_EPHEMERAL_MAC=1 GITHUB_ACTIONS=true RUNNER_TEMP="$RUNNER_TEMP" \
   STRATEGIES=walk+indexed+neighborhood GOMEMLIMIT=3GiB SCENARIO="$label" MEASURED_SCALE="$scale" \
   NATIVE_RUN=1 MEASURED_MINUTES=330 MATRIX_PYTHON="$py" \
   MATRIX_VERIFY="$PWD/candidate/packaging/macos/check-darwin-metadata.py" \
   MUTATION_VERIFIER="$PWD/candidate/packaging/macos/replication/verify.py" SPARSE_VERIFY="$PWD/candidate/packaging/macos/replication/sparse.py" \
   /usr/bin/time -l "$py" -u "$profiles/$driver" "$profile" 2>&1 | tee "$out/result.log"
+if [[ "$SCENARIO" = chain ]]; then
+  grep -q '^CHAIN_OK' "$out/result.log"
+  test "$(grep -c '^CHAIN phase=' "$out/result.log")" -eq 3
+  test "$(grep -c '^DARWIN_METADATA_OK ' "$out/result.log")" -eq 6
+  test "$(grep -c '^RESTORE .*byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 ' "$out/result.log")" -eq 6
+  exit 0
+fi
 "$py" candidate/packaging/macos/replication/matrix.py "$SCENARIO" "$out/result.log"
