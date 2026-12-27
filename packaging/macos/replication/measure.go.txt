@@ -1,0 +1,35 @@
+//go:build darwin && arm64 && cgo
+
+package archiver
+/*
+#include <libproc.h>
+#include <sys/resource.h>
+#include <unistd.h>
+#include <stdint.h>
+static int counters(uint64_t *r, uint64_t *w, int64_t *rss) {
+ struct rusage_info_v2 i={0};
+ struct rusage ru={0};
+ if(proc_pid_rusage(getpid(),RUSAGE_INFO_V2,(rusage_info_t *)&i) || getrusage(RUSAGE_SELF,&ru)) return -1;
+ *r=i.ri_diskio_bytesread; *w=i.ri_diskio_byteswritten; *rss=ru.ru_maxrss; return 0;
+}
+*/
+import "C"
+import (
+ "fmt"
+ "time"
+ "syscall"
+)
+type repMeter struct{r,w C.uint64_t; rss C.int64_t; start time.Time; cpu int64}
+func repStart()repMeter{
+ var m repMeter
+ if C.counters(&m.r,&m.w,&m.rss)!=0{panic("missing proc_pid_rusage")}
+ var ru syscall.Rusage
+ if syscall.Getrusage(syscall.RUSAGE_SELF,&ru)!=nil{panic("getrusage")}
+ m.cpu=ru.Utime.Nano()+ru.Stime.Nano()
+ m.start=time.Now()
+ return m
+}
+func (m repMeter) end(phase,mode,step string) {
+ n:=repStart()
+ fmt.Printf("RESOURCE phase=%s mode=%s step=%s ms=%.3f cpu_ms=%.3f read_B=%d write_B=%d rss_B=%d\n",phase,mode,step,float64(n.start.Sub(m.start))/1e6,float64(n.cpu-m.cpu)/1e6,n.r-m.r,n.w-m.w,n.rss)
+}
