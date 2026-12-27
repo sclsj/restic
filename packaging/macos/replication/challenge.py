@@ -1,5 +1,11 @@
 # Executed by the disposable hosted native_matrix driver inside its synthetic root.
 import mmap
+def putattr(file,key,value):
+    if libc.setxattr(os.fsencode(file),os.fsencode(key),value,ctypes.c_size_t(len(value)),0,0):
+        raise OSError(ctypes.get_errno(),"setxattr",str(file))
+def dropattr(file,key):
+    if libc.removexattr(os.fsencode(file),os.fsencode(key),0):
+        raise OSError(ctypes.get_errno(),"removexattr",str(file))
 root=Path("src")
 off=Path("outside")
 off.mkdir()
@@ -23,7 +29,7 @@ for n in ("resource","attr","drop","permissions"):
     p=root/"attrs"/n
     p.write_bytes(b"x")
 for n in ("attr","drop"):
-    os.setxattr(root/"attrs"/n,"org.example.bulk",b"a"*32768)
+    putattr(root/"attrs"/n,"org.example.bulk",b"a"*32768)
 with open(str(root/"attrs"/"resource")+"/..namedfork/rsrc","wb") as f:
     f.write(b"r"*98304)
 acl=root/"acl-test"/"meta"
@@ -46,8 +52,8 @@ os.link(base,root/"held"/"new-alias")
 (root/"rename"/"lower").rename(root/"rename"/"LOWER")
 (root/"rename"/"sym").unlink()
 os.symlink("../wide/item00003",root/"rename"/"sym")
-os.setxattr(root/"attrs"/"attr","org.example.bulk",b"b"*32768)
-os.removexattr(root/"attrs"/"drop","org.example.bulk")
+putattr(root/"attrs"/"attr","org.example.bulk",b"b"*32768)
+dropattr(root/"attrs"/"drop","org.example.bulk")
 os.chmod(root/"attrs"/"permissions",0o600)
 subprocess.run(["/bin/chmod","+a","everyone allow read",str(acl)],check=True)
 with open(str(root/"attrs"/"resource")+"/..namedfork/rsrc","r+b") as f:

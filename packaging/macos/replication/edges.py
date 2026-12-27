@@ -1,5 +1,11 @@
 """Executed using the existing native_matrix snapshot driver in a hosted VM."""
 import mmap
+def putattr(file,key,value):
+    if libc.setxattr(os.fsencode(file),os.fsencode(key),value,ctypes.c_size_t(len(value)),0,0):
+        raise OSError(ctypes.get_errno(),"setxattr",str(file))
+def dropattr(file,key):
+    if libc.removexattr(os.fsencode(file),os.fsencode(key),0):
+        raise OSError(ctypes.get_errno(),"removexattr",str(file))
 root=Path("src")
 for n in ("quiet","parent","forks"):
     (root/n).mkdir(parents=True)
@@ -12,9 +18,9 @@ if name=="unexclude":
     p=root/"parent"/"file"
     p.write_bytes(b"also invisible in A")
     tag="com.apple.metadata:com_apple_backup_excludeItem"
-    for q in (d,p):os.setxattr(q,tag,b"excluded")
+    for q in (d,p):putattr(q,tag,b"excluded")
     a=snapshot()
-    for q in (d,p):os.removexattr(q,tag)
+    for q in (d,p):dropattr(q,tag)
     b=snapshot()
     print("POLICY removed=2 previously_unselected=3")
 else:
