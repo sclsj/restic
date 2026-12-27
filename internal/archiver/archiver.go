@@ -177,6 +177,8 @@ type Options struct {
 
 	// NativeChanged vetoes parent reuse by object ID. Always visit every directory in this mode.
 	NativeChanged func(inode uint64) bool
+	// ReplicationOwners only vetoes reuse and collects the next baseline.
+	ReplicationOwners *apfs.OwnerIndex
 
 	// ForceReadFiles rebuilds an uncertified baseline without trusting any
 	// parent file stat information, while preserving ancestry and statistics.
@@ -613,7 +615,12 @@ func (arch *Archiver) save(ctx context.Context, snPath, target string, previous 
 		// in an event-accelerated traversal.
 		index := arch.Options.FSEventsDirtyIndex
 		reuse := previous != nil && !arch.Options.ForceReadFiles
-		if reuse && (arch.Options.NativeChanged != nil || arch.Options.BootstrapParent) {
+		if owners := arch.Options.ReplicationOwners; owners != nil {
+			if owners.Observe(meta, snPath, fi.Inode, uint64(fi.Links)) {
+				reuse = false
+			}
+		}
+		if reuse && (arch.Options.NativeChanged != nil || arch.Options.ReplicationOwners != nil || arch.Options.BootstrapParent) {
 			reuse = index == nil && canReuseParentFile(fi, previous, arch.ChangeIgnoreFlags)
 			if changed := arch.Options.NativeChanged; reuse && changed != nil {
 				reuse = !changed(fi.Inode)
@@ -731,7 +738,7 @@ func (arch *Archiver) save(ctx context.Context, snPath, target string, previous 
 		// macOS FSEvents fast-path: if no FSEvents mutations occurred inside this directory
 		// subtree since the parent snapshot's cursor and the previous tree blob exists in the
 		// repo index, reuse previous.Subtree directly without reading or descending on disk.
-		if arch.Options.NativeChanged == nil && !arch.Options.BootstrapParent && !arch.Options.ForceReadFiles && arch.Options.FSEventsDirtyIndex != nil &&
+		if arch.Options.NativeChanged == nil && arch.Options.ReplicationOwners == nil && !arch.Options.BootstrapParent && !arch.Options.ForceReadFiles && arch.Options.FSEventsDirtyIndex != nil &&
 			previous != nil && previous.Type == data.NodeTypeDir && previous.Subtree != nil &&
 			shouldSkipDirCanonical(arch.Options.FSEventsDirtyIndex, abstarget) {
 			if _, ok := arch.Repo.LookupBlobSize(restic.BlobHandle{Type: restic.TreeBlob, ID: *previous.Subtree}); ok && arch.accountSkippedSubtree(ctx, *previous.Subtree) {

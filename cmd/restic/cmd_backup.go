@@ -122,6 +122,7 @@ type BackupOptions struct {
 	APFSCloneDedupe       bool
 	APFSSnapshotDiff      bool
 	APFSNativeDiff        bool
+	APFSReplicationDiff   bool
 	StorageProfile        string
 	ExcludeTMExcluded     bool
 	PreventSleep          bool
@@ -182,6 +183,7 @@ func (opts *BackupOptions) AddFlags(f *pflag.FlagSet) {
 		f.BoolVar(&opts.FSEventsAutoStart, "fsevents-autostart", true, "automatically start a detached restic fseventsd background daemon if not running when --use-fsevents is enabled")
 		f.BoolVar(&opts.APFSSparse, "apfs-sparse", true, "skip APFS sparse zero holes via SEEK_DATA/SEEK_HOLE without hashing or uploading zeros")
 		f.BoolVar(&opts.APFSCloneDedupe, "apfs-clone-dedupe", true, "reuse chunk IDs for APFS clone extents after logical SHA-256 verification")
+		f.BoolVar(&opts.APFSReplicationDiff, "apfs-replication-diff", false, "experimental APFS stream invalidations during a guarded full walk (private, reads volume-wide changes)")
 		f.BoolVar(&opts.APFSNativeDiff, "apfs-native-diff", false, "use experimental native APFS change IDs during a full directory walk on supported macOS builds")
 		f.BoolVar(&opts.APFSSnapshotDiff,"apfs-snapshot-diff",false,"compare prior and current APFS snapshots locally when event history cannot certify changes; cache authenticated repository trees locally")
 		f.BoolVar(&opts.ExcludeTMExcluded, "exclude-tm-excluded", true, "honor macOS Time Machine exclusion xattrs (com.apple.metadata:com_apple_backup_excludeItem)")
@@ -359,6 +361,11 @@ func (opts BackupOptions) canResume() bool {
 
 // Check returns an error when an invalid combination of options was set.
 func (opts BackupOptions) Check(gopts global.Options, args []string) error {
+	if opts.APFSReplicationDiff {
+		if opts.APFSNativeDiff || validateNativeOptions(opts) != nil || runtime.GOOS != "darwin" {
+			return errors.Fatal("--apfs-replication-diff requires --use-fs-snapshot --one-file-system and strict Data volume identity without other incremental methods")
+		}
+	}
 	if opts.APFSNativeDiff {
 		if err := validateNativeOptions(opts); err != nil {
 			return err
@@ -657,7 +664,7 @@ func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, te
 	}
 	defer unlock()
 	if repo.Cache()!=nil {opts.cacheExclusionBase=repo.Cache().BaseDir()}
-	if runtime.GOOS == "darwin" && opts.UseFsSnapshot && (opts.APFSSnapshotDiff || opts.APFSNativeDiff || opts.UseFSEvents) && !opts.DryRun && !opts.DisableMetadataCache {
+	if runtime.GOOS == "darwin" && opts.UseFsSnapshot && (opts.APFSSnapshotDiff || opts.APFSNativeDiff || opts.APFSReplicationDiff || opts.UseFSEvents) && !opts.DryRun && !opts.DisableMetadataCache {
 		if err := repo.EnableBackupTreeCache(); err != nil {
 			printer.E("warning: local metadata cache unavailable: %v", err)
 		}
@@ -869,7 +876,9 @@ func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, te
 				}
 			}
 		}
-		targetFS = apfs.NewSnapshotFS(targetFS, apfsHandle)
+		view := apfs.NewSnapshotFS(targetFS, apfsHandle)
+		view.CollectOwners = opts.APFSReplicationDiff && resumeSnapName == ""
+		targetFS = view
 	}
 	if runtime.GOOS == "windows" && opts.UseFsSnapshot {
 		if err = fs.HasSufficientPrivilegesForVSS(); err != nil {
@@ -1036,8 +1045,31 @@ func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, te
 		}
 	}
 
+	var replication *replicationBackup
+	var owners *apfs.OwnerIndex
 	var native *nativeBackup
 	var nativeChanged func(uint64) bool
+	if opts.APFSReplicationDiff {
+		if apfsHandle == nil { return errors.Fatal("replication requires an APFS snapshot") }
+		if resumeSnapName == "" && !opts.DryRun {
+			var reason error
+			replication, reason = prepareReplication(ctx, opts, repo, apfsHandle, apfsCursorVolumeUUID, targets, parentSnapshot)
+			if reason != nil {
+				if err := apfsHandle.ValidateSource(ctx); err != nil { return err }
+				printer.E("replication fallback: forced reread (%v)\n", reason)
+			}
+			if replication != nil {
+				owners = replication.owners
+				defer owners.Abort()
+				if replication.changes != nil {
+					nativeChanged = replication.changes.Contains
+					if !gopts.JSON { printer.P("replication: guarded walk, %d IDs, %d stream bytes\n", replication.changes.Count(), replication.changes.Bytes) }
+				} else if reason == nil && !gopts.JSON { printer.P("replication: full seed read\n") }
+			}
+		} else {
+			printer.E("replication fallback: no parent reuse or mapping publication on resume or dry run\n")
+		}
+	}
 	if opts.APFSNativeDiff && apfsHandle != nil && resumeSnapName == "" {
 		var nativeChanges *apfs.NativeChanges
 		native, nativeChanges, err = prepareNativeBackup(ctx, opts, repo, apfsHandle, apfsCursorVolumeUUID, targets, parentSnapshot)
@@ -1181,9 +1213,10 @@ func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, te
 		ReferenceCache:     referenceCache,
 		FSEventsDirtyIndex: fseventsDirtyIndex,
 		NativeChanged:      nativeChanged,
+		ReplicationOwners:  owners,
 		BootstrapParent:    bootstrapParent,
 		BootstrapInvalidations: bootstrapInvalidations,
-		ForceReadFiles:     (opts.APFSNativeDiff && nativeChanged == nil) || (!bootstrapParent && runtime.GOOS == "darwin" && (opts.UseFSEvents || (apfsHandle != nil && opts.APFSSnapshotDiff)) && fseventsDirtyIndex == nil),
+		ForceReadFiles:     ((opts.APFSNativeDiff || opts.APFSReplicationDiff) && nativeChanged == nil) || (!bootstrapParent && runtime.GOOS == "darwin" && (opts.UseFSEvents || (apfsHandle != nil && opts.APFSSnapshotDiff)) && fseventsDirtyIndex == nil),
 	})
 	arch.SelectByName = selectByNameFilter
 	arch.Select = selectFilter
@@ -1316,6 +1349,15 @@ func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, te
 		}
 	}
 
+	if owners != nil && owners.Missing > 0 {
+		printer.E("replication fallback: %d missing stream identities, reread affected files and discarded mapping\n", owners.Missing)
+	}
+	if replication != nil && owners != nil && complete && !opts.DryRun && ctx.Err() == nil && !id.IsNull() && summary != nil {
+		files := summary.Files
+		if e := replication.publish(ctx, repo, apfsHandle, id, uint64(files.New+files.Changed+files.Unchanged)); e != nil {
+			printer.E("warning: replication mapping not saved: %v\n", e)
+		}
+	}
 	if native != nil && complete && !opts.DryRun && ctx.Err() == nil {
 		var parentID restic.ID
 		if parentSnapshot != nil && parentSnapshot.ID() != nil {
@@ -1357,7 +1399,7 @@ func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, te
 		sh, sm := repo.BackupSummaryCacheStats()
 		printer.P("apfs summary cache: %d hits, %d misses (512 MiB combined metadata limit)\n", sh, sm)
 	}
-	if (opts.UseFSEvents || opts.APFSSnapshotDiff || opts.APFSNativeDiff) && repo.Cache()!=nil && !gopts.JSON {
+	if (opts.UseFSEvents || opts.APFSSnapshotDiff || opts.APFSNativeDiff || opts.APFSReplicationDiff) && repo.Cache()!=nil && !gopts.JSON {
 		s:=repo.Cache().UpstreamReadStats()
 		printer.P("repository upstream reads: %d load calls, %d list calls; pack=%d index=%d snapshot=%d other=%d bytes\n",s.LoadCalls,s.ListCalls,s.PackBytes,s.IndexBytes,s.SnapshotBytes,s.OtherBytes)
 	}
@@ -1411,6 +1453,7 @@ func computeBackupSelectionFingerprint(opts BackupOptions, canonicalTargets []st
 		Targets             []string `json:"targets"`
 		ArchiveTargets      []string `json:"archive_targets"`
 		APFSSparse          bool     `json:"apfs_sparse"`
+		APFSReplicationDiff bool     `json:"apfs_replication_diff,omitempty"`
 		APFSNativeDiff      bool     `json:"apfs_native_diff,omitempty"`
 		UseFsSnapshot       bool     `json:"use_fs_snapshot"`
 		APFSSnapshotVolume  string   `json:"apfs_snapshot_volume"`
@@ -1433,6 +1476,7 @@ func computeBackupSelectionFingerprint(opts BackupOptions, canonicalTargets []st
 		ArchiveTargets:      append([]string(nil), archiveTargets...),
 		APFSSparse:          opts.APFSSparse,
 		APFSNativeDiff:      opts.APFSNativeDiff,
+		APFSReplicationDiff: opts.APFSReplicationDiff,
 		UseFsSnapshot:       opts.UseFsSnapshot,
 		APFSSnapshotVolume:  opts.APFSSnapshotVolume,
 		WithAtime:           opts.WithAtime,

@@ -45,6 +45,7 @@ func (h *SnapshotHandle) ResolveSnapshotPath(logicalPath string) string {
 }
 
 type SnapshotFS struct {
+	CollectOwners bool
 	fs.FS
 	Handle *SnapshotHandle
 }

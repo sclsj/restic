@@ -513,6 +513,7 @@ func isMounted(mountPoint string) bool {
 // SnapshotFS wraps restic's fs.Local so the archiver reads from the mounted APFS
 // local snapshot while recording original canonical paths in the restic tree.
 type SnapshotFS struct {
+	CollectOwners bool
 	fs.FS
 	Handle *SnapshotHandle
 }
@@ -569,7 +570,10 @@ func (s *SnapshotFS) resolveChecked(name string, noFollow bool, file *snapshotFi
 	// FSOPT_NOFOLLOW the final link can still be archived as a link. Retain
 	// the original resolver for paths that need links resolved or lack attributes.
 	if noFollow && filepath.IsAbs(mapped) {
-		sample := sampleGeneration(mapped)
+		var sample generationSample
+        if file!=nil && s.CollectOwners {
+            sample,file.stream=sampleOwner(mapped)
+        } else { sample=sampleGeneration(mapped) }
 		if sample.device == h.deviceID && sample.inode != 0 {
 			if file != nil {
 				file.frozen = sample
@@ -604,10 +608,16 @@ func (s *SnapshotFS) resolveChecked(name string, noFollow bool, file *snapshotFi
 }
 
 type snapshotFile struct {
+	stream uint64
 	fs.File
 	live, frozen generationSample
 	deviceID uint64
 	archiveDeviceID uint64
+}
+
+func (f *snapshotFile) ReplicationStream(inode uint64) uint64 {
+    if inode==0 || f.frozen.inode!=inode || f.frozen.device!=f.deviceID || f.deviceID==0 {return 0}
+    return f.stream
 }
 
 // ArchiveDeviceID is the backing source volume device, not the transient
