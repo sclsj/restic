@@ -31,8 +31,8 @@ backup 2>&1 | tee changed.log
 grep 'replication: guarded walk' changed.log
 ! grep 'replication fallback' changed.log || exit 1
 run restore latest --target "$work/out" --verify
-cmp "$work/out$work/src/a" src/a
-test "$work/out$work/src/link" -ef "$work/out$work/src/a"
+sudo -n cmp "$work/out$work/src/a" src/a
+sudo -n /bin/bash -c 'test "$1" -ef "$2"' _ "$work/out$work/src/link" "$work/out$work/src/a"
 sudo -n find cache -name '*.owners' -exec sh -c 'printf x >> "$1"' _ {} \;
 backup 2>&1 | tee broken.log
 grep 'replication fallback' broken.log

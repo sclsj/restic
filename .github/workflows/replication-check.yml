@@ -20,6 +20,17 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
+      - name: Emit formatted new Go sources for review
+        if: runner.os == 'Linux'
+        run: |
+          python3 - <<'PY'
+          import json,subprocess
+          from pathlib import Path
+          for p in list(Path("internal/apfs").glob("replication*.go"))+[Path("cmd/restic/replication_backup.go")]+list(Path("packaging/macos/replication").glob("*.go.txt")):
+              source=subprocess.check_output(["gofmt"],input=p.read_bytes()).decode()
+              for i in range(0,len(source),2000):
+                  print("GOFORMAT",json.dumps([str(p),source[i:i+2000]]))
+          PY
       - if: runner.os == 'macOS'
         run: |
           set -eo pipefail
