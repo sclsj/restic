@@ -4,6 +4,43 @@ import sqlite3
 
 assert __debug__ and os.environ["GITHUB_ACTIONS"] == "true" and os.environ["RESTIC_EPHEMERAL_MAC"] == "1"
 assert os.geteuid() == 0 and Path.cwd().parent == Path("/private/tmp")
+# This volume is created for this job, with no replica or unrelated workload.
+volume = Path("/Volumes/DeltaLabSource")
+def info():
+    return plistlib.loads(subprocess.check_output(["/usr/sbin/diskutil","info","-plist",volume]))
+assert volume.is_mount() and not volume.is_symlink()
+assert volume.stat().st_dev != runner.stat().st_dev
+source_info = info()
+assert source_info["MountPoint"] == str(volume) and source_info["VolumeName"] == volume.name
+assert re.fullmatch(r"disk[0-9]+s[0-9]+",source_info["DeviceIdentifier"])
+assert source_info["VolumeUUID"] == os.environ["ROLLING_UUID"]
+assert not os.statvfs(volume).f_flag & os.ST_RDONLY
+print("ISOLATED",source_info["DeviceIdentifier"],source_info["VolumeUUID"],flush=True)
+os.chdir(tempfile.mkdtemp(prefix="rolling-",dir=volume))
+def inventory():
+    raw=subprocess.check_output(["/usr/sbin/diskutil","apfs","listSnapshots","-plist",volume])
+    return {s["SnapshotUUID"]:s for s in plistlib.loads(raw).get("Snapshots",[])}
+def snapshot():
+    assert info()["VolumeUUID"]==source_info["VolumeUUID"]
+    assert os.stat(".").st_dev==volume.stat().st_dev
+    assert shutil.disk_usage(runner).free>=8*GiB and shutil.disk_usage(volume).free>=256*MiB
+    before=inventory()
+    start=time.monotonic()
+    subprocess.run(["/usr/bin/tmutil","localsnapshot"],check=True)
+    after=inventory()
+    uid,=after.keys()-before.keys()
+    item=after[uid]
+    stamp=item["SnapshotName"].removeprefix("com.apple.TimeMachine.").removesuffix(".local")
+    assert re.fullmatch(r"[0-9-]+",stamp)
+    mount=mounts/("snap-"+stamp+"-"+uid.upper())
+    mount.mkdir(mode=0o700)
+    subprocess.run(["/sbin/mount_apfs","-s",item["SnapshotName"],"-o","ro,nobrowse",volume,mount],check=True)
+    pins[uid]=(os.open(mount,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW),mount)
+    assert os.statvfs(mount).f_flag & os.ST_RDONLY and mount.is_mount()
+    assert inventory()[uid]["SnapshotXID"]==item["SnapshotXID"]
+    print("SNAPSHOT",item["SnapshotXID"],"seconds",round(time.monotonic()-start,3),flush=True)
+    time.sleep(1.1)
+    return item
 labels = "ABCDEFGHIJKLMNOPQRSTUVWXY"
 root = Path("src")
 root.mkdir()
@@ -73,7 +110,7 @@ def detached(path, offset):
     return region
 
 def frozen(endpoint, p):
-    return pins[endpoint["SnapshotUUID"]][1] / str(p.absolute()).lstrip("/")
+    return pins[endpoint["SnapshotUUID"]][1] / p.absolute().relative_to(volume)
 
 for step, label in enumerate(labels[1:], 1):
     print("BEGIN",label,flush=True)

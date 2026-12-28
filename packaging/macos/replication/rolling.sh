@@ -10,6 +10,17 @@ export SCENARIO=chain LAB_CHAIN_STEPS=24
 python3 -c 'import sys;print("HARNESS_PYTHON",sys.version);assert sys.version_info>=(3,13)'
 lab=candidate/packaging/macos/replication
 cp "$lab/rolling.py" "$lab/chain.py"
+volume=/Volumes/DeltaLabSource
+test ! -e "$volume" && test ! -L "$volume" || exit 1
+container=$(diskutil info -plist /System/Volumes/Data | plutil -extract APFSContainerReference raw -)
+[[ "$container" =~ ^disk[0-9]+$ ]]
+sudo -n diskutil apfs addVolume "$container" APFS DeltaLabSource -quota 2g
+test -d "$volume" && test ! -L "$volume" || exit 1
+test "$(diskutil info -plist "$volume" | plutil -extract MountPoint raw -)" = "$volume"
+sudo -n diskutil enableOwnership "$volume"
+ROLLING_UUID=$(diskutil info -plist "$volume" | plutil -extract VolumeUUID raw -)
+[[ "$ROLLING_UUID" =~ ^[a-fA-F0-9-]{36}$ ]]
+export ROLLING_UUID
 bash "$lab/shadow.sh"
 log="$RUNNER_TEMP/native-results/result.log"
 test "$(grep -c '^ADVANCED ' "$log")" -eq 25

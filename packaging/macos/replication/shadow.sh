@@ -59,7 +59,11 @@ esac
 label="$SCENARIO"
 if [[ "$scale" == control && "$driver" == run.py ]]; then label="control-$SCENARIO"; fi
 py="$(command -v python3)"
-sudo -n env CHAIN="$PWD/candidate/packaging/macos/replication/chain.py" EDGES="$PWD/candidate/packaging/macos/replication/edges.py" CHALLENGE="$PWD/candidate/packaging/macos/replication/challenge.py" SPLIT_SCRIPT="$PWD/candidate/packaging/macos/replication/split.py" RESTIC_EPHEMERAL_MAC=1 GITHUB_ACTIONS=true RUNNER_TEMP="$RUNNER_TEMP" \
+# Only the new synthetic source is eligible for removal of a volume exclusion.
+if sudo -n tmutil isexcluded /Volumes/DeltaLabSource | grep -Fq '[Excluded]'; then
+  sudo -n tmutil removeexclusion -v /Volumes/DeltaLabSource
+fi
+sudo -n env ROLLING_UUID="$ROLLING_UUID" CHAIN="$PWD/candidate/packaging/macos/replication/chain.py" EDGES="$PWD/candidate/packaging/macos/replication/edges.py" CHALLENGE="$PWD/candidate/packaging/macos/replication/challenge.py" SPLIT_SCRIPT="$PWD/candidate/packaging/macos/replication/split.py" RESTIC_EPHEMERAL_MAC=1 GITHUB_ACTIONS=true RUNNER_TEMP="$RUNNER_TEMP" \
   STRATEGIES=walk+indexed+neighborhood GOMEMLIMIT=3GiB SCENARIO="$label" MEASURED_SCALE="$scale" \
   NATIVE_RUN=1 MEASURED_MINUTES=360 MATRIX_PYTHON="$py" \
   MATRIX_VERIFY="$PWD/candidate/packaging/macos/check-darwin-metadata.py" \
