@@ -1,0 +1,100 @@
+--- PASS: TestDamage (0.53s)
+--- PASS: TestBinding (0.03s)
+--- PASS: TestKill (0.31s)
+COPY bytes=1048576 seal_ms=76.920 recover_ms=1.050
+COPY bytes=67108864 seal_ms=45.193 recover_ms=63.043
+COPY bytes=268435456 seal_ms=614.754 recover_ms=282.520
+ProductVersion:		26.7.3
+BuildVersion:		25G342
+SNAPSHOT 9571 seconds 4.828
+RESOURCE phase=chain-A mode=seed step=archive ms=314.831 cpu_ms=414.745 read_B=5246976 write_B=413696 rss_B=48332800 driver_read_B=5308416 driver_write_B=1441792
+BACKEND phase=chain-A mode=seed load_ms=0.000 save_ms=14.510
+    chain_lab_darwin_test.go:108: WORKLOAD mode=seed phase=chain-A ms=314.814 cpu_ms=418.443 allocated=95783824 opens=1107 reads=1035 logical=576428 new_data=87367 blobs=1033 puts=4 sent=219549 gets=0 received=0 clone_hits=0 clone_bytes=0 ref_hits=0 ref_misses=0 disk=237568
+ASSOC phase=chain-A refreshed=10 learned=0
+INDEX phase=chain-A rows=1108 bytes=262144
+AUDIT phase=A repo_nodes=1107 streams=1035 exclusions=1
+PRESEAL_REJECT phase=A fault=alias error=missing inode posting "/src/resource-alias"
+PRESEAL_REJECT phase=A fault=watch error=uncovered xattr "/src/quiet-0/name-0"
+SEALED A
+ADVANCED A
+SNAPSHOT 9642 seconds 1.203
+GENERATION B cycle 0 stage 0 verified_mapped_changes 0
+RESOURCE phase=chain-B mode=indexed step=recover ms=1.482 cpu_ms=1.135 read_B=0 write_B=262144 rss_B=64274432 driver_read_B=16384 driver_write_B=262144
+RESOURCE phase=chain-B mode=indexed step=discovery ms=314.244 cpu_ms=38.151 read_B=5722112 write_B=0 rss_B=69632000 driver_read_B=6320128 driver_write_B=0
+PLAN phase=chain-B mode=indexed ids=185 hits=64 marked=122 parents=62 ms=0.168
+ACCOUNTED phase=chain-B receipts=185 unique=185
+RESOURCE phase=chain-B mode=indexed step=plan ms=0.265 cpu_ms=0.292 read_B=0 write_B=0 rss_B=69844992 driver_read_B=0 driver_write_B=0
+RESOURCE phase=chain-B mode=indexed step=archive ms=314.334 cpu_ms=251.344 read_B=4927488 write_B=184320 rss_B=132038656 driver_read_B=5423104 driver_write_B=1417216
+BACKEND phase=chain-B mode=indexed load_ms=3.220 save_ms=23.193
+    chain_lab_darwin_test.go:184: HELD mode=indexed phase=chain-B ms=314.322 cpu_ms=257.830 opens=145 reads=74 sent=89498 received=87159
+PENDING phase=chain-B tree=ab4546673c384f37195def2ea3047f5e1ad195bb62c4a2956c766da246c968a4 published=1
+RESOURCE phase=chain-B mode=forced step=archive ms=295.555 cpu_ms=418.461 read_B=4284416 write_B=188416 rss_B=157401088 driver_read_B=4800512 driver_write_B=1220608
+BACKEND phase=chain-B mode=forced load_ms=4.554 save_ms=16.655
+    chain_lab_darwin_test.go:189: WORKLOAD mode=forced phase=chain-B ms=295.504 cpu_ms=424.121 allocated=142886888 opens=1113 reads=1040 logical=912357 new_data=988 blobs=5 puts=4 sent=89931 gets=73 received=87915 clone_hits=0 clone_bytes=0 ref_hits=0 ref_misses=0 disk=335872
+RESTORE forced entries 1112 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+PRESERVATION forced unexpected_relative 0 symlink_time_only 0
+DARWIN_METADATA_OK 1113 entries including root, ACLs, flags, birth_ns and mtime_ns
+PUBLICATION_FAILED previous_generation_verified=true
+RESOURCE phase=chain-B mode=indexed step=publication ms=46.495 cpu_ms=4.020 read_B=0 write_B=4096 rss_B=157466624 driver_read_B=122880 driver_write_B=888832
+RESTORE indexed entries 1112 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+PRESERVATION indexed unexpected_relative 0 symlink_time_only 0
+DARWIN_METADATA_OK 1113 entries including root, ACLs, flags, birth_ns and mtime_ns
+ASSOC phase=chain-B refreshed=67 learned=56
+INDEX phase=chain-B rows=1171 bytes=524288
+AUDIT phase=B repo_nodes=982 streams=74 exclusions=0
+PRESEAL_REJECT phase=B fault=fork error=missing fork posting "/src/quiet-15/name-0"
+SEALED B
+RESOURCE phase=chain-B mode=indexed step=commit ms=164.371 cpu_ms=116.745 read_B=0 write_B=147456 rss_B=158564352 driver_read_B=249856 driver_write_B=1216512
+CHAIN phase=chain-B added=63 watched=10 dirs=71 listed=1109 retained=1 stream_B=5311352 tree=ab4546673c384f37195def2ea3047f5e1ad195bb62c4a2956c766da246c968a4
+PLAN phase=restart-pack mode=indexed ids=185 hits=64 marked=122 parents=62 ms=0.112
+DEATH_POINT pack
+PLAN phase=restart-pack mode=indexed ids=185 hits=64 marked=122 parents=62 ms=0.098
+RESOURCE phase=restart-pack mode=indexed step=archive ms=168.939 cpu_ms=198.950 read_B=0 write_B=184320 rss_B=88670208 driver_read_B=241664 driver_write_B=1228800
+BACKEND phase=restart-pack mode=indexed load_ms=3.028 save_ms=17.642
+    death_lab_darwin_test.go:142: HELD mode=indexed phase=restart-pack ms=168.933 cpu_ms=202.497 opens=145 reads=74 sent=89488 received=87159
+RESTORE indexed entries 1112 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+PRESERVATION indexed unexpected_relative 0 symlink_time_only 0
+DARWIN_METADATA_OK 1113 entries including root, ACLs, flags, birth_ns and mtime_ns
+ASSOC phase=restart-pack refreshed=67 learned=56
+INDEX phase=restart-pack rows=63 bytes=524288
+AUDIT phase=restart-pack repo_nodes=982 streams=74 exclusions=0
+RESTART_VERIFIED stage=pack already_published=false snapshots=2 tree=ab4546673c384f37195def2ea3047f5e1ad195bb62c4a2956c766da246c968a4
+--- PASS: TestIndexedDeathChild (2.23s)
+PLAN phase=restart-before mode=indexed ids=185 hits=64 marked=122 parents=62 ms=0.097
+RESOURCE phase=restart-before mode=indexed step=archive ms=145.861 cpu_ms=183.710 read_B=94208 write_B=184320 rss_B=70402048 driver_read_B=241664 driver_write_B=1433600
+BACKEND phase=restart-before mode=indexed load_ms=3.468 save_ms=16.171
+    death_lab_darwin_test.go:142: HELD mode=indexed phase=restart-before ms=145.852 cpu_ms=186.785 opens=145 reads=74 sent=89511 received=87159
+DEATH_POINT before
+PLAN phase=restart-before mode=indexed ids=185 hits=64 marked=122 parents=62 ms=0.194
+RESOURCE phase=restart-before mode=indexed step=archive ms=152.774 cpu_ms=155.194 read_B=0 write_B=0 rss_B=66813952 driver_read_B=233472 driver_write_B=0
+BACKEND phase=restart-before mode=indexed load_ms=2.851 save_ms=0.000
+    death_lab_darwin_test.go:142: HELD mode=indexed phase=restart-before ms=152.762 cpu_ms=158.495 opens=145 reads=74 sent=0 received=87159
+RESTORE indexed entries 1112 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+PRESERVATION indexed unexpected_relative 0 symlink_time_only 0
+DARWIN_METADATA_OK 1113 entries including root, ACLs, flags, birth_ns and mtime_ns
+ASSOC phase=restart-before refreshed=67 learned=56
+INDEX phase=restart-before rows=63 bytes=524288
+AUDIT phase=restart-before repo_nodes=982 streams=74 exclusions=0
+RESTART_VERIFIED stage=before already_published=false snapshots=2 tree=ab4546673c384f37195def2ea3047f5e1ad195bb62c4a2956c766da246c968a4
+--- PASS: TestIndexedDeathChild (2.33s)
+PLAN phase=restart-after mode=indexed ids=185 hits=64 marked=122 parents=62 ms=0.110
+RESOURCE phase=restart-after mode=indexed step=archive ms=151.004 cpu_ms=173.963 read_B=94208 write_B=184320 rss_B=74121216 driver_read_B=176128 driver_write_B=1118208
+BACKEND phase=restart-after mode=indexed load_ms=3.523 save_ms=17.756
+    death_lab_darwin_test.go:142: HELD mode=indexed phase=restart-after ms=150.995 cpu_ms=176.648 opens=145 reads=74 sent=89486 received=87159
+DEATH_POINT after
+PLAN phase=restart-after mode=indexed ids=185 hits=64 marked=122 parents=62 ms=0.197
+RESOURCE phase=restart-after mode=indexed step=archive ms=152.056 cpu_ms=158.501 read_B=0 write_B=0 rss_B=66158592 driver_read_B=397312 driver_write_B=0
+BACKEND phase=restart-after mode=indexed load_ms=2.846 save_ms=0.000
+    death_lab_darwin_test.go:142: HELD mode=indexed phase=restart-after ms=152.045 cpu_ms=161.575 opens=145 reads=74 sent=0 received=87159
+RESTORE indexed entries 1112 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+PRESERVATION indexed unexpected_relative 0 symlink_time_only 0
+DARWIN_METADATA_OK 1113 entries including root, ACLs, flags, birth_ns and mtime_ns
+ASSOC phase=restart-after refreshed=67 learned=56
+INDEX phase=restart-after rows=63 bytes=524288
+AUDIT phase=restart-after repo_nodes=982 streams=74 exclusions=0
+RESTART_VERIFIED stage=after already_published=true snapshots=2 tree=ab4546673c384f37195def2ea3047f5e1ad195bb62c4a2956c766da246c968a4
+--- PASS: TestIndexedDeathChild (2.15s)
+ADVANCED B
+CHAIN_OK
+--- PASS: TestShadowChain (16.74s)
+ROLLING_VERIFIED steps=1 restores=5 candidate=452a2dfe1432e63ea24149120343046e758f6df8

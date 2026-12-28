@@ -1,0 +1,28 @@
+name: Indexed APFS recovery evidence
+on:
+  push:
+    branches: [test/apfs-replication-coverage-20261227]
+    paths:
+      - .github/workflows/apfs-index-receipts.yml
+      - 'packaging/macos/replication/recovery-evidence/**'
+permissions:
+  contents: read
+jobs:
+  receipts:
+    if: github.repository == 'sclsj/restic' && github.ref == 'refs/heads/test/apfs-replication-coverage-20261227'
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: packaging/macos/replication/recovery-evidence
+      - name: Check published tree, recovery and negative-control evidence
+        run: |
+          set -euo pipefail
+          python3 packaging/macos/replication/recovery-evidence/check.py 2>&1 | tee "$RUNNER_TEMP/receipts.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: recovery-receipts
+          path: ${{ runner.temp }}/receipts.log
