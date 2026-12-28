@@ -28,7 +28,7 @@ def stub(dst):
         if seq[1].mnemonic=="add":loc+=int(seq[1].op_str.split("#")[-1],0)
         elif seq[1].mnemonic=="ldr":loc+=int(seq[1].op_str.split("#")[-1].rstrip("]"),0) if "#" in seq[1].op_str else 0
         else:return
-        ptr=struct.unpack("<Q",mapped(loc,8))[0]&0xffffffffffff
+        ptr=loc if seq[2].mnemonic=="br" and seq[1].mnemonic=="add" else struct.unpack("<Q",mapped(loc,8))[0]&0xffffffffffff
         hit=locate(ptr)
         if hit and hit.symbol and hit.entry==ptr:return hit.symbol.decode(errors="replace")
     except (ValueError,IndexError):pass
@@ -45,12 +45,29 @@ def framework(fn):
             break
     code=mapped(start,limit)
     print("FUNCTION",fn,hex(start-base),limit)
+    if fn in ("APFSStreamCreateRead","APFSStreamRestoreWrite","APFSStreamRestorePrepare","APFSStreamRestoreFinish"):
+        engine=cs.Cs(cs.CS_ARCH_ARM64,cs.CS_MODE_LITTLE_ENDIAN)
+        ins=list(engine.disasm_lite(code,start))
+        for pc,_,mn,ops in ins:
+            if mn in ("cmp","cmn","ccmp","tst","mvn") or mn.startswith("crc32") or any(x in ops for x in ("#0x89]","#0x81]","#0x8d]")):
+                print("CHECK",fn,hex(pc-base),mn,ops)
+
     for i,op,dst in branches(code,start):
         if start<=dst<start+limit:continue
         target=locate(dst)
         if not target:continue
         name=target.symbol.decode(errors="replace") if target.symbol and target.entry==dst else "internal+"+hex(dst-base) if target.base==base else "unknown"
-        if name.startswith("internal+"):name=stub(dst) or name
+        if name.startswith("internal+"):
+            name=stub(dst) or name
+            if recent(code,i) in ("0x24","0x25","0x26","0x27","0x28","0x31"):
+                print("DISPATCH",fn,hex(start+i-base),hex(dst-base),recent(code,i),name," ".join(l[2] for l in cs.Cs(cs.CS_ARCH_ARM64,cs.CS_MODE_LITTLE_ENDIAN).disasm_lite(mapped(dst,16),dst)))
+        if name=="delta_validate_op" and fn=="APFSStreamRestoreWrite":
+            end=next((off for off in range(4,4096,4) if (dl:=locate(dst+off)) and dl.entry and dl.entry>dst),4096)
+            asm=list(cs.Cs(cs.CS_ARCH_ARM64,cs.CS_MODE_LITTLE_ENDIAN).disasm_lite(mapped(dst,end),dst))
+            for pc,_,mn,ops in asm:
+                if mn in ("cmp","cmn","ccmp","tst","mvn","ldur","ldr","ldrb","ldrh") or mn.startswith("crc32"):
+                    print("VALIDATOR",hex(pc-base),mn,ops)
+
         if name.startswith(("internal+","unknown")) or re.search("IOConnect|apfs|delta|uuid|checksum|crc|stream|SHA|memcmp|IOService|compression",name,re.I):
             print("EDGE",fn,hex(start+i-base),op,name,"recent_mov_w1",recent(code,i))
 for sym in sorted(allnames):
@@ -112,6 +129,10 @@ def inspect(m,start):
             if cpu==0x1000007:
                 engine=cs.Cs(cs.CS_ARCH_X86,cs.CS_MODE_64)
                 instructions=list(engine.disasm_lite(code,addr))
+                if "_delta_restore_verify_compatibility"==name:
+                    for pc,_,mn,ops in instructions:
+                        if mn in ("cmp","test","and","xor","or","sub","shr","movzx"):
+                            print("COMPAT",hex(pc),mn,ops)
                 hits=[]
                 for num,(pc,sz,mn,operands) in enumerate(instructions):
                     if mn not in ("call","jmp") or not operands.startswith("0x"):continue
@@ -119,6 +140,10 @@ def inspect(m,start):
                     if dst in symbols and not addr<=dst<end:
                         hits.append((pc-addr,mn,dst))
                         if re.search("emit_dstream_write|key_compare|verify_compatibility|clone_dstream_range|delta_validate_op|memcmp",symbols[dst]):
+                            if "methodDeltaCreateChunk" in name and symbols[dst] in ("_delta_emit_dstream_write","_apfs_key_compare"):
+                                for j,(_,_,kind,args) in enumerate(instructions[max(0,num-38):num+24]):
+                                    if kind in ("cmp","test","sub","add","imul","shl","shr","je","jne","call","and","xor","lea","cmova","cmovb"):
+                                        print("DECISION",hex(pc),j-38,kind,args)
                             # Keep operation names and control flow only.
                             print("CONTEXT",name,hex(pc),symbols[dst]," ".join(k[2] for k in instructions[max(0,num-14):num+4]))
                 print("ROUTINE",name,len(instructions),len(hits))
