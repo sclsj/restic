@@ -1,6 +1,7 @@
 """Read only the installed system images and our own APFS.framework mapping.
 Emit call edges, identifiers and offsets only. No IOConnect or stream calls."""
 from pathlib import Path
+import capstone as cs
 import os, subprocess as sp, struct, re, collections, bisect, mmap
 assert os.environ['RUNNER_ENVIRONMENT']=='github-hosted' and os.geteuid()!=0
 src=Path(__file__).parents[1]/'interfaces.py'
@@ -19,6 +20,18 @@ def recent(code,i):
         if w>>26==37:break
     return "-"
 textva,textlen=sections[b"__TEXT",b"__text"]
+def stub(dst):
+    try:
+        seq=list(cs.Cs(cs.CS_ARCH_ARM64,cs.CS_MODE_LITTLE_ENDIAN).disasm(mapped(dst,16),dst))
+        if len(seq)<3 or seq[0].mnemonic!="adrp":return
+        loc=int(seq[0].op_str.split("#")[-1],0)
+        if seq[1].mnemonic=="add":loc+=int(seq[1].op_str.split("#")[-1],0)
+        elif seq[1].mnemonic=="ldr":loc+=int(seq[1].op_str.split("#")[-1].rstrip("]"),0) if "#" in seq[1].op_str else 0
+        else:return
+        ptr=struct.unpack("<Q",mapped(loc,8))[0]&0xffffffffffff
+        hit=locate(ptr)
+        if hit and hit.symbol and hit.entry==ptr:return hit.symbol.decode(errors="replace")
+    except (ValueError,IndexError):pass
 def framework(fn):
     start=address(fn)
     a=locate(start)
@@ -37,6 +50,7 @@ def framework(fn):
         target=locate(dst)
         if not target:continue
         name=target.symbol.decode(errors="replace") if target.symbol and target.entry==dst else "internal+"+hex(dst-base) if target.base==base else "unknown"
+        if name.startswith("internal+"):name=stub(dst) or name
         if name.startswith(("internal+","unknown")) or re.search("IOConnect|apfs|delta|uuid|checksum|crc|stream|SHA|memcmp|IOService|compression",name,re.I):
             print("EDGE",fn,hex(start+i-base),op,name,"recent_mov_w1",recent(code,i))
 for sym in sorted(allnames):
@@ -60,6 +74,8 @@ def commands(m,pos):
         yield op,cur
         cur+=width
 def inspect(m,start):
+    cpu=struct.unpack_from("<I",m,start+4)[0]
+    print("KARCH",hex(cpu))
     syms=None
     sections=[]
     for op,i in commands(m,start):
@@ -83,7 +99,8 @@ def inspect(m,start):
         if end<0:continue
         symbols[addr]=m[strings+k:end].decode("ascii",errors="replace")
     keys=sorted(symbols)
-    targets={a:s for a,s in symbols.items() if re.search("delta_(?:create|restore|emit|apply|parse|validate|receive|compare|write|read|finish|verify|process|replay|commit|check|canonical)|stream_(?:restore|create)",s,re.I)}
+    print("DELTA_NAMES",*[s for a,s in symbols.items() if "delta" in s.lower() and "kalloc" not in s][:100])
+    targets={a:s for a,s in symbols.items() if "kalloc" not in s and re.search("delta|stream_(?:restore|create)|delta_(?:create|restore|emit|apply|parse|validate|receive|compare|write|read|finish|verify|process|replay|commit|check|canonical)|stream_(?:restore|create)",s,re.I)}
     print("KEXT_SYMBOLS",len(keys),len(targets))
     for addr,name in sorted(targets.items()):
         print("KFUNCTION",hex(addr),name)
@@ -92,11 +109,27 @@ def inspect(m,start):
             p=bisect.bisect_right(keys,addr)
             end=min(keys[p] if p<len(keys) else va+length,addr+65536)
             code=m[offset+addr-va:offset+end-va]
-            for i,op,dst in branches(code,addr):
+            if cpu==0x1000007:
+                engine=cs.Cs(cs.CS_ARCH_X86,cs.CS_MODE_64)
+                instructions=list(engine.disasm_lite(code,addr))
+                hits=[]
+                for num,(pc,sz,mn,operands) in enumerate(instructions):
+                    if mn not in ("call","jmp") or not operands.startswith("0x"):continue
+                    dst=int(operands,16)
+                    if dst in symbols and not addr<=dst<end:
+                        hits.append((pc-addr,mn,dst))
+                        if re.search("emit_dstream_write|key_compare|verify_compatibility|clone_dstream_range|delta_validate_op|memcmp",symbols[dst]):
+                            # Keep operation names and control flow only.
+                            print("CONTEXT",name,hex(pc),symbols[dst]," ".join(k[2] for k in instructions[max(0,num-14):num+4]))
+                print("ROUTINE",name,len(instructions),len(hits))
+            elif cpu==0x100000c:
+                hits=branches(code,addr)
+            else:continue
+            for i,op,dst in hits:
                 if dst in symbols and not addr<=dst<end:
                     print("KEDGE",name,hex(addr+i),op,symbols[dst])
     return len(targets)
-for file in [Path("/System/Library/Extensions/apfs.kext/Contents/MacOS/apfs"),*Path("/System/Library/KernelCollections").glob("*.kc"),Path("/System/Library/KernelCollections/BootKernelExtensions.kc")]:
+for file in dict.fromkeys([Path("/System/Library/Extensions/apfs.kext/Contents/MacOS/apfs"),*Path("/System/Library/KernelCollections").glob("*.kc"),Path("/System/Library/KernelCollections/BootKernelExtensions.kc")]):
     print("PATH",file)
     try:
         with file.open("rb") as f,mmap.mmap(f.fileno(),0,access=mmap.ACCESS_READ) as m:

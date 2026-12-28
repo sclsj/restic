@@ -19,9 +19,13 @@ jobs:
         with:
           persist-credentials: false
           sparse-checkout: packaging/macos/replication
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
       - name: Inspect installed call edges without invoking replication
         run: |
           set -euo pipefail
+          python3 -m pip install --only-binary=:all: --disable-pip-version-check capstone==5.0.6
           python3 -B -u packaging/macos/replication/producer/static.py 2>&1 | tee "$RUNNER_TEMP/edges.txt"
           grep -q '^INSPECTION_DONE' "$RUNNER_TEMP/edges.txt"
       - uses: actions/upload-artifact@v4
