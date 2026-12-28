@@ -119,6 +119,9 @@ def deliver(letter, snap):
     for line in proc.stdout:
         print(line, end="", flush=True)
         if line.rstrip()=="ADVANCED "+letter:
+            if letter in "ABCDEFGHIJKMQUY":
+                while not (runner / ("release-"+letter)).exists():
+                    time.sleep(.5)
             return
     raise RuntimeError(("worker stopped before acceptance", letter, proc.wait()))
 deliver("A", prev)
@@ -144,7 +147,7 @@ for step, label in enumerate(labels[1:], 1):
             for f in cohort[8:]:
                 f.write_bytes(b"learned!" * 8192)
         # Introduce a new name for an already-learned resource fork.
-        os.link(cohort[24 + cycle].parent.parent, moving / "fork-peer")
+        os.link(cohort[24 + cycle].parent.parent, moving / f"fork-peer-{cycle}")
         original = moving / "source"
         split = moving / "split"
         assert libc.clonefile(os.fsencode(original), os.fsencode(split), 0) == 0
@@ -154,7 +157,7 @@ for step, label in enumerate(labels[1:], 1):
         db.execute("insert into receipts values(?)", (cycle,))
         db.commit()
     elif stage == 1:
-        changed = [alias, Path(str(moving / "resource") + suffix), cohort[cycle], cohort[15 + cycle], Path(str(moving / "fork-peer") + suffix)]
+        changed = [alias, Path(str(moving / "resource") + suffix), cohort[cycle], cohort[15 + cycle], Path(str(moving / f"fork-peer-{cycle}") + suffix)]
         mappings = [detached(p, 16407 + cycle) for p in changed]
     elif stage == 2:
         successor = root / f"tree-{cycle + 1}"
@@ -189,7 +192,6 @@ for step, label in enumerate(labels[1:], 1):
         os.chmod(moving / "source", 0o640 if cycle % 2 else 0o600)
     elif stage == 4:
         (moving / "other").unlink()
-        (moving / "fork-peer").unlink()
         alias.unlink()
         # Recreate one learned fork, so a later write cannot rely on its old SID.
         f = cohort[16 + cycle]

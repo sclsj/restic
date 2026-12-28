@@ -73,6 +73,17 @@ jobs:
           name: verified-${{ matrix.os }}-A-${{ github.run_attempt }}
           path: ${{ runner.temp }}/through-A.log
           retention-days: 14
+      - name: Acknowledge retained log A
+        run: touch "$RUNNER_TEMP/release-A"
+      - name: Wait for verified endpoint B
+        run: bash candidate/packaging/macos/replication/checkpoint.sh B
+      - uses: actions/upload-artifact@v4
+        with:
+          name: verified-${{ matrix.os }}-B-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/through-B.log
+          retention-days: 14
+      - name: Acknowledge retained log B
+        run: touch "$RUNNER_TEMP/release-B"
       - name: Wait for verified endpoint C
         run: bash candidate/packaging/macos/replication/checkpoint.sh C
       - uses: actions/upload-artifact@v4
@@ -80,6 +91,17 @@ jobs:
           name: verified-${{ matrix.os }}-C-${{ github.run_attempt }}
           path: ${{ runner.temp }}/through-C.log
           retention-days: 14
+      - name: Acknowledge retained log C
+        run: touch "$RUNNER_TEMP/release-C"
+      - name: Wait for verified endpoint D
+        run: bash candidate/packaging/macos/replication/checkpoint.sh D
+      - uses: actions/upload-artifact@v4
+        with:
+          name: verified-${{ matrix.os }}-D-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/through-D.log
+          retention-days: 14
+      - name: Acknowledge retained log D
+        run: touch "$RUNNER_TEMP/release-D"
       - name: Wait for verified endpoint E
         run: bash candidate/packaging/macos/replication/checkpoint.sh E
       - uses: actions/upload-artifact@v4
@@ -87,6 +109,35 @@ jobs:
           name: verified-${{ matrix.os }}-E-${{ github.run_attempt }}
           path: ${{ runner.temp }}/through-E.log
           retention-days: 14
+      - name: Acknowledge retained log E
+        run: touch "$RUNNER_TEMP/release-E"
+      - name: Wait for verified endpoint F
+        run: bash candidate/packaging/macos/replication/checkpoint.sh F
+      - uses: actions/upload-artifact@v4
+        with:
+          name: verified-${{ matrix.os }}-F-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/through-F.log
+          retention-days: 14
+      - name: Acknowledge retained log F
+        run: touch "$RUNNER_TEMP/release-F"
+      - name: Wait for verified endpoint G
+        run: bash candidate/packaging/macos/replication/checkpoint.sh G
+      - uses: actions/upload-artifact@v4
+        with:
+          name: verified-${{ matrix.os }}-G-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/through-G.log
+          retention-days: 14
+      - name: Acknowledge retained log G
+        run: touch "$RUNNER_TEMP/release-G"
+      - name: Wait for verified endpoint H
+        run: bash candidate/packaging/macos/replication/checkpoint.sh H
+      - uses: actions/upload-artifact@v4
+        with:
+          name: verified-${{ matrix.os }}-H-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/through-H.log
+          retention-days: 14
+      - name: Acknowledge retained log H
+        run: touch "$RUNNER_TEMP/release-H"
       - name: Wait for verified endpoint I
         run: bash candidate/packaging/macos/replication/checkpoint.sh I
       - uses: actions/upload-artifact@v4
@@ -94,6 +145,26 @@ jobs:
           name: verified-${{ matrix.os }}-I-${{ github.run_attempt }}
           path: ${{ runner.temp }}/through-I.log
           retention-days: 14
+      - name: Acknowledge retained log I
+        run: touch "$RUNNER_TEMP/release-I"
+      - name: Wait for verified endpoint J
+        run: bash candidate/packaging/macos/replication/checkpoint.sh J
+      - uses: actions/upload-artifact@v4
+        with:
+          name: verified-${{ matrix.os }}-J-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/through-J.log
+          retention-days: 14
+      - name: Acknowledge retained log J
+        run: touch "$RUNNER_TEMP/release-J"
+      - name: Wait for verified endpoint K
+        run: bash candidate/packaging/macos/replication/checkpoint.sh K
+      - uses: actions/upload-artifact@v4
+        with:
+          name: verified-${{ matrix.os }}-K-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/through-K.log
+          retention-days: 14
+      - name: Acknowledge retained log K
+        run: touch "$RUNNER_TEMP/release-K"
       - name: Wait for verified endpoint M
         run: bash candidate/packaging/macos/replication/checkpoint.sh M
       - uses: actions/upload-artifact@v4
@@ -101,6 +172,8 @@ jobs:
           name: verified-${{ matrix.os }}-M-${{ github.run_attempt }}
           path: ${{ runner.temp }}/through-M.log
           retention-days: 14
+      - name: Acknowledge retained log M
+        run: touch "$RUNNER_TEMP/release-M"
       - name: Wait for verified endpoint Q
         run: bash candidate/packaging/macos/replication/checkpoint.sh Q
       - uses: actions/upload-artifact@v4
@@ -108,6 +181,8 @@ jobs:
           name: verified-${{ matrix.os }}-Q-${{ github.run_attempt }}
           path: ${{ runner.temp }}/through-Q.log
           retention-days: 14
+      - name: Acknowledge retained log Q
+        run: touch "$RUNNER_TEMP/release-Q"
       - name: Wait for verified endpoint U
         run: bash candidate/packaging/macos/replication/checkpoint.sh U
       - uses: actions/upload-artifact@v4
@@ -115,6 +190,8 @@ jobs:
           name: verified-${{ matrix.os }}-U-${{ github.run_attempt }}
           path: ${{ runner.temp }}/through-U.log
           retention-days: 14
+      - name: Acknowledge retained log U
+        run: touch "$RUNNER_TEMP/release-U"
       - name: Wait for verified endpoint Y
         run: bash candidate/packaging/macos/replication/checkpoint.sh Y
       - uses: actions/upload-artifact@v4
@@ -122,6 +199,8 @@ jobs:
           name: verified-${{ matrix.os }}-Y-${{ github.run_attempt }}
           path: ${{ runner.temp }}/through-Y.log
           retention-days: 14
+      - name: Acknowledge retained log Y
+        run: touch "$RUNNER_TEMP/release-Y"
       - name: Require the final repository check and all 48 restores
         run: bash candidate/packaging/macos/replication/checkpoint.sh final
       - uses: actions/upload-artifact@v4
