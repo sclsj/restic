@@ -19,7 +19,14 @@ func (idx *shadowIndex) advance(t *testing.T, phase,binding string, delta *apfs.
  // Record policy dependencies atomically with the positive ID postings.
  idx.omissions=idx.excluded
  for id,paths:=range idx.excluded{
-  for _,n:=range paths{workloadOK(t,idx.record(id,n,false))}
+  for _,n:=range paths{
+   key:=indexKey(id,n)
+   bucket:=idx.tx.Bucket(shadowBucket)
+   if bucket.Get(key)==nil{
+    workloadOK(t,idx.record(id,n,false))
+    workloadOK(t,bucket.Put(key,[]byte{3}))
+   }
+  }
  }
  meta,e:=idx.tx.CreateBucketIfNotExists([]byte("state"))
  workloadOK(t,e)
@@ -87,6 +94,7 @@ func TestShadowChain(t *testing.T){
  parent,_:=measuredRun(t,r,storage,nil,Options{APFSSparse:true,ForceReadFiles:true,ShadowSeed:idx},"seed","chain-A",matrixSource{old,false})
  idx.advance(t,"chain-A",a.UUID+":"+parent.ID().String(),nil)
  idx.certify(t,r,nil,parent,a,store,"A")
+ first,base:=a,parent
  fmt.Println("ADVANCED A")
  labels:=os.Getenv("CHAIN_LABELS")
  if labels!="BCDE"{t.Fatal("unexpected chain length")}
@@ -125,7 +133,15 @@ func TestShadowChain(t *testing.T){
    })
   })
   workloadOK(t,e)
+  workloadOK(t,idx.coverage(delta,plan))
+  fmt.Printf("ACCOUNTED phase=%s receipts=%d unique=%d\n",phase,len(delta.Receipts),delta.Count())
   meter.end(phase,"indexed","plan")
+  var alternative *data.Snapshot
+  var altRepo *repository.Repository
+  var altBackend *workloadBackend
+  if label=="C"{
+   alternative,altRepo,altBackend=rebase(t,store,r,storage,base,parent,first,a,b)
+  }
   forced,fb:=growthFork(t,storage)
   // Candidate first. No reference tree, changed-name list or prior oracle.
   workloadOK(t,idx.db.Close())
@@ -142,6 +158,16 @@ func TestShadowChain(t *testing.T){
   fmt.Printf("PENDING phase=%s tree=%s published=%d\n",phase,pending.Tree.String(),before)
   oracle,_:=measuredRun(t,forced,fb,parent,Options{APFSSparse:true,ForceReadFiles:true},"forced",phase,matrixSource{cur,false})
   matrixRestore(t,fb.root,oracle,b,"forced")
+  if alternative!=nil{
+   if *alternative.Tree!=*oracle.Tree{t.Fatal("rebase counterexample withheld")}
+   workloadOK(t,b.ValidateSource(ctx))
+   branchID,e:=data.SaveSnapshot(ctx,altRepo,alternative);workloadOK(t,e)
+   branched,e:=data.LoadSnapshot(ctx,altRepo,branchID);workloadOK(t,e)
+   if *branched.Parent!=*base.ID()||*branched.Tree!=*oracle.Tree{t.Fatal("rebase publication mismatch")}
+   matrixRestore(t,altBackend.root,branched,b,"rebase")
+   repository.TestCheckRepo(t,altRepo)
+   fmt.Println("REBASE_RESTORED parent=A endpoint=C")
+  }
   if *pending.Tree!=*oracle.Tree{
    bad,diff,_:=compareMatrixTrees(t,forced,r,*oracle.Tree,*pending.Tree)
    t.Fatalf("natural counterexample withheld at %s differences=%d sample=%.600s",phase,diff,fmt.Sprint(bad))
@@ -165,6 +191,9 @@ func TestShadowChain(t *testing.T){
      return nil
     })
    }))
+   if idx.coverage(reduced,altered)==nil{t.Fatal("missed dropped ID")}
+   if idx.coverage(delta,altered)==nil{t.Fatal("missed omitted path")}
+   fmt.Println("ACCOUNT_REJECT decoded_id=true missing_path=true")
    // Another independently forked repository prevents control writes from
    // polluting the proposal. Neither failed candidate can publish.
    probe,pb:=growthFork(t,storage)
@@ -197,7 +226,8 @@ func TestShadowChain(t *testing.T){
   idx.certify(t,r,parent,next,b,store,label)
   meter.end(phase,"indexed","commit")
   fmt.Printf("CHAIN phase=%s added=%d watched=%d dirs=%d listed=%d retained=%d stream_B=%d tree=%s\n",phase,idx.rows-start,watched,plan.visitedDirs,plan.listed,plan.dirs,delta.Bytes,next.Tree.String())
-  workloadOK(t,a.Cleanup())
+  if label!="B"{workloadOK(t,a.Cleanup())}
+  if label=="C"{workloadOK(t,first.Cleanup())}
   a,parent=b,next
   fmt.Println("ADVANCED",label)
  }

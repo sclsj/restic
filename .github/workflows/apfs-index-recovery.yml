@@ -75,9 +75,14 @@ jobs:
           test "$(grep -c '^PENDING ' "$log")" = 4
           test "$(grep -c '^SEALED ' "$log")" = 5
           grep -q '^PUBLICATION_FAILED previous_generation_verified=true' "$log"
+          grep -q '^ACCOUNT_REJECT decoded_id=true missing_path=true' "$log"
+          grep -q '^REBASE_RESTORED parent=A endpoint=C' "$log"
+          test "$(grep -c '^ACCOUNTED ' "$log")" = 4
           grep -q '^OMISSION .*published=false' "$log"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: recovery-${{ matrix.os }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/native-results
+          path: |
+            ${{ runner.temp }}/native-results/*.txt
+            ${{ runner.temp }}/native-results/*.log

@@ -133,3 +133,10 @@ func(s Store) Recover(b Binding)(string,error){
  }
  return dst.Name(),nil
 }
+
+// Only available in the synthetic test package.
+func (s Store) DamageForLab(b Binding)error{
+ dir,_,e:=s.identity(b)
+ if e!=nil{return e}
+ return os.Truncate(filepath.Join(dir,"index"),8192)
+}

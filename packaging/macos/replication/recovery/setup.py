@@ -57,3 +57,15 @@ edit("rolling.sh","steps=24 restores=48","steps=4 restores=8")
 edit("shadow.sh","  python3 packaging/macos/replication/shadow.py","""  python3 packaging/macos/replication/shadow.py
   python3 packaging/macos/replication/recovery/install.py
   gofmt -w internal/archiver/{chain,audit}_lab_darwin_test.go""")
+
+# Keep a second, still-pinned recovery base through C only.
+edit("rolling.py","    assert len(pins) == 2","    assert len(pins) == (3 if label=='C' else 2)")
+edit("rolling.py","    retire(prev)","""    if label=='B':
+        retained = prev
+    else:
+        if label=='C':
+            retire(retained)
+        retire(prev)""")
+for line in ("^DARWIN_METADATA_OK ", "^RESTORE .*byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 "):
+    old=f"""  test "$(grep -c '{line}' "$out/result.log")" -eq "$((expected * 2))" """
+    edit("shadow.sh",old.rstrip(),old.rstrip().replace("expected * 2","expected * 2 + 1"))

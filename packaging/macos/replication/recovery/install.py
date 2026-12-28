@@ -46,3 +46,46 @@ func(p *ReplicationChanges) WithoutShadowID(missing uint64)*ReplicationChanges{
  return &q
 }
 """)
+
+# Reproject the identifiers from framed record bytes just before CRC update,
+# independently of the decoder's p.add(), compaction and index join.
+api=Path("internal/apfs/replication.go")
+edit(api,"ShadowWritten map[uint64]bool","ShadowWritten map[uint64]bool\n Receipts map[uint64]struct{}")
+edit(api,"p.ShadowWritten=make(map[uint64]bool)","p.ShadowWritten=make(map[uint64]bool)\np.Receipts=make(map[uint64]struct{})")
+edit(api,"crc = crc32.Update(crc, table, buf[:n])", """if e:=p.receipt(buf[:n]);e!=nil{return nil,e}
+  crc = crc32.Update(crc, table, buf[:n])""")
+with api.open("a") as f:
+    f.write("""
+func(p *ReplicationChanges) receipt(record []byte)error{
+ le:=binary.LittleEndian
+ add:=func(id uint64){if id!=0{p.Receipts[id]=struct{}{}}}
+ switch record[0]{
+ case 9,10,12:
+  add(le.Uint64(record[1:]))
+ case 7,8:
+  base:=3
+  if record[0]==7{base=5}
+  key:=le.Uint64(record[base:])
+  add(key&0x0fffffffffffffff)
+  if base==5{
+   value:=record[base+int(le.Uint16(record[1:])):]
+   switch key>>60{
+   case 3:add(le.Uint64(value[8:]))
+   case 9:add(le.Uint64(value))
+   }
+  }
+ }
+ if len(p.Receipts)>1<<20{return errors.New("receipt budget")}
+ return nil
+}
+""")
+edit(Path("packaging/macos/replication/verify.py"),'"replication","indexed","neighborhood",','"replication","indexed","neighborhood","rebase",')
+
+# Omitted entries used to be written with a leaf tag, even for directories.
+# Keep a distinct dependency-only tag until a selected entry supplies its type.
+edit(shadow,'if bucket.Get(k)!=nil{if idx.chain{return nil};', '''if old:=bucket.Get(k);old!=nil{if idx.chain{
+ if len(old)!=1{return errors.New("bad posting")}
+ if old[0]==3{return bucket.Put(k,[]byte{tag})}
+ if old[0]!=tag{return errors.New("conflicting posting types")}
+ return nil
+};''')

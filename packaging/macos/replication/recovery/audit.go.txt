@@ -8,6 +8,8 @@ import (
  "fmt"
  "os"
  "path/filepath"
+ "path"
+ "github.com/restic/restic/internal/fs"
  "syscall"
  "testing"
 
@@ -145,4 +147,71 @@ func countPublished(t *testing.T,r *repository.Repository)int{
  count:=0
  workloadOK(t,data.ForAllSnapshots(t.Context(),r,r,nil,func(_ restic.ID,_ *data.Snapshot,e error)error{count++;return e}))
  return count
+}
+
+// The immediate parent mapping has failed. Never use a map from another
+// generation with its delta. Recompute from the older *exact* endpoint and
+// matching repository snapshot while both are still pinned.
+func rebase(t *testing.T,store indexseal.Store,r *repository.Repository,storage *workloadBackend,base,broken *data.Snapshot,first,old,current *apfs.SnapshotHandle) (*data.Snapshot,*repository.Repository,*workloadBackend){
+ ctx:=t.Context()
+ workloadOK(t,first.ValidateSource(ctx))
+ workloadOK(t,current.ValidateSource(ctx))
+ // Damage only the immediate parent's test copy, after its normal proposal
+ // has independently recovered its own verified scratch image.
+ bind:=bindingFor(t,r,old,broken)
+ workloadOK(t,store.DamageForLab(bind))
+ if f,e:=store.Recover(bind);e==nil||f!=""{t.Fatal("corruption accepted")}
+ sn,e:=data.LoadSnapshot(ctx,r,*base.ID());workloadOK(t,e)
+ if *sn.Tree!=*base.Tree{t.Fatal("rebase tree mismatch")}
+ f,e:=store.Recover(bindingFor(t,r,first,sn));workloadOK(t,e)
+ defer os.Remove(f)
+ db,e:=bolt.Open(f,0600,&bolt.Options{ReadOnly:true});workloadOK(t,e)
+ defer db.Close()
+ idx:=&shadowIndex{db:db,chain:true}
+ delta,e:=apfs.CompareReplication(ctx,first,current);workloadOK(t,e)
+ plan,e:=idx.plan(delta,"A-C","rebase");workloadOK(t,e)
+ workloadOK(t,db.View(func(tx *bolt.Tx)error{
+  state:=tx.Bucket([]byte("state"))
+  if string(state.Get([]byte("parent")))!=first.UUID+":"+sn.ID().String(){return fmt.Errorf("wrong rebase parent")}
+  return state.ForEach(func(k,v []byte)error{
+   if k[0]=='/'{
+    if len(v)!=16||binary.BigEndian.Uint64(v[8:])!=0{return fmt.Errorf("invalid dependency")}
+    for n:=string(k);n!="/";n=path.Dir(n){plan.marked[n]=true}
+   }
+   return nil
+  })
+ }))
+ workloadOK(t,idx.coverage(delta,plan))
+ rr,rb:=growthFork(t,storage)
+ trial:=&shadowTrial{plan:plan,hold:true}
+ candidate,_:=measuredRun(t,rr,rb,sn,Options{APFSSparse:true,ForceReadFiles:true,Trial:trial},"rebase","A-C",matrixSource{apfs.NewSnapshotFS(fs.NewLocal(),current),false})
+ if candidate.ID()!=nil||candidate.Parent==nil||*candidate.Parent!=*base.ID(){t.Fatal("wrong rebase proposal")}
+ fmt.Printf("REBASE parent=A damaged=B endpoint=C dirs=%d listed=%d stream_B=%d tree=%s\n",plan.visitedDirs,plan.listed,delta.Bytes,candidate.Tree.String())
+ return candidate,rr,rb
+}
+
+// Independent projection at the record boundary. It is a transport-to-plan
+// invariant, not proof that Apple emitted every change. No payload copy.
+func (idx *shadowIndex) coverage(delta *apfs.ReplicationChanges,p *shadowPlan)error{
+ return idx.db.View(func(tx *bolt.Tx)error{
+  rows:=tx.Bucket(shadowBucket)
+  c:=rows.Cursor()
+  for id:=range delta.Receipts{
+   if id==0||!delta.Contains(id){return fmt.Errorf("lost decoded identity")}
+   prefix:=binary.BigEndian.AppendUint64(nil,id)
+   for k,v:=c.Seek(prefix);k!=nil&&bytes.HasPrefix(k,prefix);k,v=c.Next(){
+    if len(k)<=8||len(v)!=1||(v[0]!=1&&v[0]!=2&&v[0]!=3){return fmt.Errorf("invalid posting")}
+    for n:=string(k[8:]);n!="/";n=path.Dir(n){
+     if n==""||n[0]!='/'||!p.marked[n]{return fmt.Errorf("missing affected alias or ancestor")}
+    }
+   }
+  }
+  return tx.Bucket([]byte("state")).ForEach(func(k,v []byte)error{
+   if len(k)==0{return fmt.Errorf("empty dependency")}
+   if k[0]=='/'{
+    for name:=string(k);name!="/";name=path.Dir(name){if !p.marked[name]{return fmt.Errorf("missing watch or ancestor")}}
+   }
+   return nil
+  })
+ })
 }
