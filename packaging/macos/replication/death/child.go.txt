@@ -1,0 +1,134 @@
+package archiver
+
+import (
+ "bytes"
+ "encoding/binary"
+ "encoding/json"
+ "fmt"
+ "os"
+ "os/exec"
+ "path"
+ "path/filepath"
+ "syscall"
+ "testing"
+
+ bolt "go.etcd.io/bbolt"
+ "github.com/restic/restic/internal/apfs"
+ "github.com/restic/restic/internal/backend/local"
+ "github.com/restic/restic/internal/data"
+ "github.com/restic/restic/internal/fs"
+ "github.com/restic/restic/internal/indexseal"
+ "github.com/restic/restic/internal/repository"
+ "github.com/restic/restic/internal/restic"
+)
+
+type crashInput struct {
+ Dir, Root, A, B, AUUID, BUUID, Stage string
+ Key [32]byte
+ Parent, Expected restic.ID
+ Restart bool
+}
+
+func crashMatrix(t *testing.T,a,b *apfs.SnapshotHandle,store indexseal.Store,base *workloadBackend,parent,oracle *data.Snapshot){
+ for _,stage:=range []string{"pack","before","after"}{
+  _,fork:=growthFork(t,base)
+  input:=crashInput{Dir:fork.root,Root:store.Root,Key:store.Key,A:a.Name,B:b.Name,AUUID:a.UUID,BUUID:b.UUID,Parent:*parent.ID(),Expected:*oracle.Tree,Stage:stage}
+  for _,restart:=range []bool{false,true}{
+   input.Restart=restart
+   raw,e:=json.Marshal(input);workloadOK(t,e)
+   cmd:=exec.CommandContext(t.Context(),os.Args[0],"-test.run","^TestIndexedDeathChild$","-test.v","-test.timeout","6h")
+   cmd.Stdin=bytes.NewReader(raw)
+   cmd.Env=append(os.Environ(),"INDEXED_DEATH_CHILD=yes")
+   out,e:=cmd.CombinedOutput()
+   fmt.Print(string(out))
+   if restart{
+    workloadOK(t,e)
+    if !bytes.Contains(out,[]byte("RESTART_VERIFIED stage="+stage)){t.Fatal("no recovery receipt")}
+   }else if e==nil||cmd.ProcessState==nil||cmd.ProcessState.Sys().(syscall.WaitStatus).Signal()!=syscall.SIGKILL||!bytes.Contains(out,[]byte("DEATH_POINT "+stage)){
+    t.Fatalf("missing deliberate kill %q: %v",stage,e)
+   }
+  }
+ }
+}
+
+func TestIndexedDeathChild(t *testing.T){
+ if os.Getenv("INDEXED_DEATH_CHILD")!="yes"{t.Skip()}
+ wd,e:=os.Getwd();workloadOK(t,e)
+ if os.Getenv("GITHUB_ACTIONS")!="true"||os.Getenv("RESTIC_EPHEMERAL_MAC")!="1"||os.Getuid()!=0||filepath.Dir(wd)!="/Volumes/DeltaLabSource"||os.Getenv("ROLLING_UUID")==""{t.Fatal("runner only")}
+ var in crashInput
+ workloadOK(t,json.NewDecoder(os.Stdin).Decode(&in))
+ ctx:=t.Context()
+ mount:=func(name,uuid string)*apfs.SnapshotHandle{
+  h,e:=apfs.CreateOrResumeSnapshot(ctx,apfs.SnapshotConfig{VolumePath:"/Volumes/DeltaLabSource",ExistingName:name,ExistingUUID:uuid,BorrowExisting:true,MountBaseDir:os.Getenv("MATRIX_MOUNTS")})
+  workloadOK(t,e)
+  t.Cleanup(func(){workloadOK(t,h.Cleanup())})
+  return h
+ }
+ a,b:=mount(in.A,in.AUUID),mount(in.B,in.BUUID)
+ be,e:=local.Open(ctx,local.Config{Path:filepath.Join(in.Dir,"repo"),Connections:2},t.Logf);workloadOK(t,e)
+ storage:=&workloadBackend{Backend:be,root:in.Dir}
+ r:=repository.TestOpenBackend(t,storage)
+ defer r.Close()
+ workloadOK(t,r.LoadIndex(ctx,restic.NoopTerminalCounterFactory))
+ parent,e:=data.LoadSnapshot(ctx,r,in.Parent);workloadOK(t,e)
+ store:=indexseal.Store{Root:in.Root,Key:in.Key}
+ var published *data.Snapshot
+ workloadOK(t,data.ForAllSnapshots(ctx,r,r,nil,func(id restic.ID,s *data.Snapshot,e error)error{
+  if e!=nil{return e}
+  if id!=in.Parent{
+   if published!=nil||s.Parent==nil||*s.Parent!=in.Parent||*s.Tree!=in.Expected{return fmt.Errorf("unrelated or duplicate snapshot")}
+   published=s
+  }
+  return nil
+ }))
+ exists:=published!=nil
+ if exists!=(in.Restart&&in.Stage=="after"){t.Fatal("publication boundary violated")}
+ if exists{
+  if f,e:=store.Recover(bindingFor(t,r,b,published));e==nil||f!=""{t.Fatal("index published before durable commit")}
+ }
+ file,e:=store.Recover(bindingFor(t,r,a,parent));workloadOK(t,e)
+ db,e:=bolt.Open(file,0600,nil);workloadOK(t,e)
+ idx:=&shadowIndex{db:db,chain:true,external:map[string]bool{},forkOwners:map[string]uint64{},excluded:map[uint64][]string{}}
+ delta,e:=apfs.CompareReplication(ctx,a,b);workloadOK(t,e)
+ phase:="restart-"+in.Stage
+ plan,e:=idx.plan(delta,phase,"indexed");workloadOK(t,e)
+ workloadOK(t,db.View(func(tx *bolt.Tx)error{
+  state:=tx.Bucket([]byte("state"))
+  if string(state.Get([]byte("parent")))!=a.UUID+":"+parent.ID().String(){return fmt.Errorf("wrong stored parent")}
+  return state.ForEach(func(k,v []byte)error{
+   if k[0]=='/'{
+    if len(v)!=16||binary.BigEndian.Uint64(v[8:])!=0{return fmt.Errorf("invalid watch")}
+    for n:=string(k);n!="/";n=path.Dir(n){plan.marked[n]=true}
+   }
+   return nil
+  })
+ }))
+ workloadOK(t,idx.coverage(delta,plan))
+ idx.tx,e=db.Begin(true);workloadOK(t,e)
+ cur:=apfs.NewSnapshotFS(fs.NewLocal(),b)
+ cur.CollectOwners=true
+ if !in.Restart&&in.Stage=="pack"{storage.interruptPack.Store(true)}
+ candidate,_:=measuredRun(t,r,storage,parent,Options{APFSSparse:true,ForceReadFiles:true,ShadowSeed:idx,Trial:&shadowTrial{plan:plan,hold:true}},"indexed",phase,matrixSource{cur,false})
+ if candidate.ID()!=nil||*candidate.Tree!=in.Expected{t.Fatal("wrong pending tree")}
+ workloadOK(t,b.ValidateSource(ctx))
+ if !in.Restart&&in.Stage=="before"{stopIndexedChild("before")}
+ if !exists{
+  id,e:=data.SaveSnapshot(ctx,r,candidate);workloadOK(t,e)
+  if !in.Restart&&in.Stage=="after"{stopIndexedChild("after")}
+  published,e=data.LoadSnapshot(ctx,r,id);workloadOK(t,e)
+ }
+ if !in.Restart{t.Fatal("missed kill point")}
+ if *published.Tree!=in.Expected||*published.Parent!=in.Parent||countPublished(t,r)!=2{t.Fatal("retry published incorrectly")}
+ matrixRestore(t,storage.root,published,b,"indexed")
+ idx.advance(t,phase,b.UUID+":"+published.ID().String(),delta)
+ idx.certify(t,r,parent,published,b,store,phase)
+ recovered,e:=store.Recover(bindingFor(t,r,b,published));workloadOK(t,e)
+ check,e:=bolt.Open(recovered,0600,&bolt.Options{ReadOnly:true});workloadOK(t,e)
+ workloadOK(t,check.View(func(tx *bolt.Tx)error{
+  if string(tx.Bucket([]byte("state")).Get([]byte("parent")))!=b.UUID+":"+published.ID().String(){return fmt.Errorf("recovered wrong mapping")}
+  return nil
+ }))
+ workloadOK(t,check.Close())
+ repository.TestCheckRepo(t,r)
+ fmt.Printf("RESTART_VERIFIED stage=%s already_published=%t snapshots=2 tree=%s\n",in.Stage,exists,published.Tree.String())
+}

@@ -1,0 +1,86 @@
+name: Indexed APFS backup process death
+on:
+  push:
+    branches: [test/apfs-replication-coverage-20261227]
+    paths:
+      - .github/workflows/apfs-index-death.yml
+      - 'packaging/macos/replication/death/**'
+permissions:
+  contents: read
+jobs:
+  damage:
+    if: github.repository == 'sclsj/restic' && github.ref == 'refs/heads/test/apfs-replication-coverage-20261227'
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Damage images and kill child processes
+        run: |
+          set -euo pipefail
+          bash packaging/macos/replication/recovery/check.sh 2>&1 | tee "$RUNNER_TEMP/recovery.txt"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: linux-index-recovery-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/recovery.txt
+  incremental:
+    needs: damage
+    if: github.repository == 'sclsj/restic' && github.ref == 'refs/heads/test/apfs-replication-coverage-20261227'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-26]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 360
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "12.0"
+      CGO_ENABLED: "1"
+      CANDIDATE: ${{ github.sha }}
+      FIXTURES: 7c7a0a6adc796738d3608e971a39f3c2ff2c8358
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: candidate
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          path: fixtures
+          ref: ${{ env.FIXTURES }}
+          sparse-checkout: |
+            internal/archiver
+            packaging/macos
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: candidate/go.mod
+          cache-dependency-path: candidate/go.sum
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Kill and restart the actual indexed archiver on a frozen pair
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/native-results"
+          lab=candidate/packaging/macos/replication
+          (cd candidate && bash packaging/macos/replication/recovery/check.sh) 2>&1 | tee "$RUNNER_TEMP/native-results/recovery.txt"
+          python3 "$lab/recovery/setup.py"
+          python3 "$lab/death/setup.py"
+          bash "$lab/rolling.sh" 2>&1 | tee "$RUNNER_TEMP/native-results/driver.txt"
+          log="$RUNNER_TEMP/native-results/result.log"
+          test "$(grep -c '^DEATH_POINT ' "$log")" = 3
+          test "$(grep -c '^RESTART_VERIFIED ' "$log")" = 3
+          grep -q '^RESTART_VERIFIED stage=after already_published=true snapshots=2 ' "$log"
+          grep -q '^RESTART_VERIFIED stage=pack already_published=false snapshots=2 ' "$log"
+          grep -q '^RESTART_VERIFIED stage=before already_published=false snapshots=2 ' "$log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: death-${{ matrix.os }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/native-results/*.txt
+            ${{ runner.temp }}/native-results/*.log
