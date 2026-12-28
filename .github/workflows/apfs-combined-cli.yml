@@ -1,0 +1,38 @@
+name: Guarded APFS combined CLI recovery
+on:
+  push:
+    branches: [test/apfs-replication-coverage-20261227]
+    paths:
+      - .github/workflows/apfs-combined-cli.yml
+      - packaging/macos/replication/combined-cli.sh
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  cli:
+    if: github.repository == 'sclsj/restic' && github.ref == 'refs/heads/test/apfs-replication-coverage-20261227'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-26]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 360
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "12.0"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Seed, run a real combined comparison, then corrupt the cache and require a forced read
+        run: |
+          set -eo pipefail
+          bash packaging/macos/replication/combined-cli.sh 2>&1 | tee "$RUNNER_TEMP/combined-cli.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: combined-cli-${{ matrix.os }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/combined-cli.log
+          retention-days: 30
