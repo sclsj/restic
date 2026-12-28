@@ -237,3 +237,16 @@ edit(strategy,'"github.com/restic/restic/internal/apfs"','"syscall"\n "github.co
 edit(strategy,'var noDeps *shadowPlan','noDeps:=ordinary')
 
 shutil.copy(src/"chain.go.txt",pkg/"chain_lab_darwin_test.go")
+
+# Test-only volume binding. Preserve the production Data-volume validator and
+# instantiate a separate copy of its checks for the dedicated lab device.
+assert os.environ["SCENARIO"]=="chain" and os.environ["ROLLING_UUID"]
+native=Path("internal/apfs/native_diff_darwin.go")
+pair=native.read_text().split("func nativePair(",1)[1].split("// CompareNative",1)[0]
+assert pair.count("DefaultDataVolume")==2
+pair=pair.replace("DefaultDataVolume", '"/Volumes/DeltaLabSource"')
+with native.open("a") as f:
+    f.write("\nfunc rollingPair("+pair+"\n")
+rep=Path("internal/apfs/replication_darwin.go")
+assert rep.read_text().count("nativePair(ctx, old, current)")==2
+rep.write_text(rep.read_text().replace("nativePair(ctx, old, current)","rollingPair(ctx, old, current)"))
