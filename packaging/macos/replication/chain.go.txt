@@ -83,11 +83,13 @@ func TestShadowChain(t *testing.T){
  idx.advance(t,"chain-A",a.UUID+":"+parent.ID().String(),nil)
  fmt.Println("ADVANCED A")
  labels:=os.Getenv("CHAIN_LABELS")
- if labels==""{labels="BCD"}else if labels!="BCDE"{t.Fatal("unexpected chain length")}
+ if labels==""{labels="BCD"}else if labels!="BCDEFGHIJKLMNOPQRSTUVWXY"{t.Fatal("unexpected chain length")}
  for _,letter:=range labels{
   label:=string(letter)
   b:=mount(label)
   phase:="chain-"+label
+  // Release reference repositories, restore trees and cleanup callbacks per pair.
+  if !t.Run(phase,func(t *testing.T){
   cur:=apfs.NewSnapshotFS(fs.NewLocal(),b)
   meter:=repStart()
   delta,e:=apfs.CompareReplication(ctx,a,b)
@@ -154,6 +156,7 @@ func TestShadowChain(t *testing.T){
   fmt.Printf("CHAIN phase=%s added=%d watched=%d dirs=%d listed=%d retained=%d stream_B=%d tree=%s\n",phase,idx.rows-start,watched,plan.visitedDirs,plan.listed,plan.dirs,delta.Bytes,next.Tree.String())
   workloadOK(t,a.Cleanup())
   a,parent=b,next
+  }){t.FailNow()}
   fmt.Println("ADVANCED",label)
  }
  repository.TestCheckRepo(t,r)

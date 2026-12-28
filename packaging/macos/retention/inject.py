@@ -39,21 +39,3 @@ overlay("cmd/restic/cmd_backup.go", [
     }'''),
 ])
 (dest/"retention.json").write_text(json.dumps({"Replace": replacements}))
-
-# Run a separate comparison in an isolated checkout only on this research ref.
-if (os.getenv("GITHUB_REF") == "refs/heads/test/apfs-replication-coverage-20261227"
-        and os.getenv("GITHUB_REPOSITORY") == "sclsj/restic"
-        and os.getenv("GITHUB_WORKFLOW") == "APFS source loss and retention"
-        and os.getenv("GITHUB_EVENT_NAME") == "workflow_dispatch"
-        and os.getenv("RUNNER_ENVIRONMENT") == "github-hosted"):
-    import subprocess
-    assert os.geteuid() != 0
-    # Leave time for always-upload. A stuck child must not keep the step's
-    # stdout pipe open or turn an incomplete result into a pass.
-    log = dest/"evidence"/"rolling.log"
-    try:
-        with log.open("w") as out:
-            subprocess.run(["bash","packaging/macos/replication/rolling.sh"],
-                stdout=out, stderr=subprocess.STDOUT, check=True, timeout=950)
-    finally:
-        print(log.read_text(errors="replace")[-100000:], flush=True)

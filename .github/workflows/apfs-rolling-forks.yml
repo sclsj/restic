@@ -1,0 +1,65 @@
+name: APFS rolling fork ownership and restores
+on:
+  push:
+    branches: [test/apfs-replication-coverage-20261227]
+    paths:
+      - .github/workflows/apfs-rolling-forks.yml
+      - packaging/macos/replication/rolling.py
+      - packaging/macos/replication/rolling.sh
+      - packaging/macos/replication/chain.go.txt
+      - packaging/macos/replication/shadow.py
+      - packaging/macos/replication/shadow.go.txt
+      - packaging/macos/replication/shadow.sh
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  rolling:
+    if: github.repository == 'sclsj/restic' && github.ref == 'refs/heads/test/apfs-replication-coverage-20261227'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-26]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 360
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "12.0"
+      CGO_ENABLED: "1"
+      CANDIDATE: ${{ github.sha }}
+      FIXTURES: 7c7a0a6adc796738d3608e971a39f3c2ff2c8358
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: candidate
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          path: fixtures
+          ref: ${{ env.FIXTURES }}
+          sparse-checkout: |
+            internal/archiver
+            packaging/macos
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: candidate/go.mod
+          cache-dependency-path: candidate/go.sum
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Capture build and direct call sites
+        run: |
+          set -eo pipefail
+          mkdir -p "$RUNNER_TEMP/evidence"
+          python3 -B -u candidate/packaging/macos/replication/inventory.py | tee "$RUNNER_TEMP/evidence/inventory.log"
+      - name: Run 24 dependent increments with independent verification
+        run: |
+          set -eo pipefail
+          bash candidate/packaging/macos/replication/rolling.sh 2>&1 | tee "$RUNNER_TEMP/evidence/rolling.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: fork-postings-${{ matrix.os }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/evidence
+          if-no-files-found: warn
+          retention-days: 30
