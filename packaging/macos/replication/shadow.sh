@@ -70,9 +70,9 @@ sudo -n env CHAIN="$PWD/candidate/packaging/macos/replication/chain.py" EDGES="$
   /usr/bin/time -l "$py" -u "$profiles/$driver" "$profile" 2>&1 | tee "$out/result.log"
 if [[ "$SCENARIO" = chain ]]; then
   expected="${LAB_CHAIN_STEPS:-3}"
-  if [[ "$expected" = 8 ]]; then
-    test "$(grep -c '^ROLLBACK_OK ' "$out/result.log")" -eq 8
-    test "$(grep -c '^GENERATION ' "$out/result.log")" -eq 8
+  if [[ "$expected" = 4 ]]; then
+    test "$(grep -c '^ROLLBACK_OK ' "$out/result.log")" -eq 4
+    test "$(grep -c '^GENERATION ' "$out/result.log")" -eq 4
   fi
   grep -q '^CHAIN_OK' "$out/result.log"
   test "$(grep -c '^CHAIN phase=' "$out/result.log")" -eq "$expected"
