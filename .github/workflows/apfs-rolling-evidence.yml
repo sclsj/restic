@@ -1,0 +1,29 @@
+name: Check rolling APFS evidence
+on:
+  push:
+    branches: [test/apfs-replication-coverage-20261227]
+    paths:
+      - .github/workflows/apfs-rolling-evidence.yml
+      - packaging/macos/replication/validate-coverage.py
+      - packaging/macos/replication/coverage-evidence/**
+      - docs/apfs-replication-mutation-coverage.md
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - shell: bash
+        run: |
+          set -eo pipefail
+          python3 -u packaging/macos/replication/validate-coverage.py 2>&1 | tee coverage-check.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: coverage-check
+          path: coverage-check.txt

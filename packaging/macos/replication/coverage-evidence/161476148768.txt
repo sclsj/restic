@@ -1,0 +1,141 @@
+HARNESS_PYTHON 3.13.17 (v3.13.17:64e080d3815, Oct 21 2026, 07:24:09) [Clang 21.0.0 (clang-2100.1.1.101)]
+ProductVersion:		15.8.3
+BuildVersion:		24H241
+ISOLATED disk2s7 348A3E49-1C49-4AB3-9E39-6E41B03CEA13
+CAPTURING 0 0 44847730688
+SNAPSHOT 7533 seconds 5.589
+RESOURCE phase=chain-A mode=seed step=archive ms=280.057 cpu_ms=336.545 read_B=5054464 write_B=405504 rss_B=48988160 driver_read_B=5267456 driver_write_B=1855488
+    chain_lab_darwin_test.go:84: WORKLOAD mode=seed phase=chain-A ms=280.043 cpu_ms=339.561 allocated=95335872 opens=1098 reads=1031 logical=260284 new_data=87077 blobs=1030 puts=4 sent=216682 gets=0 received=0 clone_hits=0 clone_bytes=0 ref_hits=0 ref_misses=0 disk=233472
+ASSOC phase=chain-A refreshed=10 learned=0
+INDEX phase=chain-A rows=1099 bytes=262144
+ADVANCED A
+CAPTURING 1 1 44812636160
+SNAPSHOT 7591 seconds 8.462
+GENERATION B cycle 0 stage 0 verified_mapped_changes 0
+RESOURCE phase=chain-B mode=indexed step=discovery ms=327.682 cpu_ms=49.456 read_B=5357568 write_B=0 rss_B=55410688 driver_read_B=6737920 driver_write_B=0
+PLAN phase=chain-B mode=indexed ids=187 hits=63 marked=119 parents=60 ms=0.162
+RESOURCE phase=chain-B mode=indexed step=plan ms=0.204 cpu_ms=0.205 read_B=0 write_B=0 rss_B=55672832 driver_read_B=147456 driver_write_B=0
+RESOURCE phase=chain-B mode=forced step=archive ms=257.656 cpu_ms=350.968 read_B=8953856 write_B=188416 rss_B=130859008 driver_read_B=9121792 driver_write_B=2617344
+    chain_lab_darwin_test.go:120: WORKLOAD mode=forced phase=chain-B ms=257.638 cpu_ms=353.763 allocated=126424776 opens=1103 reads=1035 logical=530677 new_data=906 blobs=4 puts=4 sent=88127 gets=68 received=85805 clone_hits=0 clone_bytes=0 ref_hits=0 ref_misses=0 disk=331776
+RESTORE forced entries 1102 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+DARWIN_METADATA_OK 1103 entries including root, ACLs, flags, birth_ns and mtime_ns
+ROLLBACK_OK chain-B
+RESOURCE phase=chain-B mode=indexed step=archive ms=127.239 cpu_ms=146.047 read_B=90112 write_B=188416 rss_B=146849792 driver_read_B=229376 driver_write_B=2568192
+    chain_lab_darwin_test.go:145: WORKLOAD mode=indexed phase=chain-B ms=127.229 cpu_ms=150.286 allocated=111829552 opens=141 reads=73 logical=459125 new_data=906 blobs=4 puts=4 sent=87988 gets=68 received=85805 clone_hits=0 clone_bytes=0 ref_hits=0 ref_misses=0 disk=331776
+RESTORE indexed entries 1102 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+DARWIN_METADATA_OK 1103 entries including root, ACLs, flags, birth_ns and mtime_ns
+ASSOC phase=chain-B refreshed=67 learned=57
+INDEX phase=chain-B rows=1162 bytes=524288
+RESOURCE phase=chain-B mode=indexed step=commit ms=4.502 cpu_ms=1.077 read_B=0 write_B=98304 rss_B=146866176 driver_read_B=16384 driver_write_B=663552
+CHAIN phase=chain-B added=63 watched=10 dirs=68 listed=1102 retained=0 stream_B=5038134 tree=5d37ee70ec066dd820e2a98c36cc5959d4689b6f3eab91a50ab42b28f9c319d4
+ADVANCED B
+RETIRE /Volumes/DeltaLabSource 7533
+RETIRE /System/Volumes/Data 7535
+CAPTURING 1 1 44781047808
+SNAPSHOT 7656 seconds 20.031
+GENERATION C cycle 0 stage 1 verified_mapped_changes 5
+RESOURCE phase=chain-C mode=indexed step=discovery ms=303.678 cpu_ms=45.394 read_B=856064 write_B=0 rss_B=146866176 driver_read_B=1261568 driver_write_B=53248
+PLAN phase=chain-C mode=indexed ids=52 hits=7 marked=9 parents=4 ms=0.172
+RESOURCE phase=chain-C mode=indexed step=plan ms=0.247 cpu_ms=0.249 read_B=0 write_B=0 rss_B=146866176 driver_read_B=0 driver_write_B=0
+RESOURCE phase=chain-C mode=forced step=archive ms=414.638 cpu_ms=427.600 read_B=8646656 write_B=40960 rss_B=154714112 driver_read_B=8802304 driver_write_B=2191360
+    chain_lab_darwin_test.go:120: WORKLOAD mode=forced phase=chain-C ms=414.629 cpu_ms=430.375 allocated=144521272 opens=1103 reads=1035 logical=530677 new_data=118 blobs=1 puts=4 sent=11212 gets=69 received=91819 clone_hits=0 clone_bytes=0 ref_hits=0 ref_misses=0 disk=356352
+RESTORE forced entries 1102 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+DARWIN_METADATA_OK 1103 entries including root, ACLs, flags, birth_ns and mtime_ns
+ROLLBACK_OK chain-C
+RESOURCE phase=chain-C mode=indexed step=archive ms=81.544 cpu_ms=50.587 read_B=20480 write_B=40960 rss_B=171671552 driver_read_B=73728 driver_write_B=1613824
+    chain_lab_darwin_test.go:145: WORKLOAD mode=indexed phase=chain-C ms=81.533 cpu_ms=53.773 allocated=50522072 opens=27 reads=15 logical=262178 new_data=118 blobs=1 puts=4 sent=11099 gets=13 received=18940 clone_hits=0 clone_bytes=0 ref_hits=0 ref_misses=0 disk=356352
+RESTORE indexed entries 1102 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+DARWIN_METADATA_OK 1103 entries including root, ACLs, flags, birth_ns and mtime_ns
+ASSOC phase=chain-C refreshed=13 learned=0
+INDEX phase=chain-C rows=1162 bytes=524288
+RESOURCE phase=chain-C mode=indexed step=commit ms=4.879 cpu_ms=0.920 read_B=0 write_B=49152 rss_B=171687936 driver_read_B=4096 driver_write_B=839680
+CHAIN phase=chain-C added=0 watched=10 dirs=12 listed=234 retained=56 stream_B=818940 tree=516e51006b2c9390700d3eac3d546c7814d5a26d255d99d354a7f6d8c433e5c6
+ADVANCED C
+RETIRE /Volumes/DeltaLabSource 7591
+RETIRE /System/Volumes/Data 7593
+CAPTURING 1 1 44729278464
+SNAPSHOT 7714 seconds 9.414
+GENERATION D cycle 0 stage 2 verified_mapped_changes 0
+RESOURCE phase=chain-D mode=indexed step=discovery ms=295.561 cpu_ms=47.016 read_B=1171456 write_B=0 rss_B=173916160 driver_read_B=6418432 driver_write_B=32768
+PLAN phase=chain-D mode=indexed ids=62 hits=8 marked=6 parents=3 ms=0.043
+RESOURCE phase=chain-D mode=indexed step=plan ms=0.092 cpu_ms=0.094 read_B=0 write_B=0 rss_B=173998080 driver_read_B=0 driver_write_B=0
+RESOURCE phase=chain-D mode=forced step=archive ms=382.936 cpu_ms=446.087 read_B=9453568 write_B=32768 rss_B=187334656 driver_read_B=10870784 driver_write_B=1822720
+    chain_lab_darwin_test.go:120: WORKLOAD mode=forced phase=chain-D ms=382.911 cpu_ms=453.123 allocated=144587440 opens=1105 reads=1037 logical=858360 new_data=345 blobs=3 puts=4 sent=7487 gets=68 received=91118 clone_hits=0 clone_bytes=0 ref_hits=0 ref_misses=0 disk=376832
+RESTORE forced entries 1104 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+DARWIN_METADATA_OK 1105 entries including root, ACLs, flags, birth_ns and mtime_ns
+ROLLBACK_OK chain-D
+RESOURCE phase=chain-D mode=indexed step=archive ms=95.445 cpu_ms=61.238 read_B=16384 write_B=32768 rss_B=187826176 driver_read_B=69632 driver_write_B=2195456
+    chain_lab_darwin_test.go:145: WORKLOAD mode=indexed phase=chain-D ms=95.433 cpu_ms=64.635 allocated=56730808 opens=27 reads=17 logical=786465 new_data=345 blobs=3 puts=4 sent=7381 gets=10 received=15530 clone_hits=0 clone_bytes=0 ref_hits=0 ref_misses=0 disk=376832
+RESTORE indexed entries 1104 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+DARWIN_METADATA_OK 1105 entries including root, ACLs, flags, birth_ns and mtime_ns
+ASSOC phase=chain-D refreshed=12 learned=0
+INDEX phase=chain-D rows=1171 bytes=524288
+RESOURCE phase=chain-D mode=indexed step=commit ms=8.363 cpu_ms=0.968 read_B=0 write_B=98304 rss_B=187826176 driver_read_B=45056 driver_write_B=1015808
+CHAIN phase=chain-D added=9 watched=10 dirs=10 listed=204 retained=58 stream_B=1132466 tree=ca540223288ae13dc2989b2655133b0ae77789bd57a673da8742c3bc8e2221ac
+ADVANCED D
+RETIRE /Volumes/DeltaLabSource 7656
+RETIRE /System/Volumes/Data 7660
+CAPTURING 1 1 44679274496
+SNAPSHOT 7775 seconds 22.934
+GENERATION E cycle 0 stage 3 verified_mapped_changes 5
+RESOURCE phase=chain-E mode=indexed step=discovery ms=295.121 cpu_ms=48.046 read_B=1060864 write_B=0 rss_B=187826176 driver_read_B=1511424 driver_write_B=0
+PLAN phase=chain-E mode=indexed ids=55 hits=12 marked=12 parents=4 ms=0.092
+RESOURCE phase=chain-E mode=indexed step=plan ms=0.151 cpu_ms=0.151 read_B=0 write_B=0 rss_B=187826176 driver_read_B=0 driver_write_B=0
+RESOURCE phase=chain-E mode=forced step=archive ms=408.184 cpu_ms=543.382 read_B=8933376 write_B=32768 rss_B=205291520 driver_read_B=9216000 driver_write_B=1798144
+    chain_lab_darwin_test.go:120: WORKLOAD mode=forced phase=chain-E ms=408.159 cpu_ms=547.310 allocated=137048248 opens=1105 reads=1037 logical=858360 new_data=362 blobs=3 puts=4 sent=8979 gets=69 received=92142 clone_hits=0 clone_bytes=0 ref_hits=0 ref_misses=0 disk=397312
+RESTORE forced entries 1104 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+DARWIN_METADATA_OK 1105 entries including root, ACLs, flags, birth_ns and mtime_ns
+ROLLBACK_OK chain-E
+RESOURCE phase=chain-E mode=indexed step=archive ms=88.362 cpu_ms=57.043 read_B=20480 write_B=32768 rss_B=214614016 driver_read_B=135168 driver_write_B=1474560
+    chain_lab_darwin_test.go:145: WORKLOAD mode=indexed phase=chain-E ms=88.286 cpu_ms=62.015 allocated=50235560 opens=28 reads=17 logical=655392 new_data=362 blobs=3 puts=4 sent=8873 gets=12 received=17899 clone_hits=0 clone_bytes=0 ref_hits=0 ref_misses=0 disk=397312
+RESTORE indexed entries 1104 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+DARWIN_METADATA_OK 1105 entries including root, ACLs, flags, birth_ns and mtime_ns
+ASSOC phase=chain-E refreshed=13 learned=0
+INDEX phase=chain-E rows=1172 bytes=524288
+RESOURCE phase=chain-E mode=indexed step=commit ms=5.889 cpu_ms=1.128 read_B=0 write_B=81920 rss_B=214663168 driver_read_B=4096 driver_write_B=864256
+CHAIN phase=chain-E added=1 watched=13 dirs=11 listed=220 retained=57 stream_B=1020604 tree=0302da14746d800ed129a67e95b534b4104ae3028db074c016ed6ad45836634f
+ADVANCED E
+RETIRE /Volumes/DeltaLabSource 7714
+RETIRE /System/Volumes/Data 7717
+CAPTURING 1 1 44639805440
+SNAPSHOT 7895 seconds 30.513
+GENERATION F cycle 0 stage 4 verified_mapped_changes 0
+RESOURCE phase=chain-F mode=indexed step=discovery ms=293.775 cpu_ms=46.701 read_B=1077248 write_B=0 rss_B=215678976 driver_read_B=1277952 driver_write_B=65536
+PLAN phase=chain-F mode=indexed ids=72 hits=21 marked=17 parents=6 ms=0.256
+RESOURCE phase=chain-F mode=indexed step=plan ms=0.430 cpu_ms=0.455 read_B=0 write_B=0 rss_B=215760896 driver_read_B=12288 driver_write_B=0
+RESOURCE phase=chain-F mode=forced step=archive ms=360.513 cpu_ms=407.868 read_B=8904704 write_B=32768 rss_B=215777280 driver_read_B=9109504 driver_write_B=1536000
+    chain_lab_darwin_test.go:120: WORKLOAD mode=forced phase=chain-F ms=360.500 cpu_ms=411.302 allocated=143294776 opens=1101 reads=1033 logical=247829 new_data=599 blobs=3 puts=4 sent=9330 gets=69 received=92178 clone_hits=0 clone_bytes=0 ref_hits=0 ref_misses=0 disk=417792
+RESTORE forced entries 1100 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+DARWIN_METADATA_OK 1101 entries including root, ACLs, flags, birth_ns and mtime_ns
+ROLLBACK_OK chain-F
+RESOURCE phase=chain-F mode=indexed step=archive ms=83.887 cpu_ms=49.806 read_B=16384 write_B=32768 rss_B=224296960 driver_read_B=36864 driver_write_B=2007040
+    chain_lab_darwin_test.go:145: WORKLOAD mode=indexed phase=chain-F ms=83.875 cpu_ms=52.657 allocated=66167256 opens=29 reads=17 logical=245792 new_data=599 blobs=3 puts=4 sent=9238 gets=13 received=18411 clone_hits=0 clone_bytes=0 ref_hits=0 ref_misses=0 disk=417792
+RESTORE indexed entries 1100 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+DARWIN_METADATA_OK 1101 entries including root, ACLs, flags, birth_ns and mtime_ns
+ASSOC phase=chain-F refreshed=12 learned=1
+INDEX phase=chain-F rows=1175 bytes=524288
+RESOURCE phase=chain-F mode=indexed step=commit ms=11.918 cpu_ms=1.399 read_B=0 write_B=81920 rss_B=224313344 driver_read_B=49152 driver_write_B=1638400
+CHAIN phase=chain-F added=3 watched=13 dirs=12 listed=219 retained=56 stream_B=1027076 tree=ea16f63aa87e5003f23d9fab9666d3c8af132418c30647168918303a8ee0dd2a
+ADVANCED F
+RETIRE /Volumes/DeltaLabSource 7775
+RETIRE /System/Volumes/Data 7779
+CAPTURING 1 1 44513619968
+SNAPSHOT 7959 seconds 14.075
+GENERATION G cycle 0 stage 5 verified_mapped_changes 0
+RESOURCE phase=chain-G mode=indexed step=discovery ms=299.575 cpu_ms=42.274 read_B=876544 write_B=0 rss_B=225050624 driver_read_B=1110016 driver_write_B=1089536
+PLAN phase=chain-G mode=indexed ids=46 hits=0 marked=1 parents=0 ms=0.037
+RESOURCE phase=chain-G mode=indexed step=plan ms=0.086 cpu_ms=0.087 read_B=0 write_B=0 rss_B=225116160 driver_read_B=20480 driver_write_B=831488
+RESOURCE phase=chain-G mode=forced step=archive ms=414.855 cpu_ms=327.532 read_B=8912896 write_B=4096 rss_B=225148928 driver_read_B=9125888 driver_write_B=1712128
+    chain_lab_darwin_test.go:120: WORKLOAD mode=forced phase=chain-G ms=414.841 cpu_ms=331.216 allocated=139658416 opens=1101 reads=1033 logical=247829 new_data=0 blobs=0 puts=1 sent=400 gets=69 received=91728 clone_hits=0 clone_bytes=0 ref_hits=0 ref_misses=0 disk=421888
+RESTORE forced entries 1100 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+DARWIN_METADATA_OK 1101 entries including root, ACLs, flags, birth_ns and mtime_ns
+ROLLBACK_OK chain-G
+RESOURCE phase=chain-G mode=indexed step=archive ms=83.768 cpu_ms=39.642 read_B=16384 write_B=4096 rss_B=241926144 driver_read_B=114688 driver_write_B=966656
+    chain_lab_darwin_test.go:145: WORKLOAD mode=indexed phase=chain-G ms=83.759 cpu_ms=43.513 allocated=38780240 opens=21 reads=11 logical=30 new_data=0 blobs=0 puts=1 sent=307 gets=11 received=16183 clone_hits=0 clone_bytes=0 ref_hits=0 ref_misses=0 disk=421888
+RESTORE indexed entries 1100 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+DARWIN_METADATA_OK 1101 entries including root, ACLs, flags, birth_ns and mtime_ns
+ASSOC phase=chain-G refreshed=11 learned=0
+INDEX phase=chain-G rows=1175 bytes=524288
+RESOURCE phase=chain-G mode=indexed step=commit ms=4.408 cpu_ms=1.098 read_B=0 write_B=49152 rss_B=241926144 driver_read_B=4096 driver_write_B=466944
+CHAIN phase=chain-G added=0 watched=13 dirs=10 listed=200 retained=58 stream_B=835439 tree=ea16f63aa87e5003f23d9fab9666d3c8af132418c30647168918303a8ee0dd2a
+ADVANCED G
