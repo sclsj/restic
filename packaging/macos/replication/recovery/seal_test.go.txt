@@ -1,0 +1,173 @@
+package indexseal
+
+import (
+ "bytes"
+ "fmt"
+ "os"
+ "os/exec"
+ "path/filepath"
+ "reflect"
+ "syscall"
+ "testing"
+ "time"
+
+ bolt "go.etcd.io/bbolt"
+)
+
+var a=Binding{"repo","parentA","treeA","volume","sourceA","policy","build"}
+var b=Binding{"repo","parentB","treeB","volume","sourceB","policy","build"}
+
+func must(t *testing.T,e error){t.Helper();if e!=nil{t.Fatal(e)}}
+func fixture(t *testing.T,root string)Store{
+ t.Helper()
+ return Store{Root:root,Key:[32]byte{123,45}}
+}
+func makeDB(t *testing.T,s Store,gen Binding)string{
+ f,e:=os.CreateTemp(s.Root,".build-")
+ must(t,e)
+ must(t,f.Close())
+ db,e:=bolt.Open(f.Name(),0600,nil)
+ must(t,e)
+ must(t,db.Update(func(tx *bolt.Tx)error{
+  for _,k:=range []string{"inode-to-selected-name","state","fork-by-name"}{
+   bucket,e:=tx.CreateBucket([]byte(k));if e!=nil{return e}
+   for _,name:=range []string{"/src/file","/src/alias","/src/deep/alias"}{
+    if e=bucket.Put([]byte(name),[]byte(gen.Snapshot));e!=nil{return e}
+   }
+  }
+  return nil
+ }))
+ must(t,db.Close())
+ return f.Name()
+}
+func good(t *testing.T,s Store,gen Binding){
+ t.Helper()
+ f,e:=s.Recover(gen)
+ must(t,e)
+ defer os.Remove(f)
+ db,e:=bolt.Open(f,0600,&bolt.Options{ReadOnly:true})
+ must(t,e)
+ defer db.Close()
+ must(t,db.View(func(tx *bolt.Tx)error{
+  if !bytes.Equal(tx.Bucket([]byte("state")).Get([]byte("/src/file")),[]byte(gen.Snapshot)){return fmt.Errorf("wrong parent")}
+  return nil
+ }))
+}
+func bad(t *testing.T,s Store,gen Binding){
+ t.Helper()
+ if f,e:=s.Recover(gen);e==nil||f!=""{t.Fatalf("accepted invalid image: %s",f)}
+}
+func TestDamage(t *testing.T){
+ for _,kind:=range []string{"truncate","extra","zero","flip","tag","short-tag","missing-tag","missing-db","symlink","wrong-key","wrong-pair","replay-both","delete-alias","delete-watch","replace-fork","drop-bucket","lost-directory","incomplete-context"}{
+  t.Run(kind,func(t *testing.T){
+   s:=fixture(t,t.TempDir())
+   must(t,s.Publish(a,makeDB(t,s,a)))
+   must(t,s.Publish(b,makeDB(t,s,b)))
+   good(t,s,b)
+   dir,_,_:=s.identity(b)
+   old,_,_:=s.identity(a)
+   image,seal:=filepath.Join(dir,"index"),filepath.Join(dir,"seal")
+   copyOld:=func(name string){
+    data,e:=os.ReadFile(filepath.Join(old,name));must(t,e)
+    must(t,os.WriteFile(filepath.Join(dir,name),data,0600))
+   }
+   switch kind{
+   case "truncate":must(t,os.Truncate(image,8192))
+   case "extra":f,e:=os.OpenFile(image,os.O_APPEND|os.O_WRONLY,0);must(t,e);_,e=f.Write([]byte{0});must(t,e);must(t,f.Close())
+   case "zero":must(t,os.Truncate(image,0))
+   case "flip":p,e:=os.ReadFile(image);must(t,e);p[len(p)/2]^=1;must(t,os.WriteFile(image,p,0600))
+   case "tag":must(t,os.WriteFile(seal,make([]byte,32),0600))
+   case "short-tag":must(t,os.Truncate(seal,31))
+   case "missing-tag":must(t,os.Remove(seal))
+   case "missing-db":must(t,os.Remove(image))
+   case "symlink":must(t,os.Rename(image,image+".old"));must(t,os.Symlink(image+".old",image))
+   case "wrong-key":other:=s;other.Key[1]++;bad(t,other,b);return
+   case "wrong-pair":copyOld("index")
+   case "replay-both":copyOld("index");copyOld("seal")
+   case "lost-directory":must(t,os.RemoveAll(dir))
+   case "incomplete-context":empty:=b;empty.Selection="";bad(t,s,empty);return
+   default:
+    db,e:=bolt.Open(image,0600,nil);must(t,e)
+    must(t,db.Update(func(tx *bolt.Tx)error{
+     n:=[]byte("/src/deep/alias")
+     switch kind{
+     case "delete-alias":return tx.Bucket([]byte("inode-to-selected-name")).Delete(n)
+     case "delete-watch":return tx.Bucket([]byte("state")).Delete(n)
+     case "replace-fork":return tx.Bucket([]byte("fork-by-name")).Put(n,[]byte("wrong"))
+     default:return tx.DeleteBucket([]byte("inode-to-selected-name"))
+     }
+    }))
+    must(t,db.Close())
+   }
+   bad(t,s,b)
+   good(t,s,a)
+  })
+ }
+}
+func TestBinding(t *testing.T){
+ s:=fixture(t,t.TempDir())
+ must(t,s.Publish(a,makeDB(t,s,a)))
+ for i:=0;i<reflect.TypeOf(a).NumField();i++{
+  x:=a
+  reflect.ValueOf(&x).Elem().Field(i).SetString("changed")
+  old,_,_:=s.identity(a)
+  target,_,_:=s.identity(x)
+  must(t,os.Rename(old,target))
+  bad(t,s,x)
+  must(t,os.Rename(target,old))
+ }
+ if e:=s.Publish(a,makeDB(t,s,b));e==nil{t.Fatal("overwrote existing generation")}
+ good(t,s,a)
+}
+func TestKill(t *testing.T){
+ if stage:=os.Getenv("INDEXSEAL_CHILD");stage!=""{
+  s:=fixture(t,os.Getenv("INDEXSEAL_ROOT"))
+  s.Step=func(k string){if k==stage{must(t,syscall.Kill(os.Getpid(),syscall.SIGKILL))}}
+  working,e:=s.Recover(a);must(t,e)
+  s.step("recovered")
+  db,e:=bolt.Open(working,0600,nil);must(t,e)
+  must(t,db.Update(func(tx *bolt.Tx)error{
+   if e:=tx.Bucket([]byte("state")).Put([]byte("/src/file"),[]byte(b.Snapshot));e!=nil{return e}
+   s.step("transaction")
+   return nil
+  }))
+  must(t,db.Close())
+  s.step("committed")
+  must(t,s.Publish(b,working))
+  t.Fatal("no kill")
+ }
+ for _,stage:=range []string{"recovered","transaction","committed","moved","hashed","sealed","renamed","synced"}{
+  t.Run(stage,func(t *testing.T){
+   s:=fixture(t,t.TempDir())
+   must(t,s.Publish(a,makeDB(t,s,a)))
+   cmd:=exec.Command(os.Args[0],"-test.run=^TestKill$")
+   cmd.Env=append(os.Environ(),"INDEXSEAL_CHILD="+stage,"INDEXSEAL_ROOT="+s.Root)
+   output,e:=cmd.CombinedOutput()
+   if e==nil||cmd.ProcessState==nil||cmd.ProcessState.Sys().(syscall.WaitStatus).Signal()!=syscall.SIGKILL{t.Fatalf("unexpected exit: %v %s",e,output)}
+   good(t,s,a)
+   if stage=="renamed"||stage=="synced"{good(t,s,b)}else{
+    bad(t,s,b)
+    must(t,s.Publish(b,makeDB(t,s,b)))
+    good(t,s,b)
+   }
+  })
+ }
+}
+func TestCopyCosts(t *testing.T){
+ if os.Getenv("INDEX_COST")!="yes"{t.Skip()}
+ for _,mb:=range []int{1,64,256}{
+  s:=fixture(t,t.TempDir())
+  f,e:=os.CreateTemp(s.Root,".input-");must(t,e)
+  block:=bytes.Repeat([]byte("synthetic-index!"),65536)
+  for i:=0;i<mb;i++{_,e=f.Write(block);must(t,e)}
+  must(t,f.Sync());must(t,f.Close())
+  start:=time.Now()
+  must(t,s.Publish(a,f.Name()))
+  middle:=time.Now()
+  p,e:=s.Recover(a);must(t,e)
+  end:=time.Now()
+  st,e:=os.Stat(p);must(t,e)
+  if st.Size()!=int64(mb<<20){t.Fatal("size")}
+  fmt.Printf("COPY bytes=%d seal_ms=%.3f recover_ms=%.3f\n",st.Size(),middle.Sub(start).Seconds()*1000,end.Sub(middle).Seconds()*1000)
+ }
+}

@@ -1,0 +1,135 @@
+// Research only. A generation is a private immutable directory. The caller
+// supplies a trusted parent binding and a key independent of this directory.
+// Never parse unverified database pages, even to read a header or bucket.
+package indexseal
+
+import (
+ "crypto/hmac"
+ "crypto/sha256"
+ "encoding/hex"
+ "encoding/json"
+ "errors"
+ "fmt"
+ "io"
+ "os"
+ "path/filepath"
+ "syscall"
+)
+
+type Binding struct {
+ Repository, Snapshot, Tree, Volume, Endpoint, Selection, Build string
+}
+
+type Store struct {
+ Root string
+ Key [32]byte
+ // The test process can be killed at each durable boundary.
+ Step func(string)
+}
+
+const Limit int64 = 8 << 30
+
+func (s Store) identity(b Binding) (string, []byte, error) {
+ if s.Key==[32]byte{} || !filepath.IsAbs(s.Root) || b.Repository=="" || b.Snapshot=="" || b.Tree=="" || b.Volume=="" || b.Endpoint=="" || b.Selection=="" || b.Build=="" {
+  return "",nil,errors.New("incomplete trusted index context")
+ }
+ // Callers use ASCII digests or identifiers, never source paths.
+ for _,v:=range []string{b.Repository,b.Snapshot,b.Tree,b.Volume,b.Endpoint,b.Selection,b.Build}{
+  if len(v)>256{return "",nil,errors.New("context too long")}
+  for _,r:=range v {if r<33||r>126{return "",nil,errors.New("invalid context")}}
+ }
+ raw,err:=json.Marshal(b)
+ if err!=nil{return "",nil,err}
+ prefix:=append([]byte("restic/test/indexseal/v1\x00"),raw...)
+ prefix=append(prefix,0)
+ id:=sha256.Sum256(prefix)
+ return filepath.Join(s.Root,hex.EncodeToString(id[:])),prefix,nil
+}
+
+func (s Store) step(name string){if s.Step!=nil{s.Step(name)}}
+
+func syncDir(path string)error{
+ f,e:=os.Open(path)
+ if e!=nil{return e}
+ defer f.Close()
+ return f.Sync()
+}
+
+func regular(path string,max int64)(*os.File,error){
+ f,e:=os.OpenFile(path,os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK,0)
+ if e!=nil{return nil,e}
+ st,e:=f.Stat()
+ if e!=nil||!st.Mode().IsRegular()||st.Size()<=0||st.Size()>max{
+  f.Close()
+  return nil,errors.New("invalid generation member")
+ }
+ return f,nil
+}
+
+func (s Store) digest(prefix []byte, in *os.File, out io.Writer)([]byte,error){
+ mac:=hmac.New(sha256.New,s.Key[:])
+ _,_=mac.Write(prefix)
+ n,e:=io.CopyBuffer(io.MultiWriter(mac,out),io.LimitReader(in,Limit+1),make([]byte,256<<10))
+ if e!=nil{return nil,e}
+ if n<1||n>Limit{return nil,errors.New("invalid image length")}
+ return mac.Sum(nil),nil
+}
+
+// Publish consumes a closed, transactionally committed database in private
+// staging, only after reloading the published snapshot. No mutable HEAD.
+func (s Store) Publish(b Binding, file string)error{
+ dest,prefix,e:=s.identity(b)
+ if e!=nil{return e}
+ tmp,e:=os.MkdirTemp(s.Root,".pending-")
+ if e!=nil{return e}
+ defer os.RemoveAll(tmp)
+ image:=filepath.Join(tmp,"index")
+ if e=os.Rename(file,image);e!=nil{return e}
+ s.step("moved")
+ f,e:=regular(image,Limit)
+ if e!=nil{return e}
+ defer f.Close()
+ if e=f.Sync();e!=nil{return e}
+ tag,e:=s.digest(prefix,f,io.Discard)
+ if e!=nil{return e}
+ s.step("hashed")
+ t,e:=os.OpenFile(filepath.Join(tmp,"seal"),os.O_CREATE|os.O_EXCL|os.O_WRONLY,0600)
+ if e!=nil{return e}
+ if _,e=t.Write(tag);e==nil{e=t.Sync()}
+ closeErr:=t.Close()
+ if e!=nil{return e}
+ if closeErr!=nil{return closeErr}
+ if e=syncDir(tmp);e!=nil{return e}
+ s.step("sealed")
+ if e=os.Rename(tmp,dest);e!=nil{return e}
+ s.step("renamed")
+ if e=syncDir(s.Root);e!=nil{return e}
+ s.step("synced")
+ return nil
+}
+
+// Recover returns a private verified working copy, also used for the next
+// transaction. No second open of untrusted index bytes after authentication.
+func(s Store) Recover(b Binding)(string,error){
+ dir,prefix,e:=s.identity(b)
+ if e!=nil{return "",e}
+ st,e:=os.Lstat(dir)
+ if e!=nil || !st.IsDir(){return "",errors.New("no exact generation")}
+ t,e:=regular(filepath.Join(dir,"seal"),sha256.Size)
+ if e!=nil{return "",e}
+ defer t.Close()
+ tag,e:=io.ReadAll(io.LimitReader(t,sha256.Size+1))
+ if e!=nil||len(tag)!=sha256.Size{return "",errors.New("invalid seal")}
+ f,e:=regular(filepath.Join(dir,"index"),Limit)
+ if e!=nil{return "",e}
+ defer f.Close()
+ dst,e:=os.CreateTemp(s.Root,".work-")
+ if e!=nil{return "",e}
+ sum,e:=s.digest(prefix,f,dst)
+ closeErr:=dst.Close()
+ if e!=nil||closeErr!=nil||!hmac.Equal(sum,tag){
+  os.Remove(dst.Name())
+  return "",fmt.Errorf("index authentication or copy failed: read=%v close=%v",e,closeErr)
+ }
+ return dst.Name(),nil
+}
