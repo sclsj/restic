@@ -58,6 +58,10 @@ func (f *evidenceFile) Read(p []byte) (int, error) {
 }
 
 func TestReplicationSilentEvidenceModel(t *testing.T) {
+	testReplicationSilentEvidence(t, nil)
+}
+
+func testReplicationSilentEvidence(t *testing.T, signal func(uint64) *apfs.ReplicationChanges) {
 	t.Chdir(t.TempDir())
 	if err := os.Mkdir("src", 0700); err != nil {
 		t.Fatal(err)
@@ -143,6 +147,38 @@ func TestReplicationSilentEvidenceModel(t *testing.T) {
 		_, got := run(tc.name, parent, tc.veto, tc.opts)
 		if !bytes.Equal(got, want) {
 			t.Fatalf("%s missed the injected edit", tc.name)
+		}
+	}
+	if signal != nil {
+		st, err := fs.NewLocal().Lstat(item)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for mask := 0; mask < 8; mask++ {
+			nativeHit, streamHit, generationHit := mask&1 != 0, mask&2 != 0, mask&4 != 0
+			changes := &apfs.ReplicationChanges{}
+			if streamHit {
+				changes = signal(st.Inode)
+			}
+			idx, err := apfs.StageOwners(filepath.Join(t.TempDir(), "owners"), changes)
+			if err != nil {
+				t.Fatal(err)
+			}
+			opts := Options{ReplicationOwners: idx, NativeChanged: func(ino uint64) bool { return nativeHit && ino == st.Inode }}
+			_, got := run("combined-"+string(rune('0'+mask)), parent, generationHit, opts)
+			idx.Abort()
+			if idx.Files != 1 || (idx.Hits != 0) != streamHit {
+				t.Fatalf("mask %d owner observation files=%d hits=%d", mask, idx.Files, idx.Hits)
+			}
+			if mask == 0 {
+				if !bytes.Equal(got, original) {
+					t.Fatal("all-silent negative control did not expose stale reuse")
+				}
+				continue
+			}
+			if !bytes.Equal(got, want) {
+				t.Fatalf("mask %d missed a positive veto", mask)
+			}
 		}
 	}
 	repository.TestCheckRepo(t, repo)

@@ -1,0 +1,76 @@
+name: Guarded native and replication signal checks
+on:
+  push:
+    branches: [test/apfs-replication-coverage-20261227]
+    paths:
+      - .github/workflows/apfs-guarded-signals.yml
+      - cmd/restic/cmd_backup.go
+      - cmd/restic/replication_backup.go
+      - cmd/restic/replication_combined_test.go
+      - internal/archiver/replication_silent_test.go
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  signals:
+    if: github.repository == 'sclsj/restic' && github.ref == 'refs/heads/test/apfs-replication-coverage-20261227'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-15, macos-26]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Compile unmodified CLI and verify flags on Darwin
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/evidence"
+          go build -o "$RUNNER_TEMP/restic" ./cmd/restic 2>&1 | tee "$RUNNER_TEMP/evidence/build.log"
+          if [[ "$RUNNER_OS" = macOS ]]; then
+            sw_vers | tee "$RUNNER_TEMP/evidence/build-version.txt"
+            "$RUNNER_TEMP/restic" backup --help > "$RUNNER_TEMP/evidence/help.txt"
+            grep -- '--apfs-replication-diff' "$RUNNER_TEMP/evidence/help.txt"
+            grep -- '--apfs-native-diff' "$RUNNER_TEMP/evidence/help.txt"
+          fi
+      - name: Exercise published trees in synthetic repositories without APFS snapshots
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Test-only injection into the disposable checkout after building the CLI.
+          cat > internal/apfs/synthetic_signal.go <<'GO'
+          package apfs
+          func SyntheticSignal(id uint64) *ReplicationChanges {
+              return &ReplicationChanges{ids: []uint64{id}}
+          }
+          GO
+          cat > internal/archiver/replication_matrix_test.go <<'GO'
+          package archiver
+          import (
+              "testing"
+              "github.com/restic/restic/internal/apfs"
+          )
+          func TestReplicationSignalMatrix(t *testing.T) {
+              testReplicationSilentEvidence(t, apfs.SyntheticSignal)
+          }
+          GO
+          log="$RUNNER_TEMP/evidence/tests.log"
+          go test -race -count=1 -timeout=6h -v -run '^(TestReplication|TestNativeOptions|TestNativeBaseline|TestAuthenticatedAPFSDiffBaseline|TestSourceLossBlocksPublication|TestRepositoryCommitBoundaryFailures)' ./internal/apfs ./internal/archiver ./cmd/restic ./internal/repository 2>&1 | tee "$log"
+          grep -q 'PASS: TestReplicationCombinedScope' "$log"
+          grep -q 'PASS: TestReplicationCombinedAcquisition' "$log"
+          grep -q 'PASS: TestReplicationCombinedFallback' "$log"
+          grep -q 'PASS: TestReplicationSignalMatrix' "$log"
+          test "$(grep -c 'EVIDENCE combined-[1-7] .*matches_source=true' "$log")" -eq 7
+          grep -q 'EVIDENCE combined-0 .*matches_source=false' "$log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: guarded-signals-${{ matrix.os }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/evidence
+          retention-days: 30

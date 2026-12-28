@@ -26,6 +26,8 @@ type replicationBackup struct {
 	path, selection, host, volume string
 	owners                        *apfs.OwnerIndex
 	changes                       *apfs.ReplicationChanges
+	withNative                    bool
+	native                        *apfs.NativeChanges
 }
 
 func (n *replicationBackup) load(ctx context.Context, r *repository.Repository, cur *apfs.SnapshotHandle, parent *data.Snapshot) (*apfs.ReplicationChanges, error) {
@@ -40,7 +42,7 @@ func (n *replicationBackup) load(ctx context.Context, r *repository.Repository, 
 	if err != nil {
 		return nil, err
 	}
-	changes, e := apfs.CompareReplication(ctx, old, cur)
+	changes, native, e := compareGuardedPair(ctx, old, cur, n.withNative, apfs.CompareReplication, apfs.CompareNative)
 	if err := old.Cleanup(); err != nil {
 		return nil, err
 	}
@@ -50,6 +52,7 @@ func (n *replicationBackup) load(ctx context.Context, r *repository.Repository, 
 	if e = changes.JoinOwners(ctx, n.path+".owners", b.Owners); e != nil {
 		return nil, e
 	}
+	n.native = native
 	return changes, nil
 }
 
@@ -58,7 +61,7 @@ func prepareReplication(ctx context.Context, opts BackupOptions, r *repository.R
 		return nil, fmt.Errorf("missing cache or source identity")
 	}
 	key := computeBackupSelectionFingerprint(opts, canonicalizeFSEventsTargets(targets), targets...)
-	n := &replicationBackup{path: filepath.Join(r.Cache().BaseDir(), "restic-replication-"+r.Config().ID.String()+"-"+key+".enc"), selection: replicationVersion + ":" + key, host: opts.Host, volume: vol}
+	n := &replicationBackup{path: filepath.Join(r.Cache().BaseDir(), "restic-replication-"+r.Config().ID.String()+"-"+key+".enc"), selection: replicationVersion + ":" + key, host: opts.Host, volume: vol, withNative: opts.APFSNativeDiff}
 	var reason error
 	if !opts.Force && parent != nil {
 		n.changes, reason = n.load(ctx, r, h, parent)
@@ -102,4 +105,46 @@ func (n *replicationBackup) publish(ctx context.Context, r *repository.Repositor
 		return err
 	}
 	return r.StoreAPFSDiffBaseline(n.path, n.selection, raw)
+}
+
+// A positive from either source vetoes reuse. A failed acquisition is never
+// represented by an empty set, and neither comparison may pick a new parent.
+func compareGuardedPair(ctx context.Context, old, current *apfs.SnapshotHandle, withNative bool,
+	stream func(context.Context, *apfs.SnapshotHandle, *apfs.SnapshotHandle) (*apfs.ReplicationChanges, error),
+	native func(context.Context, *apfs.SnapshotHandle, *apfs.SnapshotHandle) (*apfs.NativeChanges, error),
+) (*apfs.ReplicationChanges, *apfs.NativeChanges, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, nil, err
+	}
+	var ids *apfs.NativeChanges
+	if withNative {
+		var err error
+		ids, err = native(ctx, old, current)
+		if err != nil {
+			return nil, nil, fmt.Errorf("native comparison: %w", err)
+		}
+		if ids == nil {
+			return nil, nil, fmt.Errorf("missing native comparison")
+		}
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, nil, err
+	}
+	delta, err := stream(ctx, old, current)
+	if err != nil {
+		return nil, nil, fmt.Errorf("replication comparison: %w", err)
+	}
+	if delta == nil {
+		return nil, nil, fmt.Errorf("missing replication comparison")
+	}
+	if err = ctx.Err(); err != nil {
+		return nil, nil, err
+	}
+	return delta, ids, nil
+}
+
+func forceAPFSRead(o BackupOptions, native func(uint64) bool, rep *replicationBackup) bool {
+	return (o.APFSNativeDiff && native == nil) ||
+		(o.APFSReplicationDiff && (rep == nil || rep.changes == nil || rep.owners == nil ||
+			rep.withNative != o.APFSNativeDiff || (o.APFSNativeDiff && rep.native == nil)))
 }

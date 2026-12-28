@@ -183,7 +183,7 @@ func (opts *BackupOptions) AddFlags(f *pflag.FlagSet) {
 		f.BoolVar(&opts.FSEventsAutoStart, "fsevents-autostart", true, "automatically start a detached restic fseventsd background daemon if not running when --use-fsevents is enabled")
 		f.BoolVar(&opts.APFSSparse, "apfs-sparse", true, "skip APFS sparse zero holes via SEEK_DATA/SEEK_HOLE without hashing or uploading zeros")
 		f.BoolVar(&opts.APFSCloneDedupe, "apfs-clone-dedupe", true, "reuse chunk IDs for APFS clone extents after logical SHA-256 verification")
-		f.BoolVar(&opts.APFSReplicationDiff, "apfs-replication-diff", false, "experimental APFS stream invalidations during a guarded full walk (private, reads volume-wide changes)")
+		f.BoolVar(&opts.APFSReplicationDiff, "apfs-replication-diff", false, "experimental APFS stream checks during a guarded full walk, optionally with --apfs-native-diff (private, reads volume-wide changes)")
 		f.BoolVar(&opts.APFSNativeDiff, "apfs-native-diff", false, "use experimental native APFS change IDs during a full directory walk on supported macOS builds")
 		f.BoolVar(&opts.APFSSnapshotDiff,"apfs-snapshot-diff",false,"compare prior and current APFS snapshots locally when event history cannot certify changes; cache authenticated repository trees locally")
 		f.BoolVar(&opts.ExcludeTMExcluded, "exclude-tm-excluded", true, "honor macOS Time Machine exclusion xattrs (com.apple.metadata:com_apple_backup_excludeItem)")
@@ -362,8 +362,8 @@ func (opts BackupOptions) canResume() bool {
 // Check returns an error when an invalid combination of options was set.
 func (opts BackupOptions) Check(gopts global.Options, args []string) error {
 	if opts.APFSReplicationDiff {
-		if opts.APFSNativeDiff || validateNativeOptions(opts) != nil || runtime.GOOS != "darwin" {
-			return errors.Fatal("--apfs-replication-diff requires --use-fs-snapshot --one-file-system and strict Data volume identity without other incremental methods")
+		if validateNativeOptions(opts) != nil || runtime.GOOS != "darwin" {
+			return errors.Fatal("--apfs-replication-diff requires --use-fs-snapshot --one-file-system and strict Data volume identity, optionally with --apfs-native-diff")
 		}
 	}
 	if opts.APFSNativeDiff {
@@ -1062,6 +1062,12 @@ func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, te
 				owners = replication.owners
 				defer owners.Abort()
 				if replication.changes != nil {
+					if replication.native != nil {
+						nativeChanged = replication.native.Contains
+						if !gopts.JSON {
+							printer.P("replication: same-pair native comparison, %d IDs in %d pages\n", replication.native.Count(), replication.native.Pages)
+						}
+					}
 					if !gopts.JSON { printer.P("replication: guarded walk, %d IDs, %d stream bytes\n", replication.changes.Count(), replication.changes.Bytes) }
 				} else if reason == nil && !gopts.JSON { printer.P("replication: full seed read\n") }
 			}
@@ -1069,7 +1075,8 @@ func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, te
 			printer.E("replication fallback: no parent reuse or mapping publication on resume or dry run\n")
 		}
 	}
-	if opts.APFSNativeDiff && apfsHandle != nil && resumeSnapName == "" {
+	// Combined mode uses one authenticated parent and one borrowed APFS pair.
+	if opts.APFSNativeDiff && !opts.APFSReplicationDiff && apfsHandle != nil && resumeSnapName == "" {
 		var nativeChanges *apfs.NativeChanges
 		native, nativeChanges, err = prepareNativeBackup(ctx, opts, repo, apfsHandle, apfsCursorVolumeUUID, targets, parentSnapshot)
 		if ctx.Err() != nil {
@@ -1215,7 +1222,7 @@ func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, te
 		ReplicationOwners:  owners,
 		BootstrapParent:    bootstrapParent,
 		BootstrapInvalidations: bootstrapInvalidations,
-		ForceReadFiles:     (opts.APFSNativeDiff && nativeChanged == nil) || (opts.APFSReplicationDiff && (replication == nil || replication.changes == nil)) || (!bootstrapParent && runtime.GOOS == "darwin" && (opts.UseFSEvents || (apfsHandle != nil && opts.APFSSnapshotDiff)) && fseventsDirtyIndex == nil),
+		ForceReadFiles:     forceAPFSRead(opts, nativeChanged, replication) || (!bootstrapParent && runtime.GOOS == "darwin" && (opts.UseFSEvents || (apfsHandle != nil && opts.APFSSnapshotDiff)) && fseventsDirtyIndex == nil),
 	})
 	arch.SelectByName = selectByNameFilter
 	arch.Select = selectFilter
