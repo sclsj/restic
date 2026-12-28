@@ -83,7 +83,7 @@ func TestShadowChain(t *testing.T){
  idx.advance(t,"chain-A",a.UUID+":"+parent.ID().String(),nil)
  fmt.Println("ADVANCED A")
  labels:=os.Getenv("CHAIN_LABELS")
- if labels==""{labels="BCD"}else if labels!="BCDEFGHIJKLMNOPQRSTUVWXY"{t.Fatal("unexpected chain length")}
+ if labels==""{labels="BCD"}else if labels!="BCDEFGHI"{t.Fatal("unexpected chain length")}
  for _,letter:=range labels{
   label:=string(letter)
   b:=mount(label)

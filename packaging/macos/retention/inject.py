@@ -54,6 +54,6 @@ if (os.getenv("GITHUB_REF") == "refs/heads/test/apfs-replication-coverage-202612
     try:
         with log.open("w") as out:
             subprocess.run(["bash","packaging/macos/replication/rolling.sh"],
-                stdout=out, stderr=subprocess.STDOUT, check=True, timeout=1320)
+                stdout=out, stderr=subprocess.STDOUT, check=True, timeout=950)
     finally:
         print(log.read_text(errors="replace")[-100000:], flush=True)
