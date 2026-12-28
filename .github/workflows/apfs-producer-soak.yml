@@ -1,0 +1,109 @@
+name: APFS frozen-stream overnight soak
+on:
+  push:
+    branches: [test/apfs-producer-soak-20261228]
+    paths: [.github/workflows/apfs-producer-soak.yml]
+permissions:
+  contents: read
+jobs:
+  soak:
+    if: github.repository == 'sclsj/restic' && github.ref == 'refs/heads/test/apfs-producer-soak-20261228'
+    name: Seed ${{ matrix.seed }} / ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        seed: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+        os: [macos-15, macos-26]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 48
+    env:
+      SOAK_SEED: ${{ matrix.seed }}
+      FIXTURE: 64021b7fe6e55b51785d1bf17c13ab3049bbd5b3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: packaging/macos/replication/producer
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          path: pinned
+          ref: ${{ env.FIXTURE }}
+          sparse-checkout: packaging/macos
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Prepare disposable source and verify first frozen pair
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$GITHUB_REPOSITORY" = sclsj/restic
+          test "$GITHUB_REF" = refs/heads/test/apfs-producer-soak-20261228
+          test "$(uname -m)" = arm64
+          mkdir "$RUNNER_TEMP/evidence"
+          cd pinned
+          test "$(git rev-parse HEAD)" = "$FIXTURE"
+          sw_vers
+          python3 ../packaging/macos/replication/producer/assemble.py
+          clang -arch arm64 -O2 -march=armv8-a+crc -dynamiclib packaging/macos/tm-stream/crc.c -o "$RUNNER_TEMP/crc.dylib"
+          punch=$(echo '#include <fcntl.h>' | clang -x c -dM -E - | awk '$2=="F_PUNCHHOLE" {print $3}')
+          [[ "$punch" =~ ^[0-9]+$ ]]
+          sudo -n launchctl enable system/com.apple.backupd
+          sudo -n launchctl print system/com.apple.backupd >/dev/null || sudo -n launchctl bootstrap system /System/Library/LaunchDaemons/com.apple.backupd.plist
+          sudo -n launchctl kickstart system/com.apple.backupd
+          test ! -e /Volumes/TMProbeSource
+          container=$(diskutil info -plist /System/Volumes/Data | plutil -extract APFSContainerReference raw -)
+          [[ "$container" =~ ^disk[0-9]+$ ]]
+          sudo -n diskutil apfs addVolume "$container" APFS TMProbeSource -quota 2g
+          sudo -n diskutil enableOwnership /Volumes/TMProbeSource
+          export PUNCH_CMD="$punch" SOAK_PYTHON="$(command -v python3)"
+          cd "$RUNNER_TEMP"
+          nohup bash -c '
+            sudo -n env GITHUB_ACTIONS=true PUNCH_CMD="$PUNCH_CMD" GITHUB_REPOSITORY="$GITHUB_REPOSITORY" GITHUB_REF="$GITHUB_REF" GITHUB_SHA="$GITHUB_SHA" SOAK_SEED="$SOAK_SEED" RESTIC_EPHEMERAL_MAC=1 RUNNER_ENVIRONMENT=github-hosted RUNNER_TEMP="$RUNNER_TEMP" "$SOAK_PYTHON" -u "$GITHUB_WORKSPACE/pinned/packaging/macos/tm-replication/soak.py"
+            printf "%s\n" "$?" > exit.tmp
+            mv exit.tmp soak.exit
+          ' </dev/null >evidence/probe.log 2>&1 &
+          bash "$GITHUB_WORKSPACE/packaging/macos/replication/producer/wait.sh" first
+      - uses: actions/upload-artifact@v4
+        with:
+          name: first-${{ matrix.os }}-${{ matrix.seed }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/first.jsonl
+          retention-days: 14
+      - name: Check A to C against successive deltas under live writes
+        run: bash packaging/macos/replication/producer/wait.sh middle
+      - uses: actions/upload-artifact@v4
+        with:
+          name: middle-${{ matrix.os }}-${{ matrix.seed }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/middle.jsonl
+          retention-days: 14
+      - name: Verify D against all three baselines and remount every endpoint
+        run: bash packaging/macos/replication/producer/wait.sh final
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: final-${{ matrix.os }}-${{ matrix.seed }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/evidence
+          retention-days: 14
+  report:
+    needs: soak
+    if: always() && !cancelled() && github.repository == 'sclsj/restic'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: packaging/macos/replication/producer
+      - uses: actions/download-artifact@v4
+        with:
+          path: evidence
+      - name: Separate clean results, replay questions and incomplete evidence
+        run: python3 packaging/macos/replication/producer/summary.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: soak-report-${{ github.run_attempt }}
+          path: summary.md
+          retention-days: 14
