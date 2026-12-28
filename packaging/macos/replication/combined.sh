@@ -1,0 +1,46 @@
+#!/bin/bash
+set -euo pipefail
+test "$RUNNER_ENVIRONMENT" = github-hosted
+test "$RUNNER_OS" = macOS
+test "$RUNNER_ARCH" = ARM64
+test "$GITHUB_REPOSITORY" = sclsj/restic
+test "$GITHUB_REF" = refs/heads/test/apfs-replication-coverage-20261227
+SCENARIO=mutation-fuzz-9127
+out="$RUNNER_TEMP/native-results"
+mkdir -p "$out"
+test "$(git -C candidate rev-parse HEAD)" = "$CANDIDATE"
+test "$(git -C fixtures rev-parse HEAD)" = "$FIXTURES"
+printf '%s\n' "$CANDIDATE" "$FIXTURES" "$SCENARIO" >"$out/revisions.txt"
+sw_vers | tee -a "$out/revisions.txt"
+(
+  cd candidate
+  go build -o "$RUNNER_TEMP/matrix-cli" ./cmd/restic
+  # Only test files enter the package. Build the production CLI first.
+  cp ../fixtures/internal/archiver/{apfs_workload,matrix_selection,native_matrix_fixtures,strategy_matrix}_darwin_test.go internal/archiver/
+  cp packaging/macos/replication/strategy.go.txt internal/archiver/strategy_matrix_darwin_test.go
+  cp packaging/macos/replication/workload.go.txt internal/archiver/apfs_workload_darwin_test.go
+  cp packaging/macos/replication/measure.go.txt internal/archiver/rep_meter_darwin.go
+  go test -c -o "$RUNNER_TEMP/native.test" ./internal/archiver
+  "$RUNNER_TEMP/native.test" -test.run '^TestVolumeParts$' -test.v | tee "$out/partition.log"
+  grep -q '^--- PASS: TestVolumeParts' "$out/partition.log"
+)
+clang -O2 -dynamiclib -framework CoreServices -framework CoreFoundation fixtures/packaging/macos/mapping-probe.c -o "$RUNNER_TEMP/mapping.dylib"
+sudo -n launchctl enable system/com.apple.backupd
+if ! sudo -n launchctl print system/com.apple.backupd >/dev/null; then
+  sudo -n launchctl bootstrap system /System/Library/LaunchDaemons/com.apple.backupd.plist
+fi
+sudo -n launchctl kickstart system/com.apple.backupd
+profiles="$PWD/fixtures/packaging/macos/profiles"
+lab="$PWD/candidate/packaging/macos/replication"
+py="$(command -v python3)"
+sudo -n env RESTIC_EPHEMERAL_MAC=1 GITHUB_ACTIONS=true RUNNER_TEMP="$RUNNER_TEMP" \
+  STRATEGIES=walk+native+replication+combined GOMEMLIMIT=3GiB SCENARIO="$SCENARIO" MEASURED_SCALE=control \
+  NATIVE_RUN=1 MEASURED_MINUTES=360 MATRIX_PYTHON="$py" \
+  MATRIX_VERIFY="$PWD/candidate/packaging/macos/check-darwin-metadata.py" \
+  MUTATION_VERIFIER="$lab/verify.py" \
+  /usr/bin/time -l "$py" -u "$profiles/native_matrix.py" "$SCENARIO" 2>&1 | tee "$out/result.log"
+"$py" "$lab/combined-check.py" "$out/result.log"
+for mode in forced walk native replication combined; do
+  grep -q "^WITNESSES $mode verified 71 changed 71 silent_changed 26 " "$out/result.log"
+done
+echo GUARDED_PAIR_OK

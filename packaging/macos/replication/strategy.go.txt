@@ -296,7 +296,13 @@ func TestNativeTimedPair(t *testing.T) {
 				if mode == "silent-native" {
 					o.NativeChanged = func(uint64) bool { return false }
 				}
-			case "replication", "silent-replication":
+			case "replication", "silent-replication", "combined":
+				if mode == "combined" {
+					if native == nil || ne != nil || re != nil || delta == nil {
+						t.Fatal("both native and replication comparisons are required")
+					}
+					o.NativeChanged = native.Contains
+				}
 				raw = mode == "silent-replication"
 				if re != nil {
 					fallback = true
@@ -466,10 +472,10 @@ func TestNativeTimedPair(t *testing.T) {
 			if mutation || phase == "split" || phase == "smoke" || phase == "parallel-10000" || strings.HasPrefix(phase, "2tib-") || strings.HasPrefix(phase, "growth-") {
 				matrixRestore(t, storage.root, snap, b, mode)
 			}
-			if !equal && (mode == "replication" || mode == "native" || mode == "walk" || mode == "bootstrap" || mode == "historical-bootstrap" || mode == "snapshot-diff" || mode == "clone" || mode == "native-events-writers") {
+			if !equal && (mode == "combined" || mode == "replication" || mode == "native" || mode == "walk" || mode == "bootstrap" || mode == "historical-bootstrap" || mode == "snapshot-diff" || mode == "clone" || mode == "native-events-writers") {
 				t.Errorf("candidate mismatch %s", mode)
 			}
-			if (mode == "replication" || mode == "native") && mutation {
+			if (mode == "combined" || mode == "replication" || mode == "native") && mutation {
 				repository.TestCheckRepo(t, fork)
 			}
 		}) && mode == "forced" {

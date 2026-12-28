@@ -67,7 +67,7 @@ print("RESTORE",mode,"entries",len(got),"byte_or_link_diff",len(bytes_bad),"meta
 # Independent restores recreate symlinks at different times. Keep all raw differences in evidence and permit only that measured baseline limitation in the incremental comparison.
 unexpected={p:v for p,v in relative.items() if not (v==["mtime"] and p in got and p in expected and got[p]["type"]==stat.S_IFLNK and "mtime" in miss.get(p,[]))}
 print("PRESERVATION",mode,"unexpected_relative",len(unexpected),"symlink_time_only",len(relative)-len(unexpected),flush=True)
-if mode in ("forced","native","walk","replication","bootstrap","historical-bootstrap","native-events-writers","snapshot-diff","clone"):
+if mode in ("forced","native","walk","replication","combined","bootstrap","historical-bootstrap","native-events-writers","snapshot-diff","clone"):
     assert not bytes_bad and not unexpected,(bytes_bad,list(unexpected)[:10])
     sql_dir="sqlite" if (b/"sqlite"/"db").exists() else "sql"
     if (b/sql_dir/"db").exists():
