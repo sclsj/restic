@@ -1,0 +1,206 @@
+package archiver
+import (
+ "bytes"
+ "bufio"
+ "encoding/binary"
+ "fmt"
+ "os"
+ "path"
+ "path/filepath"
+ "testing"
+
+ bolt "go.etcd.io/bbolt"
+ "github.com/restic/restic/internal/apfs"
+ "github.com/restic/restic/internal/fs"
+ "github.com/restic/restic/internal/data"
+ "github.com/restic/restic/internal/repository"
+)
+func (idx *shadowIndex) advance(t *testing.T, phase,binding string, delta *apfs.ReplicationChanges){
+ // Record policy dependencies atomically with the positive ID postings.
+ idx.omissions=idx.excluded
+ for id,paths:=range idx.excluded{
+  for _,n:=range paths{workloadOK(t,idx.record(id,n,false))}
+ }
+ meta,e:=idx.tx.CreateBucketIfNotExists([]byte("state"))
+ workloadOK(t,e)
+ workloadOK(t,meta.Put([]byte("parent"),[]byte(binding)))
+ known,e:=idx.tx.CreateBucketIfNotExists([]byte("fork-by-name"))
+ workloadOK(t,e)
+ learned:=0
+ for name:=range idx.external{
+  // Start unknown. Keep a previous SID only for the same ordinary inode.
+  // Absence of an xattr key cannot authorize publication. Test this as a proposal.
+  key:=[]byte(name)
+  ino:=idx.forkOwners[name]
+  var buf [16]byte
+  binary.BigEndian.PutUint64(buf[:],ino)
+  if ino!=0 && delta!=nil{
+   links:=delta.ShadowForks[ino]
+   if len(links)==1{
+    binary.BigEndian.PutUint64(buf[8:],links[0]);learned++
+   }else if len(links)==0 && !delta.Contains(ino){
+    if old:=known.Get(key);len(old)==16&&bytes.Equal(buf[:8],old[:8]){copy(buf[8:],old[8:])}
+   }
+  }
+  if sid:=binary.BigEndian.Uint64(buf[8:]);sid!=0{
+   // Same reverse index as ordinary streams. Superseded positive postings
+   // only add work. Never drop an unresolved watch based on a size threshold.
+   workloadOK(t,idx.record(sid,name,false))
+   workloadOK(t,known.Put(key,buf[:]))
+   workloadOK(t,meta.Delete(key))
+  }else{
+   workloadOK(t,known.Delete(key))
+   workloadOK(t,meta.Put(key,buf[:]))
+  }
+ }
+ fmt.Printf("ASSOC phase=%s refreshed=%d learned=%d\n",phase,len(idx.external),learned)
+ idx.forkOwners=map[string]uint64{}
+ workloadOK(t,idx.seal(phase))
+ // Reopen from scratch. Do not let a test accidentally use survivors in RAM.
+ idx.external=make(map[string]bool)
+ idx.excluded=make(map[uint64][]string)
+}
+func TestShadowChain(t *testing.T){
+ root,err:=os.Getwd()
+ workloadOK(t,err)
+ if os.Getenv("GITHUB_ACTIONS")!="true"||os.Getenv("RESTIC_EPHEMERAL_MAC")!="1"||os.Getuid()!=0||os.Getenv("NATIVE_PHASE")!="chain"||os.Getenv("ROLLING_UUID")==""||filepath.Dir(root)!="/Volumes/DeltaLabSource"||!bytes.HasPrefix([]byte(filepath.Base(root)),[]byte("rolling-")){t.Fatal("expected disposable synthetic APFS volume")}
+ ctx:=t.Context()
+ input:=bufio.NewReader(os.Stdin)
+ mount:=func(label string)*apfs.SnapshotHandle{
+  var got,name,uuid string
+  if n,err:=fmt.Fscanln(input,&got,&name,&uuid);err!=nil||n!=3||got!=label||name==""||uuid==""{t.Fatalf("endpoint %q: %v",label,err)}
+  h,e:=apfs.CreateOrResumeSnapshot(ctx,apfs.SnapshotConfig{VolumePath:"/Volumes/DeltaLabSource",ExistingName:name,ExistingUUID:uuid,BorrowExisting:true,MountBaseDir:os.Getenv("MATRIX_MOUNTS")})
+  workloadOK(t,e)
+  t.Cleanup(func(){workloadOK(t,h.Cleanup())})
+  return h
+ }
+ a:=mount("A")
+ store:=storeForTest(t)
+ file:=filepath.Join(store.Root,"paths.db")
+ idx,e:=openShadow(file)
+ workloadOK(t,e)
+ idx.chain=true
+ defer func(){if idx.tx!=nil{idx.tx.Rollback()};idx.db.Close()}()
+ r,storage:=workloadRepo(t)
+ old:=apfs.NewSnapshotFS(fs.NewLocal(),a)
+ old.CollectOwners=true
+ parent,_:=measuredRun(t,r,storage,nil,Options{APFSSparse:true,ForceReadFiles:true,ShadowSeed:idx},"seed","chain-A",matrixSource{old,false})
+ idx.advance(t,"chain-A",a.UUID+":"+parent.ID().String(),nil)
+ idx.certify(t,r,nil,parent,a,store,"A")
+ fmt.Println("ADVANCED A")
+ labels:=os.Getenv("CHAIN_LABELS")
+ if labels!="BCDE"{t.Fatal("unexpected chain length")}
+ for _,letter:=range labels{
+  label:=string(letter)
+  b:=mount(label)
+  phase:="chain-"+label
+  cur:=apfs.NewSnapshotFS(fs.NewLocal(),b)
+  workloadOK(t,a.ValidateSource(ctx))
+  workloadOK(t,b.ValidateSource(ctx))
+  meter:=repStart()
+  file,e=store.Recover(bindingFor(t,r,a,parent))
+  workloadOK(t,e)
+  idx.db,e=bolt.Open(file,0600,&bolt.Options{ReadOnly:true});workloadOK(t,e)
+  meter.end(phase,"indexed","recover")
+  meter=repStart()
+  delta,e:=apfs.CompareReplication(ctx,a,b)
+  workloadOK(t,e)
+  meter.end(phase,"indexed","discovery")
+  meter=repStart()
+  plan,e:=idx.plan(delta,phase,"indexed")
+  workloadOK(t,e)
+  var watched int
+  e=idx.db.View(func(tx *bolt.Tx)error{
+   state:=tx.Bucket([]byte("state"))
+   if state==nil||!bytes.Equal(state.Get([]byte("parent")),[]byte(a.UUID+":"+parent.ID().String())){return fmt.Errorf("wrong index generation")}
+   return state.ForEach(func(k,v []byte)error{
+    if k[0]=='/'{
+     watched++
+     if len(v)!=16{return fmt.Errorf("invalid dependency")}
+     if binary.BigEndian.Uint64(v[8:])!=0{return fmt.Errorf("invalid watch state")}
+     for n:=string(k);n!="/";n=path.Dir(n){plan.marked[n]=true}
+     if len(plan.marked)>2000000{return fmt.Errorf("watch budget")}
+    }
+    return nil
+   })
+  })
+  workloadOK(t,e)
+  meter.end(phase,"indexed","plan")
+  forced,fb:=growthFork(t,storage)
+  // Candidate first. No reference tree, changed-name list or prior oracle.
+  workloadOK(t,idx.db.Close())
+  idx.db,e=bolt.Open(file,0600,nil)
+  workloadOK(t,e)
+  idx.tx,e=idx.db.Begin(true)
+  workloadOK(t,e)
+  cur.CollectOwners=true
+  trial:=&shadowTrial{plan:plan,hold:true}
+  start:=idx.rows
+  before:=countPublished(t,r)
+  pending,_:=measuredRun(t,r,storage,parent,Options{ForceReadFiles:true,APFSSparse:true,Trial:trial,ShadowSeed:idx},"indexed",phase,matrixSource{cur,false})
+  if pending.ID()!=nil||pending.Tree==nil||countPublished(t,r)!=before{t.Fatal("proposal escaped")}
+  fmt.Printf("PENDING phase=%s tree=%s published=%d\n",phase,pending.Tree.String(),before)
+  oracle,_:=measuredRun(t,forced,fb,parent,Options{APFSSparse:true,ForceReadFiles:true},"forced",phase,matrixSource{cur,false})
+  matrixRestore(t,fb.root,oracle,b,"forced")
+  if *pending.Tree!=*oracle.Tree{
+   bad,diff,_:=compareMatrixTrees(t,forced,r,*oracle.Tree,*pending.Tree)
+   t.Fatalf("natural counterexample withheld at %s differences=%d sample=%.600s",phase,diff,fmt.Sprint(bad))
+  }
+  if label=="C"{
+   // Negative control: lose exactly the independently observed stream of one
+   // detached fork write. No inode or unrelated IDs are discarded.
+   var lost uint64
+   workloadOK(t,idx.db.View(func(tx *bolt.Tx)error{
+    row:=tx.Bucket([]byte("fork-by-name")).Get([]byte("/src/quiet-15/name-0"))
+    if len(row)!=16{return fmt.Errorf("missing control association")}
+    lost=binary.BigEndian.Uint64(row[8:])
+    return nil
+   }))
+   if !delta.Contains(lost)||!delta.ShadowWritten[lost]{t.Fatal("control SID absent")}
+   reduced:=delta.WithoutShadowID(lost)
+   altered,e:=idx.plan(reduced,phase,"lost-one-sid");workloadOK(t,e)
+   workloadOK(t,idx.db.View(func(tx *bolt.Tx)error{
+    return tx.Bucket([]byte("state")).ForEach(func(k,v []byte)error{
+     if k[0]=='/'{for name:=string(k);name!="/";name=path.Dir(name){altered.marked[name]=true}}
+     return nil
+    })
+   }))
+   // Another independently forked repository prevents control writes from
+   // polluting the proposal. Neither failed candidate can publish.
+   probe,pb:=growthFork(t,storage)
+   cut:=&shadowTrial{plan:altered,hold:true}
+   count:=countPublished(t,probe)
+   stale,_:=measuredRun(t,probe,pb,parent,Options{ForceReadFiles:true,APFSSparse:true,Trial:cut},"lost-one-sid",phase,matrixSource{cur,false})
+   bad,diff,_:=compareMatrixTrees(t,forced,probe,*oracle.Tree,*stale.Tree)
+   if countPublished(t,probe)!=count||stale.ID()!=nil{t.Fatal("negative proposal published")}
+   fmt.Printf("OMISSION phase=%s lost=1 was_marked=%t now_marked=%t differences=%d sample=%.300s published=false\n",phase,plan.marked["/src/quiet-15/name-0"],altered.marked["/src/quiet-15/name-0"],diff,fmt.Sprint(bad))
+  }
+  workloadOK(t,b.ValidateSource(ctx))
+  if label=="B"{
+   storage.blockPublication.Store(true)
+   _,e:=data.SaveSnapshot(ctx,r,pending)
+   storage.blockPublication.Store(false)
+   if e==nil||!storage.blocked.Load()||countPublished(t,r)!=before{t.Fatal("publication failure control")}
+   if f,e:=store.Recover(bindingFor(t,r,a,parent));e!=nil{t.Fatal(e)}else{workloadOK(t,os.Remove(f))}
+   fmt.Println("PUBLICATION_FAILED previous_generation_verified=true")
+  }
+  meter=repStart()
+  workloadOK(t,b.ValidateSource(ctx))
+  id,e:=data.SaveSnapshot(ctx,r,pending);workloadOK(t,e)
+  next,e:=data.LoadSnapshot(ctx,r,id);workloadOK(t,e)
+  if next.Parent==nil||*next.Parent!=*parent.ID()||*next.Tree!=*oracle.Tree||countPublished(t,r)!=before+1{t.Fatal("published snapshot mismatch")}
+  meter.end(phase,"indexed","publication")
+  matrixRestore(t,storage.root,next,b,"indexed")
+  workloadOK(t,b.ValidateSource(ctx))
+  meter=repStart()
+  idx.advance(t,phase,b.UUID+":"+next.ID().String(),delta)
+  idx.certify(t,r,parent,next,b,store,label)
+  meter.end(phase,"indexed","commit")
+  fmt.Printf("CHAIN phase=%s added=%d watched=%d dirs=%d listed=%d retained=%d stream_B=%d tree=%s\n",phase,idx.rows-start,watched,plan.visitedDirs,plan.listed,plan.dirs,delta.Bytes,next.Tree.String())
+  workloadOK(t,a.Cleanup())
+  a,parent=b,next
+  fmt.Println("ADVANCED",label)
+ }
+ repository.TestCheckRepo(t,r)
+ fmt.Println("CHAIN_OK")
+}

@@ -1,0 +1,148 @@
+package archiver
+
+import (
+ "bytes"
+ "crypto/rand"
+ "crypto/sha256"
+ "encoding/binary"
+ "fmt"
+ "os"
+ "path/filepath"
+ "syscall"
+ "testing"
+
+ bolt "go.etcd.io/bbolt"
+ "github.com/restic/restic/internal/apfs"
+ "github.com/restic/restic/internal/data"
+ "github.com/restic/restic/internal/indexseal"
+ "github.com/restic/restic/internal/repository"
+ "github.com/restic/restic/internal/restic"
+)
+
+func storeForTest(t *testing.T) indexseal.Store{
+ s:=indexseal.Store{Root:t.TempDir()}
+ _,e:=rand.Read(s.Key[:]);workloadOK(t,e)
+ return s
+}
+func bindingFor(t *testing.T,r *repository.Repository,h *apfs.SnapshotHandle,sn *data.Snapshot)indexseal.Binding{
+ root,e:=filepath.Abs("src");workloadOK(t,e)
+ build,e:=syscall.Sysctl("kern.osversion");workloadOK(t,e)
+ selection:=sha256.Sum256([]byte("chain-v2\x00TimeMachineExclusions\x00APFSSparse\x00"+root))
+ return indexseal.Binding{Repository:r.Config().ID.String(),Snapshot:sn.ID().String(),Tree:sn.Tree.String(),Volume:os.Getenv("ROLLING_UUID"),Endpoint:h.UUID,Selection:fmt.Sprintf("%x",selection),Build:build}
+}
+
+func indexKey(id uint64,name string)[]byte{
+ return append(binary.BigEndian.AppendUint64(nil,id),name...)
+}
+
+// Check aliases independently from the actual archived restic tree. Descend
+// only into changed repository trees at the same path, never into the source.
+// Equality inherits the previously checked obligations for that subtree.
+func auditTree(t *testing.T,r *repository.Repository,tx *bolt.Tx,old *data.Snapshot,next *data.Snapshot)(int,error){
+ rows,state,known:=tx.Bucket(shadowBucket),tx.Bucket([]byte("state")),tx.Bucket([]byte("fork-by-name"))
+ if rows==nil||state==nil||known==nil{return 0,fmt.Errorf("bucket missing")}
+ var seen int
+ var audit func(string,restic.ID,restic.ID)error
+ audit=func(prefix string,prior,cur restic.ID)error{
+  if prior==cur{return nil}
+  parents:=make(map[string]restic.ID)
+  if !prior.IsNull(){
+   nodes,e:=data.LoadTree(t.Context(),r,prior);if e!=nil{return e}
+   for item:=range nodes{
+    if item.Error!=nil{return item.Error}
+    if sub:=item.Node.Subtree;sub!=nil{parents[item.Node.Name]=*sub}
+   }
+  }
+  nodes,e:=data.LoadTree(t.Context(),r,cur);if e!=nil{return e}
+  for item:=range nodes{
+   if item.Error!=nil{return item.Error}
+   n:=item.Node
+   name:=prefix+"/"+n.Name
+   seen++
+   tag:=byte(1);if n.Subtree!=nil{tag=2}
+   if n.Inode==0||!bytes.Equal(rows.Get(indexKey(n.Inode,name)),[]byte{tag}){return fmt.Errorf("missing inode posting %q",name)}
+   if len(n.ExtendedAttributes)>0{
+    watch:=state.Get([]byte(name))
+    fork:=known.Get([]byte(name))
+    if len(watch)!=16||binary.BigEndian.Uint64(watch[8:])!=0{
+     if len(fork)!=16||binary.BigEndian.Uint64(fork)!=n.Inode{return fmt.Errorf("uncovered xattr %q",name)}
+     sid:=binary.BigEndian.Uint64(fork[8:])
+     if sid==0||!bytes.Equal(rows.Get(indexKey(sid,name)),[]byte{1}){return fmt.Errorf("missing fork posting %q",name)}
+     for _,attr:=range n.ExtendedAttributes{
+      if attr.Name!="com.apple.ResourceFork"{return fmt.Errorf("mixed xattrs require watch %q",name)}
+     }
+    }
+   }
+   if n.Subtree!=nil{
+    if e=audit(name,parents[n.Name],*n.Subtree);e!=nil{return e}
+   }
+  }
+  return nil
+ }
+ var prior restic.ID
+ if old!=nil{prior=*old.Tree}
+ e:=audit("",prior,*next.Tree)
+ return seen,e
+}
+
+func (idx *shadowIndex) certify(t *testing.T,r *repository.Repository,prior,next *data.Snapshot,h *apfs.SnapshotHandle,store indexseal.Store,label string) {
+ file:=idx.db.Path()
+ workloadOK(t,idx.db.Close())
+ db,e:=bolt.Open(file,0600,nil);workloadOK(t,e)
+ tx,e:=db.Begin(true);workloadOK(t,e)
+ n,e:=auditTree(t,r,tx,prior,next);workloadOK(t,e)
+ // Ordinary stream postings and omitted names are not present in the
+ // repository tree. Check the independently captured dispatch obligations.
+ for name,sid:=range idx.samples{
+  if sid==0 || !bytes.Equal(tx.Bucket(shadowBucket).Get(indexKey(sid,name)),[]byte{1}){t.Fatalf("missing stream %q",name)}
+ }
+ for id,names:=range idx.omissions{
+  for _,name:=range names{
+   if tx.Bucket(shadowBucket).Get(indexKey(id,name))==nil{t.Fatal("omitted dependency missing")}
+  }
+ }
+ fmt.Printf("AUDIT phase=%s repo_nodes=%d streams=%d exclusions=%d\n",label,n,len(idx.samples),len(idx.omissions))
+ idx.samples=nil;idx.omissions=nil
+ workloadOK(t,tx.Rollback())
+ if label=="A"||label=="B"{
+  // Model valid bbolt transactions with missing postings before authentication.
+  for _,fault:=range []string{"alias","watch","fork"}{
+   if (fault=="fork")!=(label=="B"){continue}
+   tx,e=db.Begin(true);workloadOK(t,e)
+   var victim []byte
+   bucket:=tx.Bucket(shadowBucket)
+   switch fault{
+   case "alias":
+    workloadOK(t,bucket.ForEach(func(k,v []byte)error{
+     if string(k[8:])=="/src/resource-alias"{victim=bytes.Clone(k)}
+     return nil
+    }))
+   case "watch":
+    bucket=tx.Bucket([]byte("state"))
+    victim=[]byte("/src/quiet-0/name-0")
+   case "fork":
+    name:="/src/quiet-15/name-0"
+    pair:=tx.Bucket([]byte("fork-by-name")).Get([]byte(name))
+    if len(pair)!=16{t.Fatal("no learned fork")}
+    victim=indexKey(binary.BigEndian.Uint64(pair[8:]),name)
+   }
+   if bucket.Get(victim)==nil{t.Fatal("no victim",fault)}
+   workloadOK(t,bucket.Delete(victim))
+   if _,e=auditTree(t,r,tx,prior,next);e==nil{t.Fatal("incomplete construction accepted",fault)}
+   fmt.Printf("PRESEAL_REJECT phase=%s fault=%s error=%v\n",label,fault,e)
+   workloadOK(t,tx.Rollback())
+  }
+ }
+ workloadOK(t,db.Close())
+ bind:=bindingFor(t,r,h,next)
+ // There is already a real repository snapshot but no matching mapping yet.
+ if p,e:=store.Recover(bind);e==nil||p!=""{t.Fatal("stale exact generation")}
+ workloadOK(t,h.ValidateSource(t.Context()))
+ workloadOK(t,store.Publish(bind,file))
+ fmt.Println("SEALED",label)
+}
+func countPublished(t *testing.T,r *repository.Repository)int{
+ count:=0
+ workloadOK(t,data.ForAllSnapshots(t.Context(),r,r,nil,func(_ restic.ID,_ *data.Snapshot,e error)error{count++;return e}))
+ return count
+}
