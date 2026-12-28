@@ -19,7 +19,12 @@ for line in ("^DARWIN_METADATA_OK ", "^RESTORE .*byte_or_link_diff 0 metadata_or
     edit("shadow.sh",old.rstrip(),old.rstrip().replace("expected * 2 + 1","expected * 2 + 3"))
 edit("recovery/chain.go.txt",'labels!="BCDE"','labels!="B"')
 edit("recovery/chain.go.txt",'  forced,fb:=growthFork(t,storage)','  _,crashSeed:=growthFork(t,storage)\n  forced,fb:=growthFork(t,storage)')
-edit("recovery/chain.go.txt",'  if alternative!=nil{','  crashMatrix(t,a,b,store,crashSeed,parent,oracle)\n  if alternative!=nil{')
+edit("recovery/chain.go.txt",'  a,parent=b,next',"""  // The Python fixture keeps the immutable mounts pinned. Transfer exclusive
+  // handle ownership after the parent has verified and sealed its own result.
+  workloadOK(t,a.Cleanup())
+  workloadOK(t,b.Cleanup())
+  crashMatrix(t,a,b,store,crashSeed,parent,oracle)
+  a,parent=b,next""")
 edit("shadow.sh","  python3 packaging/macos/replication/recovery/install.py","""  python3 packaging/macos/replication/recovery/install.py
   cp packaging/macos/replication/death/child.go.txt internal/archiver/death_lab_darwin_test.go
   gofmt -w internal/archiver/death_lab_darwin_test.go""")
