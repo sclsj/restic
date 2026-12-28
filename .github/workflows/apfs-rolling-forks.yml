@@ -4,6 +4,7 @@ on:
     branches: [test/apfs-replication-coverage-20261227]
     paths:
       - .github/workflows/apfs-rolling-forks.yml
+      - packaging/macos/replication/checkpoint.sh
       - packaging/macos/replication/rolling.py
       - packaging/macos/replication/rolling.sh
       - packaging/macos/replication/chain.go.txt
@@ -52,10 +53,77 @@ jobs:
           set -eo pipefail
           mkdir -p "$RUNNER_TEMP/evidence"
           python3 -B -u candidate/packaging/macos/replication/inventory.py | tee "$RUNNER_TEMP/evidence/inventory.log"
-      - name: Run 24 dependent increments with independent verification
+      - name: Launch a single 24-transition worker
+        shell: bash
         run: |
-          set -eo pipefail
-          bash candidate/packaging/macos/replication/rolling.sh 2>&1 | tee "$RUNNER_TEMP/evidence/rolling.log"
+          set -euo pipefail
+          # Keep one live index and set of pinned handles across upload steps.
+          # Use regular files so the child holds no pipes to the step supervisor.
+          nohup bash -c '
+            bash candidate/packaging/macos/replication/rolling.sh
+            rc=$?
+            printf "%s\n" "$rc" > "$RUNNER_TEMP/rolling.rc.tmp"
+            mv "$RUNNER_TEMP/rolling.rc.tmp" "$RUNNER_TEMP/rolling.rc"
+          ' </dev/null >"$RUNNER_TEMP/evidence/rolling.log" 2>&1 &
+          echo "$!" > "$RUNNER_TEMP/rolling.pid"
+      - name: Wait for verified endpoint A
+        run: bash candidate/packaging/macos/replication/checkpoint.sh A
+      - uses: actions/upload-artifact@v4
+        with:
+          name: verified-${{ matrix.os }}-A-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/through-A.log
+          retention-days: 14
+      - name: Wait for verified endpoint C
+        run: bash candidate/packaging/macos/replication/checkpoint.sh C
+      - uses: actions/upload-artifact@v4
+        with:
+          name: verified-${{ matrix.os }}-C-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/through-C.log
+          retention-days: 14
+      - name: Wait for verified endpoint E
+        run: bash candidate/packaging/macos/replication/checkpoint.sh E
+      - uses: actions/upload-artifact@v4
+        with:
+          name: verified-${{ matrix.os }}-E-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/through-E.log
+          retention-days: 14
+      - name: Wait for verified endpoint I
+        run: bash candidate/packaging/macos/replication/checkpoint.sh I
+      - uses: actions/upload-artifact@v4
+        with:
+          name: verified-${{ matrix.os }}-I-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/through-I.log
+          retention-days: 14
+      - name: Wait for verified endpoint M
+        run: bash candidate/packaging/macos/replication/checkpoint.sh M
+      - uses: actions/upload-artifact@v4
+        with:
+          name: verified-${{ matrix.os }}-M-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/through-M.log
+          retention-days: 14
+      - name: Wait for verified endpoint Q
+        run: bash candidate/packaging/macos/replication/checkpoint.sh Q
+      - uses: actions/upload-artifact@v4
+        with:
+          name: verified-${{ matrix.os }}-Q-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/through-Q.log
+          retention-days: 14
+      - name: Wait for verified endpoint U
+        run: bash candidate/packaging/macos/replication/checkpoint.sh U
+      - uses: actions/upload-artifact@v4
+        with:
+          name: verified-${{ matrix.os }}-U-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/through-U.log
+          retention-days: 14
+      - name: Wait for verified endpoint Y
+        run: bash candidate/packaging/macos/replication/checkpoint.sh Y
+      - uses: actions/upload-artifact@v4
+        with:
+          name: verified-${{ matrix.os }}-Y-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/through-Y.log
+          retention-days: 14
+      - name: Require the final repository check and all 48 restores
+        run: bash candidate/packaging/macos/replication/checkpoint.sh final
       - uses: actions/upload-artifact@v4
         if: always()
         with:

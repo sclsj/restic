@@ -17,14 +17,18 @@ assert source_info["VolumeUUID"] == os.environ["ROLLING_UUID"]
 assert not os.statvfs(volume).f_flag & os.ST_RDONLY
 print("ISOLATED",source_info["DeviceIdentifier"],source_info["VolumeUUID"],flush=True)
 os.chdir(tempfile.mkdtemp(prefix="rolling-",dir=volume))
-def inventory():
-    raw=subprocess.check_output(["/usr/sbin/diskutil","apfs","listSnapshots","-plist",volume])
+data_root=Path("/System/Volumes/Data")
+created={}
+def inventory(device=volume):
+    raw=subprocess.check_output(["/usr/sbin/diskutil","apfs","listSnapshots","-plist",device])
     return {s["SnapshotUUID"]:s for s in plistlib.loads(raw).get("Snapshots",[])}
 def snapshot():
     assert info()["VolumeUUID"]==source_info["VolumeUUID"]
     assert os.stat(".").st_dev==volume.stat().st_dev
     assert shutil.disk_usage(runner).free>=8*GiB and shutil.disk_usage(volume).free>=256*MiB
     before=inventory()
+    system_before=inventory(data_root)
+    print("CAPTURING",len(before),len(system_before),shutil.disk_usage(runner).free,flush=True)
     start=time.monotonic()
     subprocess.run(["/usr/bin/tmutil","localsnapshot"],check=True)
     after=inventory()
@@ -32,6 +36,10 @@ def snapshot():
     item=after[uid]
     stamp=item["SnapshotName"].removeprefix("com.apple.TimeMachine.").removesuffix(".local")
     assert re.fullmatch(r"[0-9-]+",stamp)
+    # The hosted snapshot service may create a matching Data snapshot.
+    # Track only UUIDs absent before our own invocation with the exact new name.
+    extra=[v for k,v in inventory(data_root).items() if k not in system_before and v["SnapshotName"]==item["SnapshotName"]]
+    created[uid]=[(volume,item)]+([(data_root,extra[0])] if len(extra)==1 else [])
     mount=mounts/("snap-"+stamp+"-"+uid.upper())
     mount.mkdir(mode=0o700)
     subprocess.run(["/sbin/mount_apfs","-s",item["SnapshotName"],"-o","ro,nobrowse",volume,mount],check=True)
@@ -41,6 +49,20 @@ def snapshot():
     print("SNAPSHOT",item["SnapshotXID"],"seconds",round(time.monotonic()-start,3),flush=True)
     time.sleep(1.1)
     return item
+def retire(endpoint):
+    uid=endpoint["SnapshotUUID"]
+    release(uid)
+    assert info()["VolumeUUID"]==source_info["VolumeUUID"]
+    for device,row in created.pop(uid):
+        rid=row["SnapshotUUID"]
+        assert re.fullmatch(r"[A-Fa-f0-9-]{36}",rid) and rid not in pins
+        current=inventory(device).get(rid)
+        if current is None:continue
+        assert current["SnapshotName"]==row["SnapshotName"]==endpoint["SnapshotName"]
+        assert current["SnapshotXID"]==row["SnapshotXID"]
+        print("RETIRE",device,row["SnapshotXID"],flush=True)
+        subprocess.run(["/usr/sbin/diskutil","apfs","deleteSnapshot",device,"-uuid",rid],check=True)
+        assert rid not in inventory(device)
 labels = "ABCDEFGHIJKLMNOPQRSTUVWXY"
 root = Path("src")
 root.mkdir()
@@ -187,10 +209,11 @@ for step, label in enumerate(labels[1:], 1):
     print("GENERATION", label, "cycle", cycle, "stage", stage, "verified_mapped_changes", len(changed), flush=True)
     assert len(pins) == 2
     deliver(label, point)
-    release(prev["SnapshotUUID"])
+    retire(prev)
     prev = point
 proc.stdin.close()
 for line in proc.stdout:
     print(line, end="", flush=True)
 assert proc.wait() == 0
+retire(prev)
 db.close()
