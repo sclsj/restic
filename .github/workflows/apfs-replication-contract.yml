@@ -40,13 +40,20 @@ jobs:
           EOF
           gofmt -w internal/apfs/contract_hosted.go internal/archiver/contract_hosted_test.go
           go test -race -count=1 -timeout=6h -v -run '^Test(IndependentContract|IndexedRecordContract|IndexedReceipts|BoundedIndexInterrupted)$' ./internal/apfs ./internal/archiver 2>&1 | tee -a "$RUNNER_TEMP/contract.txt"
-      - name: Run the complete package tests on the hosted Mac
+          for suite in IndependentContract IndexedRecordContract IndexedReceipts BoundedIndexInterrupted; do
+            grep -q "^--- PASS: Test$suite " "$RUNNER_TEMP/contract.txt"
+          done
+          grep -q '^CONTRACT_LOST_ACK committed=true new=1 attempts=1' "$RUNNER_TEMP/contract.txt"
+          grep -q '^CONTRACT_AFTER_LOSS full=false files=2 equal=true' "$RUNNER_TEMP/contract.txt"
+      - name: Package tests on hosted Macs without the OSXFUSE kernel extension
         if: ${{ !cancelled() && runner.os == 'macOS' }}
         run: |
           set -euo pipefail
           test "$RUNNER_ENVIRONMENT" = github-hosted
           rm -f internal/apfs/contract_hosted.go internal/archiver/contract_hosted_test.go
-          go test -count=1 -timeout=6h ./internal/apfs ./internal/archiver ./cmd/restic 2>&1 | tee "$RUNNER_TEMP/core.txt"
+          go test -count=1 -timeout=6h ./internal/apfs ./internal/archiver 2>&1 | tee "$RUNNER_TEMP/core.txt"
+          # Only the two restic mount integration tests need OSXFUSE.
+          RESTIC_TEST_FUSE=0 go test -count=1 -timeout=6h ./cmd/restic 2>&1 | tee -a "$RUNNER_TEMP/core.txt"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
