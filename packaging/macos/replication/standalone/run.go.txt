@@ -29,7 +29,7 @@ func storeForTest(t *testing.T) indexseal.Store{
 func bindingFor(t *testing.T,r *repository.Repository,h *apfs.SnapshotHandle,sn *data.Snapshot)indexseal.Binding{
  root,e:=filepath.Abs("src");workloadOK(t,e)
  build,e:=syscall.Sysctl("kern.osversion");workloadOK(t,e)
- selection:=sha256.Sum256([]byte("indexed-independent-v1\x00all\x00APFSSparse\x00"+root))
+ selection:=sha256.Sum256([]byte("indexed-independent-v2\x00all\x00APFSSparse\x00"+root))
  return indexseal.Binding{Repository:r.Config().ID.String(),Snapshot:sn.ID().String(),Tree:sn.Tree.String(),Volume:os.Getenv("ROLLING_UUID"),Endpoint:h.UUID,Selection:fmt.Sprintf("%x",selection),Build:build}
 }
 

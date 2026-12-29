@@ -40,21 +40,30 @@ func TestIndexedRecordContract(t *testing.T) {
 		le.PutUint16(v[80:], 0100644)
 		return item(3, 48, nil, v)
 	}
+	doc := func(size, deleted, docID byte, owner uint64) []byte {
+		return append([]byte{2,size,0,0,0,deleted,docID,0,0,0}, number(owner)...)
+	}
+	attr := func(flags, size byte, sid uint64) []byte {
+		v := append([]byte{flags,0,size,0}, number(sid)...)
+		return item(4, 22, []byte{2,0,'a',0}, append(v, make([]byte, 40)...))
+	}
 	dir := append(number(48), make([]byte, 10)...)
 	sibling := append(le.AppendUint16(number(99), 2), 'b', 0)
-	got, err := parse(reg(42), item(9, 99, name("a"), nil), item(9, 99, name("A"), dir),
+	got, err := parse(doc(18, 0, 4, 62), doc(18, 1, 5, 0), attr(17,48,78), reg(42), item(9, 99, name("a"), nil), item(9, 99, name("A"), dir),
 		item(5, 48, number(57), sibling), item(12, 58, nil, number(61)))
 	if err != nil { t.Fatal(err) }
 	if got.CheckIndexedStream(48, 42) != nil || got.CheckIndexedStream(48, 48) == nil { t.Fatal("owner") }
 	var names []string
 	err = got.VisitIndexedNames(func(id uint64, name string) error {
-		if name == "" && id != 61 || name != "" && id != 99 { t.Fatal(id, name) }
+		if name == "" && id != 61 && id != 62 || name != "" && id != 99 { t.Fatal(id, name) }
 		names = append(names, name)
 		return nil
 	})
 	slices.Sort(names)
-	if err != nil || !slices.Equal(names, []string{"", "A", "a", "b"}) { t.Fatal(names, err) }
+	if err != nil || !slices.Equal(names, []string{"", "", "A", "a", "b"}) { t.Fatal(names, err) }
 	for i, bad := range [][]byte{
+		doc(18,0,1,0), doc(18,1,1,3), doc(18,2,1,3), doc(18,0,0,4), doc(17,0,1,4), doc(18,0,1,1<<60),
+		attr(17,47,78), attr(17,48,0), attr(18,48,78), attr(33,48,78),
 		append([]byte{2}, make([]byte, 17)...), item(3, 42, nil, make([]byte, 16)), reg(0), reg(43),
 		item(4, 22, []byte{2,0,'a',0}, []byte{1,0,0,0}), item(4, 22, []byte{2,0,'a',0}, []byte{2,0,1,0}),
 		item(5, 42, number(65), sibling[:11]), item(6, 13, nil, []byte{}),

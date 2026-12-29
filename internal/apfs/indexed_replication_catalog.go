@@ -43,14 +43,29 @@ func (c *indexedCatalog) note(parent uint64, name []byte) error {
 // The caller already checked all enclosing lengths. Reject any unfamiliar
 // shape, including keys that only the older positive-veto reader accepts.
 func (c *indexedCatalog) observe(r []byte) error {
+	le := binary.LittleEndian
 	switch r[0] {
+	case 2:
+		// Packed document-ID association. A swap can move the association
+		// without moving the name. Never treat a document ID as an inode.
+		if len(r) != 18 || le.Uint32(r[1:]) != 18 || r[5] > 1 || le.Uint32(r[6:]) == 0 {
+			return errors.New("invalid replication document record")
+		}
+		owner := le.Uint64(r[10:])
+		if (r[5] == 1) != (owner == 0) || owner >= 1<<60 {
+			return errors.New("invalid replication document owner")
+		}
+		if owner != 0 {
+			return c.link(owner)
+		}
+		// All old tracked owners are unconditional watches.
+		return nil
 	case 9, 10, 12:
 		return nil
 	case 7, 8:
 	default:
 		return fmt.Errorf("unsupported indexed replication operation %d", r[0])
 	}
-	le := binary.LittleEndian
 	set := r[0] == 7
 	start := 3
 	if set {
@@ -90,12 +105,14 @@ func (c *indexedCatalog) observe(r []byte) error {
 				return invalid()
 			}
 			flags := le.Uint16(v)
-			if flags & ^uint16(0xf) != 0 {
+			// 0x11 was observed on both hosted builds. Its extra flag is
+			// opaque. Only admit this external shape. Never decode its data.
+			if flags & ^uint16(0xf) != 0 && flags != 0x11 {
 				return invalid()
 			}
 			switch flags & 3 {
 			case 1:
-				if len(v) != 52 || le.Uint64(v[4:]) == 0 {
+				if len(v) != 52 || le.Uint16(v[2:]) != 48 || le.Uint64(v[4:]) == 0 {
 					return invalid()
 				}
 			case 2:
@@ -130,17 +147,22 @@ func (c *indexedCatalog) observe(r []byte) error {
 			return invalid()
 		}
 		if set {
-			if len(c.backlinks) >= 1<<20 {
-				return invalid()
-			}
-			if c.backlinks == nil {
-				c.backlinks = make(map[uint64]struct{})
-			}
-			c.backlinks[le.Uint64(v)] = struct{}{}
+			return c.link(le.Uint64(v))
 		}
 	default:
 		return invalid()
 	}
+	return nil
+}
+
+func (c *indexedCatalog) link(id uint64) error {
+	if id == 0 || id >= 1<<60 || len(c.backlinks) >= 1<<20 {
+		return errors.New("invalid or oversized replication owner map")
+	}
+	if c.backlinks == nil {
+		c.backlinks = make(map[uint64]struct{})
+	}
+	c.backlinks[id] = struct{}{}
 	return nil
 }
 

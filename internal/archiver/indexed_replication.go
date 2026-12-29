@@ -36,7 +36,7 @@ type indexedPass struct {
 
 var postingsBucket = []byte("indexed-v2/postings")
 var watchesBucket = []byte("indexed-v2/watch")
-var indexState = []byte("indexed-v2/state")
+var indexState = []byte("indexed-v3/state")
 
 func posting(id uint64, name string) []byte {
 	return append(binary.BigEndian.AppendUint64(nil, id), name...)
@@ -283,7 +283,7 @@ func (p *indexedPass) observe(name string, fi *fs.ExtendedFileInfo, meta fs.File
 
 // Validate changed repository trees, inheriting obligations only at the
 // same path and same tree ID. No source lookup or oracle is used here.
-// Hold a conservative watch on detached attributes and compressed files:
+// Hold a conservative watch on detached attributes, compressed files and tracked documents:
 // the ordinary stat interface cannot reliably identify their data streams.
 func (p *indexedPass) audit(ctx context.Context, r archiverRepo, previous, next *data.Snapshot) error {
 	var visit func(string, restic.ID, restic.ID) error
@@ -329,7 +329,7 @@ func (p *indexedPass) audit(ctx context.Context, r archiverRepo, previous, next 
 			if json.Unmarshal(raw, &md) != nil || md.Flags == nil {
 				return fmt.Errorf("missing Darwin metadata %q", name)
 			}
-			if len(n.ExtendedAttributes) > 0 || *md.Flags&0x20 != 0 {
+			if len(n.ExtendedAttributes) > 0 || *md.Flags&0x60 != 0 {
 				if err := p.put(watchesBucket, []byte(name), []byte{1}); err != nil {
 					return err
 				}
