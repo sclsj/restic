@@ -1,0 +1,45 @@
+go version go1.26.10 darwin/arm64
+ProductVersion:		26.7.3
+BuildVersion:		25G342
+go version go1.26.10 darwin/arm64
+--- PASS: TestIndexedRecordContract (0.01s)
+--- PASS: TestIndexedReceipts (0.00s)
+ok  	github.com/restic/restic/internal/apfs	1.087s
+CONTRACT_REJECT denied reopened=true parent_only=true
+CONTRACT_REJECT vanished reopened=true parent_only=true
+CONTRACT_REJECT zero-stream reopened=true parent_only=true
+CONTRACT_REJECT inconsistent-stream reopened=true parent_only=true
+CONTRACT step=1 full=false files=2 reused=16 equal=true
+CONTRACT step=2 full=false files=2 reused=16 equal=true
+CONTRACT step=3 full=false files=2 reused=16 equal=true
+CONTRACT step=4 full=false files=1 reused=17 equal=true
+CONTRACT step=5 full=false files=0 reused=18 equal=true
+CONTRACT step=6 full=true files=131 reused=0 equal=true
+CONTRACT step=7 full=false files=2 reused=16 equal=true
+CONTRACT step=8 full=false files=2 reused=16 equal=true
+CONTRACT step=9 full=false files=2 reused=16 equal=true
+CONTRACT step=10 full=false files=1 reused=17 equal=true
+CONTRACT step=11 full=false files=0 reused=18 equal=true
+CONTRACT step=12 full=true files=131 reused=0 equal=true
+CONTRACT step=13 full=false files=2 reused=16 equal=true
+CONTRACT step=14 full=false files=2 reused=16 equal=true
+CONTRACT step=15 full=false files=2 reused=16 equal=true
+CONTRACT step=16 full=false files=1 reused=17 equal=true
+CONTRACT step=17 full=false files=0 reused=18 equal=true
+CONTRACT step=18 full=true files=131 reused=0 equal=true
+CONTRACT step=19 full=false files=2 reused=16 equal=true
+CONTRACT step=20 full=false files=2 reused=16 equal=true
+CONTRACT step=21 full=false files=2 reused=16 equal=true
+CONTRACT step=22 full=false files=1 reused=17 equal=true
+CONTRACT step=23 full=false files=0 reused=18 equal=true
+CONTRACT step=24 full=true files=131 reused=0 equal=true
+CONTRACT_LOST_ACK committed=false new=0 attempts=1
+CONTRACT_LOST_ACK committed=true new=1 attempts=1
+CONTRACT_AFTER_LOSS full=true files=131 equal=true
+CONTRACT_AFTER_LOSS full=false files=2 equal=true
+--- PASS: TestIndependentContract (3.01s)
+--- PASS: TestBoundedIndexInterrupted (1.24s)
+ok  	github.com/restic/restic/internal/archiver	5.297s
+ok  	github.com/restic/restic/internal/apfs	0.228s
+ok  	github.com/restic/restic/internal/archiver	2.380s
+ok  	github.com/restic/restic/cmd/restic	10.354s

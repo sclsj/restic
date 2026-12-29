@@ -2,9 +2,9 @@
 from pathlib import Path
 from collections import Counter
 import re
-CONTRACT_JOBS=[162474274186]
-MAC_JOBS=[162470272444,162470272481,162470272514,162470272383,162470272535,162470272387]
-SCENARIOS=["mutation","pressure","damage"]
+CONTRACT_JOBS=[162479177095,162479177536,162479177719]
+MAC_JOBS=[162470272444,162470272481,162470272514,162470272383,162470272535,162470272387,162471862247,162471862331,162471862340,162471862344,162471862354,162471862360,162471862392,162471862419]
+SCENARIOS=["mutation","pressure","damage","boundary","missing","absent","policy"]
 root=Path(__file__).parent
 assert __debug__
 def read(job):
@@ -15,6 +15,9 @@ contract_builds=[]
 for job in CONTRACT_JOBS:
     a=read(job)
     contract_builds.extend(l.split()[-1] for l in a if l.startswith("BuildVersion:"))
+    if any(l.startswith("BuildVersion:") for l in a):
+        for pkg in ("internal/apfs","internal/archiver","cmd/restic"):
+            assert any(l.startswith("ok ") and "github.com/restic/restic/"+pkg+"\t" in l for l in a)
     for why in ("denied","vanished","zero-stream","inconsistent-stream"):
         assert f"CONTRACT_REJECT {why} reopened=true parent_only=true" in a
     for i in range(1,25):

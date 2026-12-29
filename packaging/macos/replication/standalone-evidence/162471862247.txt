@@ -1,0 +1,35 @@
+ProductVersion:		26.7.3
+BuildVersion:		25G342
+BOUNDARY_EVIDENCE swaps=4 endpoints=3 outside_mapped=4 hints=2 tracked=3
+SEALED phase=A bytes=262144 postings=551 audited=551 watches=0 dirs=22 files=527 reused_dirs=0 reused_leaves=0
+HELD mode=indexed phase=B ms=81.954 cpu_ms=53.957 opens=24 reads=15 puts=3 sent=9328 gets=20 received=19925
+PENDING phase=B tree=592107e7e6e0881ebdf879cebcf70522c6fb4c26135824cbfdc9c5709865d980 published=1 marked=20 fallback=false
+SEALED phase=B bytes=262144 postings=16 audited=71 watches=11 dirs=7 files=15 reused_dirs=15 reused_leaves=32
+INDEPENDENT phase=B case=boundary tree=592107e7e6e0881ebdf879cebcf70522c6fb4c26135824cbfdc9c5709865d980 fallback=false forced_started=false
+WORKLOAD mode=forced phase=B ms=142.832 cpu_ms=133.395 allocated=76729136 opens=551 reads=527 logical=1061901 new_data=539 blobs=5 puts=4 sent=9746 gets=23 received=39026 clone_hits=0 clone_bytes=0 ref_hits=0 ref_misses=0 disk=143360
+RESTORE forced entries 550 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+DARWIN_METADATA_OK 551 entries including root, ACLs, flags, birth_ns and mtime_ns
+RESTORE indexed entries 550 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+DARWIN_METADATA_OK 551 entries including root, ACLs, flags, birth_ns and mtime_ns
+RESTORE walk entries 550 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+DARWIN_METADATA_OK 551 entries including root, ACLs, flags, birth_ns and mtime_ns
+RESTORE native entries 550 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+DARWIN_METADATA_OK 551 entries including root, ACLs, flags, birth_ns and mtime_ns
+BLIND_AUDIT phase=B native_stat_silent=0 direct_id=0 planned=0
+CHAIN phase=B tree=592107e7e6e0881ebdf879cebcf70522c6fb4c26135824cbfdc9c5709865d980 modes=4
+HELD mode=indexed phase=C ms=104.404 cpu_ms=64.672 opens=24 reads=15 puts=3 sent=9150 gets=20 received=20201
+PENDING phase=C tree=ec05a222110eee22bea84985baf508d14c78d5ede7295d4e0c36d4121cf130e9 published=2 marked=21 fallback=false
+SEALED phase=C bytes=262144 postings=5 audited=71 watches=12 dirs=7 files=15 reused_dirs=15 reused_leaves=32
+INDEPENDENT phase=C case=boundary tree=ec05a222110eee22bea84985baf508d14c78d5ede7295d4e0c36d4121cf130e9 fallback=false forced_started=false
+WORKLOAD mode=forced phase=C ms=151.976 cpu_ms=147.965 allocated=67790416 opens=551 reads=527 logical=1188872 new_data=458 blobs=4 puts=4 sent=9560 gets=23 received=39297 clone_hits=0 clone_bytes=0 ref_hits=0 ref_misses=0 disk=163840
+RESTORE forced entries 550 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+DARWIN_METADATA_OK 551 entries including root, ACLs, flags, birth_ns and mtime_ns
+RESTORE indexed entries 550 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+DARWIN_METADATA_OK 551 entries including root, ACLs, flags, birth_ns and mtime_ns
+RESTORE walk entries 550 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+DARWIN_METADATA_OK 551 entries including root, ACLs, flags, birth_ns and mtime_ns
+RESTORE native entries 550 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+DARWIN_METADATA_OK 551 entries including root, ACLs, flags, birth_ns and mtime_ns
+BLIND_AUDIT phase=C native_stat_silent=0 direct_id=0 planned=0
+CHAIN phase=C tree=ec05a222110eee22bea84985baf508d14c78d5ede7295d4e0c36d4121cf130e9 modes=4
+ROLLING_VERIFIED steps=2 restores=8 candidate=640ffbc3406661e112e8089e419a445055e8e970
