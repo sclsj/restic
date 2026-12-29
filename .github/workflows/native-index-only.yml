@@ -1,0 +1,143 @@
+name: Native IDs without a metadata walk
+on:
+  push:
+    branches: [test/native-index-only-20261229]
+    paths: [.github/workflows/native-index-only.yml, packaging/macos/replication/native-only/prepare.py]
+permissions:
+  contents: read
+jobs:
+  small:
+    if: github.repository == 'sclsj/restic' && github.ref == 'refs/heads/test/native-index-only-20261229'
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: [mutation, pilot]
+    runs-on: macos-26
+    timeout-minutes: 360
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "12.0"
+      INDEX_CASE: ${{ matrix.scenario }}
+      CGO_ENABLED: "1"
+      CANDIDATE: ${{ github.sha }}
+      FIXTURES: 7c7a0a6adc796738d3608e971a39f3c2ff2c8358
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: candidate
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          path: fixtures
+          ref: ${{ env.FIXTURES }}
+          sparse-checkout: |
+            internal/archiver
+            packaging/macos
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: candidate/go.mod
+          cache-dependency-path: candidate/go.sum
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Compare indexed native IDs to independent forced and legacy trees
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/native-results"
+          lab=candidate/packaging/macos/replication
+          python3 "$lab/native-only/prepare.py"
+          bash "$lab/rolling.sh" 2>&1 | tee "$RUNNER_TEMP/native-results/driver.txt"
+          log="$RUNNER_TEMP/native-results/result.log"
+          if [[ "$INDEX_CASE" == mutation ]]; then
+            grep -q '^COUNTS 723 applied 722 sampled_paths 0 ' "$log"
+            grep -q '^NATIVE_COMPARE .* published=false fallback=false' "$log"
+            test "$(grep -c '^WITNESSES .*verified 71 changed 71 silent_changed 26 ' "$log")" -eq 4
+          else
+            case "$INDEX_CASE" in
+              pilot) files=10003 ;;
+              short) files=9065282 ;;
+              long) files=9268755 ;;
+              *) exit 1 ;;
+            esac
+            grep -q '^MODE indexed=native-only' "$log"
+            grep -q '^INDEX_COMPLETE seed_rows=' "$log"
+            grep -q '^PENDING .* pages=.* fallback=false' "$log"
+            grep -q "^CHAIN phase=B .* modes=4 files=$files$" "$log"
+            test "$(grep -c '^CONTROL mode=' "$log")" -eq 3
+          fi
+          grep -E '^(RESOURCE |HELD |PENDING |NATIVE_|SEALED |WORKLOAD |CHAIN |CONTROL |MODE |SAMPLE_RESTORE )' "$log" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: native-only-${{ matrix.scenario }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/native-results/*.txt
+            ${{ runner.temp }}/native-results/*.log
+  profiles:
+    needs: small
+    if: contains(github.event.head_commit.message, '[profiles]')
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: [short, long]
+    runs-on: macos-26
+    timeout-minutes: 360
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "12.0"
+      INDEX_CASE: ${{ matrix.scenario }}
+      CGO_ENABLED: "1"
+      CANDIDATE: ${{ github.sha }}
+      FIXTURES: 7c7a0a6adc796738d3608e971a39f3c2ff2c8358
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: candidate
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          path: fixtures
+          ref: ${{ env.FIXTURES }}
+          sparse-checkout: |
+            internal/archiver
+            packaging/macos
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: candidate/go.mod
+          cache-dependency-path: candidate/go.sum
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Compare indexed native IDs to independent forced and legacy trees
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/native-results"
+          lab=candidate/packaging/macos/replication
+          python3 "$lab/native-only/prepare.py"
+          bash "$lab/rolling.sh" 2>&1 | tee "$RUNNER_TEMP/native-results/driver.txt"
+          log="$RUNNER_TEMP/native-results/result.log"
+          if [[ "$INDEX_CASE" == mutation ]]; then
+            grep -q '^COUNTS 723 applied 722 sampled_paths 0 ' "$log"
+            grep -q '^NATIVE_COMPARE .* published=false fallback=false' "$log"
+            test "$(grep -c '^WITNESSES .*verified 71 changed 71 silent_changed 26 ' "$log")" -eq 4
+          else
+            case "$INDEX_CASE" in
+              pilot) files=10003 ;;
+              short) files=9065282 ;;
+              long) files=9268755 ;;
+              *) exit 1 ;;
+            esac
+            grep -q '^MODE indexed=native-only' "$log"
+            grep -q '^INDEX_COMPLETE seed_rows=' "$log"
+            grep -q '^PENDING .* pages=.* fallback=false' "$log"
+            grep -q "^CHAIN phase=B .* modes=4 files=$files$" "$log"
+            test "$(grep -c '^CONTROL mode=' "$log")" -eq 3
+          fi
+          grep -E '^(RESOURCE |HELD |PENDING |NATIVE_|SEALED |WORKLOAD |CHAIN |CONTROL |MODE |SAMPLE_RESTORE )' "$log" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: native-only-${{ matrix.scenario }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/native-results/*.txt
+            ${{ runner.temp }}/native-results/*.log
