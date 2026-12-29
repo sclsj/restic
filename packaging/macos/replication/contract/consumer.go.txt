@@ -65,6 +65,7 @@ func TestIndependentContract(t *testing.T){
  id:=inode("src/red/base")
  streams:=map[uint64]uint64{id:id+1<<44}
  view:=contractFS{FS:fs.NewLocal(),streams:streams}
+ var parent *data.Snapshot
  r,be:=repository.TestRepositoryWithBackend(t,nil,0,repository.Options{})
  reopen:=func(){
   // A failed WithBlobUploader callback can leave the in-memory packer active.
@@ -82,7 +83,6 @@ func TestIndependentContract(t *testing.T){
   r=rr
  }
  validate:=func(context.Context)error{return nil}
- var parent *data.Snapshot
  opened:=func(path string)(*bolt.DB,*bolt.Tx){
   db,e:=bolt.Open(path,0600,nil);must(e)
   tx,e:=db.Begin(true);must(e)
