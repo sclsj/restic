@@ -25,6 +25,21 @@ import (
  testenv "github.com/restic/restic/internal/test"
 )
 
+// Return indistinguishable errors on opposite sides of the real repository save.
+type lostAck struct{
+ archiverRepo
+ committed bool
+ calls int
+}
+var disconnected=errors.New("lost repository confirmation")
+func (a *lostAck) SaveUnpacked(ctx context.Context,kind restic.WriteableFileType,buf []byte)(restic.ID,error){
+ a.calls++
+ if a.committed{
+  if _,e:=a.archiverRepo.SaveUnpacked(ctx,kind,buf);e!=nil{return restic.ID{},e}
+ }
+ return restic.ID{},disconnected
+}
+
 type contractFS struct {
  fs.FS
  streams map[uint64]uint64
@@ -32,6 +47,7 @@ type contractFS struct {
 }
 type contractFile struct { fs.File; source contractFS }
 func (f contractFS) OpenFile(name string,flag int,meta bool)(fs.File,error){
+ if f.deny=="vanished"&&filepath.Base(name)=="peer"{return nil,os.ErrNotExist}
  if f.deny!=""&&filepath.Base(name)==f.deny{return nil,os.ErrPermission}
  x,e:=f.FS.OpenFile(name,flag,meta);if e!=nil{return nil,e}
  return contractFile{x,f},nil
@@ -157,12 +173,13 @@ func TestIndependentContract(t *testing.T){
    p,e=rebuildIndexed(ctx,tx,"/src",parent);must(e)
   }else{
    if step==1{
-    for _,fault:=range []string{"denied","zero-stream","inconsistent-stream"}{
+    for _,fault:=range []string{"denied","vanished","zero-stream","inconsistent-stream"}{
      db,tx=opened(path)
      local:=view
      d:=changes
      switch fault{
      case "denied":local.deny="peer"
+     case "vanished":local.deny="vanished"
      case "zero-stream":local.streams=map[uint64]uint64{id:0}
      case "inconsistent-stream":d=parse(owner(streams[id]+1))
      }
@@ -196,6 +213,66 @@ func TestIndependentContract(t *testing.T){
   if *published.Tree!=*forced.Tree||*published.Parent!=*parent.ID(){t.Fatalf("mismatch at %d",step)}
   fmt.Printf("CONTRACT step=%d full=%v files=%d reused=%d equal=true\n",step,p.rebuilding,p.files,p.reusedDirs)
   parent=published
+ }
+ inventory:=func()map[restic.ID]*data.Snapshot{
+  found:=make(map[restic.ID]*data.Snapshot)
+  must(data.ForAllSnapshots(ctx,r,r,nil,func(id restic.ID,sn *data.Snapshot,e error)error{
+   if e!=nil{return e}
+   found[id]=sn
+   return nil
+  }))
+  return found
+ }
+ write("src/blue/peer",25)
+ delta:=parse(silent(streams[id],25))
+ for _,committed:=range []bool{false,true}{
+  before:=inventory()
+  db,tx=opened(path)
+  p,err:=prepareIndexed(ctx,tx,"/src",parent,delta);must(err)
+  sn,_,err:=archive(p,view);must(err)
+  if *sn.Tree==*parent.Tree{t.Fatal("missing mutation")}
+  sink:=&lostAck{archiverRepo:r,committed:committed}
+  if _,err=p.publishExperiment(ctx,sink,sn,validate);!errors.Is(err,disconnected){t.Fatal(err)}
+  if _,err=p.publishExperiment(ctx,sink,sn,validate);err==nil||sink.calls!=1{t.Fatal("retried unknown outcome")}
+  must(p.tx.Rollback());must(db.Close())
+  rr,err:=repository.New(be,repository.Options{});must(err)
+  must(rr.SearchKey(ctx,testenv.TestPassword,10,""))
+  must(rr.LoadIndex(ctx,restic.NoopTerminalCounterFactory))
+  r=rr
+  current:=inventory()
+  for id:=range before{
+   if current[id]==nil{t.Fatal("lost old snapshot")}
+   delete(current,id)
+  }
+  fmt.Printf("CONTRACT_LOST_ACK committed=%v new=%d attempts=%d\n",committed,len(current),sink.calls)
+  if !committed{
+   if len(current)!=0{t.Fatal("unexpected snapshot")}
+   continue
+  }
+  if len(current)!=1{t.Fatal("missing or duplicate snapshot")}
+  for _,observed:=range current{
+   if *observed.Tree!=*sn.Tree||*observed.Parent!=*parent.ID(){t.Fatal("wrong new snapshot")}
+   parent=observed
+  }
+  db,tx=opened(path)
+  if _,err=prepareIndexed(ctx,tx,"/src",parent,parse());err==nil{t.Fatal("inherited old mapping after unknown save")}
+  must(tx.Rollback());must(db.Close())
+ }
+ for step:=26;step<=27;step++{
+  write("src/blue/peer",step)
+  if step==26{path=filepath.Join(t.TempDir(),"rebase")}
+  db,tx=opened(path)
+  var p *indexedPass
+  if step==26{p,e=rebuildIndexed(ctx,tx,"/src",parent)}else{p,e=prepareIndexed(ctx,tx,"/src",parent,parse(silent(streams[id],step)))}
+  must(e)
+  sn,_,err:=archive(p,view);must(err)
+  obj,err:=p.publishExperiment(ctx,r,sn,validate);must(err)
+  next,err:=data.LoadSnapshot(ctx,r,obj);must(err)
+  must(p.tx.Commit());must(db.Close())
+  if *next.Tree!=*baseline().Tree||*next.Parent!=*parent.ID(){t.Fatal("bad recovery tree")}
+  if step==26&&p.files!=131||step==27&&p.files!=2{t.Fatal("wrong recovery selection")}
+  fmt.Printf("CONTRACT_AFTER_LOSS full=%v files=%d equal=true\n",p.rebuilding,p.files)
+  parent=next
  }
  repository.TestCheckRepo(t,r)
 }
