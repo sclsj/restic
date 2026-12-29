@@ -22,7 +22,7 @@ prefix={}
 pairs=[]
 for i in range(150000):
     name="p%016x"%rng.getrandbits(64)
-    raw=(name+"\0").encode("utf-32le")
+    raw=name.encode("utf-32le")
     key=crc_fn(0xffffffff,raw,len(raw))&0x3fffff
     if key not in prefix:prefix[key]=name
     elif prefix[key] is not None and name!=prefix[key]:
@@ -102,7 +102,15 @@ edit("    return dec\n","""    groups=collections.defaultdict(set)
             groups[parent,key[:4]].add(key[4:])
     double=sum(len(v)>=2 for v in groups.values())
     print("DIR_GROUPS",label,double,"churn",turns)
-    if label=="ZA":assert double>=128
+    if label=="ZA":
+        keys={key[4:-1]:u32(key,0) for kind,parent,key,value in dec.catalog if kind==9 and value is not None}
+        direct=sum(keys[x.encode()]==keys[y.encode()] for x,y in pairs)
+        print("PAIR_MATCH",direct)
+        sample=pairs[0][0]
+        for tail in (0,4):
+            raw=sample.encode("utf-32le")+bytes(tail)
+            print("HASH_SAMPLE","tail",tail,"wire",keys[sample.encode()]>>10,"expected",crc_fn(0xffffffff,raw,len(raw))&0x3fffff)
+        assert direct==128
     return dec
 """)
 edit('print("MODEL_SEALED"', '''models["ZB"]=Catalog().update("ZB")
