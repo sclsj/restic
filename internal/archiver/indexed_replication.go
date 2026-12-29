@@ -22,18 +22,19 @@ import (
 // A nil parent means build the initial index alongside a normal full backup.
 // A non-nil parent always returns an UNPUBLISHED tree, even on a quiet delta.
 type indexedPass struct {
-	tx                                                                      *bolt.Tx
-	parent                                                                  *data.Snapshot
-	root                                                                    string
-	marked                                                                  map[string]bool
-	device                                                                  uint64
-	started                                                                 bool
+	tx *bolt.Tx
+	parent *data.Snapshot
+	root string
+	marked map[string]bool
+	device uint64
+	started bool
 	directories, files, reusedDirs, reusedFiles, audited, watches, postings int
+	batchWrites, batchBytes, flushes int
 }
 
-var postingsBucket = []byte("indexed-v1/postings")
-var watchesBucket = []byte("indexed-v1/watch")
-var streamsBucket = []byte("indexed-v1/streams")
+var postingsBucket = []byte("indexed-v2/postings")
+var watchesBucket = []byte("indexed-v2/watch")
+var indexState = []byte("indexed-v2/state")
 
 func posting(id uint64, name string) []byte {
 	return append(binary.BigEndian.AppendUint64(nil, id), name...)
@@ -48,7 +49,7 @@ func prepareIndexed(ctx context.Context, tx *bolt.Tx, root string, parent *data.
 		return nil, errors.New("invalid index context")
 	}
 	p := &indexedPass{tx: tx, root: root, parent: parent, marked: map[string]bool{root: true}}
-	for _, b := range [][]byte{postingsBucket, watchesBucket, streamsBucket} {
+	for _, b := range [][]byte{postingsBucket, watchesBucket, indexState} {
 		if parent == nil {
 			if _, err := tx.CreateBucket(b); err != nil {
 				return nil, err
@@ -62,6 +63,12 @@ func prepareIndexed(ctx context.Context, tx *bolt.Tx, root string, parent *data.
 			return nil, errors.New("unexpected seed delta")
 		}
 		return p, nil
+	}
+	if !bytes.Equal(tx.Bucket(indexState).Get([]byte("complete")), parentTreeID(parent)) || parent.Tree == nil {
+		return nil, errors.New("index not complete for parent")
+	}
+	if err := tx.Bucket(indexState).Delete([]byte("complete")); err != nil {
+		return nil, err
 	}
 	if parent.ID() == nil || parent.Tree == nil || delta == nil {
 		return nil, errors.New("missing indexed baseline")
@@ -82,7 +89,7 @@ func prepareIndexed(ctx context.Context, tx *bolt.Tx, root string, parent *data.
 	err := delta.VisitIndexedIDs(func(id uint64) error {
 		key := binary.BigEndian.AppendUint64(nil, id)
 		for k, v := c.Seek(key); k != nil && bytes.HasPrefix(k, key); k, v = c.Next() {
-			if len(v) != 1 || v[0] < 1 || v[0] > 3 || len(k) <= 8 {
+			if !validIndexedValue(v) || len(k) <= 8 {
 				return errors.New("malformed posting")
 			}
 			if err := mark(string(k[8:])); err != nil {
@@ -130,27 +137,107 @@ func (p *indexedPass) reuse(name string, n *data.Node) bool {
 	return true
 }
 
-// Only the synchronous dispatcher writes the transaction. Stale positive
-// postings survive renames and deletions and can only increase traversal.
-func (p *indexedPass) record(id uint64, name string, kind byte) error {
+// A batch commit is only a scratch checkpoint. The authenticated parent
+// remains immutable. Only the final successful audit writes "complete".
+const (
+	indexBatchWrites = 8192
+	indexBatchBytes = 2 << 20
+)
+
+func parentTreeID(s *data.Snapshot) []byte {
+	if s == nil || s.Tree == nil {
+		return nil
+	}
+	return s.Tree[:]
+}
+
+func (p *indexedPass) put(bucket, k, v []byte) error {
+	if p.tx == nil {
+		return errors.New("closed indexed transaction")
+	}
+	if p.batchWrites >= indexBatchWrites || p.batchBytes+len(k)+len(v) > indexBatchBytes {
+		tx := p.tx
+		db := tx.DB()
+		p.tx = nil
+		if err := tx.Commit(); err != nil {
+			return err
+		}
+		next, err := db.Begin(true)
+		if err != nil {
+			return err
+		}
+		p.tx = next
+		p.batchWrites, p.batchBytes = 0, 0
+		p.flushes++
+	}
+	p.batchWrites++
+	p.batchBytes += len(k)+len(v)
+	return p.tx.Bucket(bucket).Put(k, v)
+}
+
+// A regular inode posting contains its stream ID inline. A different
+// stream also has a reverse posting. Older positive postings are retained.
+func validIndexedValue(v []byte) bool {
+	return len(v) == 1 && (v[0] == 1 || v[0] == 2) ||
+		len(v) == 9 && v[0] == 1 && binary.BigEndian.Uint64(v[1:]) != 0
+}
+
+func (p *indexedPass) record(id uint64, name string, kind byte, sid uint64) error {
 	if id == 0 || !indexedName(p.root, name) {
 		return errors.New("invalid file identity or alias")
 	}
-	b := p.tx.Bucket(postingsBucket)
 	k := posting(id, name)
-	if old := b.Get(k); old != nil {
-		if len(old) != 1 {
-			return errors.New("invalid prior posting")
+	v := []byte{kind}
+	if sid != 0 {
+		v = binary.BigEndian.AppendUint64(v, sid)
+	}
+	if !validIndexedValue(v) {
+		return errors.New("invalid posting")
+	}
+	if old := p.tx.Bucket(postingsBucket).Get(k); old != nil {
+		if !validIndexedValue(old) || old[0] != kind {
+			return errors.New("invalid or conflicting posting")
 		}
-		if old[0] == kind || kind == 3 {
+		if bytes.Equal(old, v) || sid == 0 {
 			return nil
-		}
-		if old[0] != 3 {
-			return errors.New("conflicting posting types")
 		}
 	}
 	p.postings++
-	return b.Put(k, []byte{kind})
+	return p.put(postingsBucket,k,v)
+}
+
+func (p *indexedPass) regular(id uint64, name string, sid uint64) error {
+	if sid == 0 {
+		return errors.New("missing stream identity")
+	}
+	if err := p.record(id, name, 1, sid); err != nil {
+		return err
+	}
+	if sid != id {
+		return p.record(sid, name, 1, 0)
+	}
+	return nil
+}
+
+func (p *indexedPass) checkPosting(id uint64, name string, kind byte, regular bool) error {
+	rows := p.tx.Bucket(postingsBucket)
+	v := rows.Get(posting(id, name))
+	if id == 0 || !indexedName(p.root, name) || !validIndexedValue(v) || v[0] != kind {
+		return fmt.Errorf("missing inode posting %q", name)
+	}
+	if regular {
+		if len(v) != 9 {
+			return fmt.Errorf("missing stream association %q", name)
+		}
+		sid := binary.BigEndian.Uint64(v[1:])
+		if sid != id {
+			other := rows.Get(posting(sid, name))
+			if !validIndexedValue(other) || other[0] != 1 {
+				return fmt.Errorf("missing stream posting %q", name)
+			}
+		}
+	}
+	return nil
 }
 
 func (p *indexedPass) observe(name string, fi *fs.ExtendedFileInfo, meta fs.File) error {
@@ -165,22 +252,15 @@ func (p *indexedPass) observe(name string, fi *fs.ExtendedFileInfo, meta fs.File
 		tag = 2
 		p.directories++
 	}
-	if err := p.record(fi.Inode, name, tag); err != nil {
-		return err
-	}
 	if !fi.Mode.IsRegular() {
-		return nil
+		return p.record(fi.Inode,name,tag,0)
 	}
 	p.files++
 	reader, ok := meta.(interface{ ReplicationStream(uint64) uint64 })
 	if !ok {
 		return errors.New("stream identity unavailable")
 	}
-	sid := reader.ReplicationStream(fi.Inode)
-	if err := p.record(sid, name, 1); err != nil {
-		return err
-	}
-	return p.tx.Bucket(streamsBucket).Put([]byte(name), binary.BigEndian.AppendUint64(nil, sid))
+	return p.regular(fi.Inode, name, reader.ReplicationStream(fi.Inode))
 }
 
 // Validate changed repository trees, inheriting obligations only at the
@@ -188,9 +268,6 @@ func (p *indexedPass) observe(name string, fi *fs.ExtendedFileInfo, meta fs.File
 // Hold a conservative watch on detached attributes and compressed files:
 // the ordinary stat interface cannot reliably identify their data streams.
 func (p *indexedPass) audit(ctx context.Context, r archiverRepo, previous, next *data.Snapshot) error {
-	rows := p.tx.Bucket(postingsBucket)
-	streams := p.tx.Bucket(streamsBucket)
-	watch := p.tx.Bucket(watchesBucket)
 	var visit func(string, restic.ID, restic.ID) error
 	visit = func(prefix string, old, cur restic.ID) error {
 		if old == cur {
@@ -226,14 +303,8 @@ func (p *indexedPass) audit(ctx context.Context, r archiverRepo, previous, next 
 			if n.Subtree != nil {
 				kind = 2
 			}
-			if n.Inode == 0 || !indexedName(p.root, name) || !bytes.Equal(rows.Get(posting(n.Inode, name)), []byte{kind}) {
-				return fmt.Errorf("missing inode posting %q", name)
-			}
-			if n.Type == data.NodeTypeFile {
-				sid := streams.Get([]byte(name))
-				if len(sid) != 8 || binary.BigEndian.Uint64(sid) == 0 || !bytes.Equal(rows.Get(posting(binary.BigEndian.Uint64(sid), name)), []byte{1}) {
-					return fmt.Errorf("missing stream posting %q", name)
-				}
+			if err := p.checkPosting(n.Inode, name, kind, n.Type == data.NodeTypeFile); err != nil {
+				return err
 			}
 			var md struct{ Flags *uint32 }
 			raw := n.GenericAttributes[data.TypeDarwinFileMetadata]
@@ -241,7 +312,7 @@ func (p *indexedPass) audit(ctx context.Context, r archiverRepo, previous, next 
 				return fmt.Errorf("missing Darwin metadata %q", name)
 			}
 			if len(n.ExtendedAttributes) > 0 || *md.Flags&0x20 != 0 {
-				if err := watch.Put([]byte(name), []byte{1}); err != nil {
+				if err := p.put(watchesBucket, []byte(name), []byte{1}); err != nil {
 					return err
 				}
 			}
@@ -257,5 +328,8 @@ func (p *indexedPass) audit(ctx context.Context, r archiverRepo, previous, next 
 	if previous != nil {
 		old = *previous.Tree
 	}
-	return visit("", old, *next.Tree)
+	if err := visit("", old, *next.Tree); err != nil {
+		return err
+	}
+	return p.put(indexState, []byte("complete"), next.Tree[:])
 }

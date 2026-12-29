@@ -35,6 +35,92 @@ jobs:
           path: |
             ${{ runner.temp }}/recovery.txt
             ${{ runner.temp }}/core.txt
+  scale:
+    if: contains(github.event.head_commit.message, '[bounded]')
+    needs: damage
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Build and reopen 9268755 synthetic name mappings
+        run: |
+          set -euo pipefail
+          go test -c -o "$RUNNER_TEMP/batch.test" ./internal/archiver
+          INDEX_SCALE=yes GOMEMLIMIT=512MiB /usr/bin/time -v "$RUNNER_TEMP/batch.test" -test.run '^TestBoundedIndexScale    needs: damage
+    if: github.repository == 'sclsj/restic' && github.ref == 'refs/heads/test/apfs-replication-coverage-20261227'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(contains(github.event.head_commit.message, '[only-26]') && '["macos-26"]' || contains(github.event.head_commit.message, '[only-15]') && '["macos-15"]' || '["macos-15","macos-26"]') }}
+        scenario: ${{ fromJSON(contains(github.event.head_commit.message, '[indexed-sparse]') && '["sparse"]' || contains(github.event.head_commit.message, '[indexed-growth]') && '["growth"]' || contains(github.event.head_commit.message, '[indexed-large]') && '["sparse","growth"]' || contains(github.event.head_commit.message, '[indexed-short]') && '["mutation","pressure"]' || '["mutation","pressure","continuity","sparse","growth"]') }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 360
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "12.0"
+      INDEX_CASE: ${{ matrix.scenario }}
+      CGO_ENABLED: "1"
+      CANDIDATE: ${{ github.sha }}
+      FIXTURES: 7c7a0a6adc796738d3608e971a39f3c2ff2c8358
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: candidate
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          path: fixtures
+          ref: ${{ env.FIXTURES }}
+          sparse-checkout: |
+            internal/archiver
+            packaging/macos
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: candidate/go.mod
+          cache-dependency-path: candidate/go.sum
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Seed on full archive, hold indexed candidate, verify all four methods
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/native-results"
+          lab=candidate/packaging/macos/replication
+          (cd candidate && bash packaging/macos/replication/recovery/check.sh) 2>&1 | tee "$RUNNER_TEMP/native-results/recovery.txt"
+          python3 "$lab/indexed/setup.py"
+          bash "$lab/rolling.sh" 2>&1 | tee "$RUNNER_TEMP/native-results/driver.txt"
+          log="$RUNNER_TEMP/native-results/result.log"
+          if [[ "$INDEX_CASE" == mutation ]]; then
+            grep -q '^UNSUPPORTED name-exchange ' "$log"
+            grep -q '^COUNTS 723 applied 722 sampled_paths 0 ' "$log"
+            test "$(grep -c '^WITNESSES .*verified 71 changed 71 silent_changed 26 ' "$log")" -eq 4
+          elif [[ "$INDEX_CASE" == pressure ]]; then
+            test "$(grep -c '^REAL_MAPPED_CHANGES data=12 forks=12 outside=1' "$log")" -eq 2
+          elif [[ "$INDEX_CASE" == sparse || "$INDEX_CASE" == growth ]]; then
+            grep -Eq '^SEALED phase=[CD] .* files=0 reused_dirs=[0-9]+ reused_leaves=[0-9]+' "$log"
+          else
+            grep -Eq '^SEALED phase=G .* reused_dirs=[1-9]' "$log"
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: indexed-${{ matrix.scenario }}-${{ matrix.os }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/native-results/*.txt
+            ${{ runner.temp }}/native-results/*.log
+
+ -test.v -test.timeout=6h 2>&1 | tee "$RUNNER_TEMP/batch.txt"
+          grep -q '^SCALE names=9268755 ' "$RUNNER_TEMP/batch.txt"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bounded-index-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/batch.txt
   incremental:
     needs: damage
     if: github.repository == 'sclsj/restic' && github.ref == 'refs/heads/test/apfs-replication-coverage-20261227'
