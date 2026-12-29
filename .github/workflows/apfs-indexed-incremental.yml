@@ -136,7 +136,7 @@ jobs:
       fail-fast: false
       matrix:
         os: ${{ fromJSON(contains(github.event.head_commit.message, '[only-26]') && '["macos-26"]' || contains(github.event.head_commit.message, '[only-15]') && '["macos-15"]' || '["macos-15","macos-26"]') }}
-        scenario: ${{ fromJSON(contains(github.event.head_commit.message, '[recovery-only]') && '["missing","policy","absent"]' || contains(github.event.head_commit.message, '[boundary-only]') && '["boundary"]' || contains(github.event.head_commit.message, '[one-pilot]') && '["pressure"]' || '["mutation","pressure","damage"]') }}
+        scenario: ${{ fromJSON(contains(github.event.head_commit.message, '[recovery-only]') && '["missing","policy","absent","boundary"]' || contains(github.event.head_commit.message, '[boundary-only]') && '["boundary"]' || contains(github.event.head_commit.message, '[one-pilot]') && '["pressure"]' || '["mutation","pressure","damage"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 360
     env:
