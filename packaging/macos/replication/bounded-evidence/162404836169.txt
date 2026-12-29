@@ -1,0 +1,17 @@
+ProductVersion:		26.7.3
+BuildVersion:		25G342
+OBSERVE_FIXTURE compression
+MODEL_SEALED 4
+BINDINGS ZA names 19 observed 19 different 0 split_names 3 aliases 3 shared_sids 3
+BINDINGS AB names 19 observed 19 different 0 split_names 3 aliases 3 shared_sids 3
+BINDINGS BC names 22 observed 22 different 0 split_names 3 aliases 3 shared_sids 0
+BINDINGS AC names 22 observed 22 different 0 split_names 3 aliases 3 shared_sids 0
+MIGRATION AB common 16 different_sid 0 same_identity_changed_bytes 7 ancestors 1 nonzero_pairs 0 equal_nonzero 0
+MIGRATION BC common 19 different_sid 3 same_identity_changed_bytes 3 ancestors 1 nonzero_pairs 0 equal_nonzero 0
+MIGRATION AC common 16 different_sid 3 same_identity_changed_bytes 10 ancestors 1 nonzero_pairs 0 equal_nonzero 0
+BINDINGS_OK
+LOGICAL_BOUNDARY ZA decoded 12 differences 0 []
+LOGICAL_BOUNDARY AB decoded 6 differences 0 []
+LOGICAL_BOUNDARY BC decoded 6 differences 0 []
+LOGICAL_BOUNDARY AC decoded 6 differences 0 []
+COMPRESSION_BOUNDARY_CONFIRMED

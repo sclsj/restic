@@ -1,0 +1,18 @@
+ProductVersion:		15.8.3
+BuildVersion:		24H241
+OBSERVE_FIXTURE model
+MODEL_SEALED 4
+BINDINGS ZA names 91 observed 91 different 0 split_names 78 aliases 24 shared_sids 42
+BINDINGS AB names 92 observed 92 different 0 split_names 79 aliases 23 shared_sids 26
+BINDINGS BC names 93 observed 93 different 0 split_names 80 aliases 24 shared_sids 25
+BINDINGS AC names 93 observed 93 different 0 split_names 80 aliases 24 shared_sids 25
+MIGRATION AB common 77 different_sid 18 same_identity_changed_bytes 33 ancestors 2 nonzero_pairs 0 equal_nonzero 0
+MIGRATION BC common 79 different_sid 1 same_identity_changed_bytes 34 ancestors 2 nonzero_pairs 0 equal_nonzero 0
+MIGRATION AC common 90 different_sid 18 same_identity_changed_bytes 44 ancestors 3 nonzero_pairs 0 equal_nonzero 0
+BINDINGS_OK
+CATALOG_DIFF ZA 0 {}
+CATALOG_DIFF AB 0 {}
+CATALOG_DIFF BC 0 {}
+CATALOG_DIFF AC 0 {}
+COMPOSITION 0
+CATALOG_OK

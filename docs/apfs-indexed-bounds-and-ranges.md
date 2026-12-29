@@ -75,6 +75,60 @@ The [pilot](https://github.com/sclsj/restic/actions/runs/52460421922/job/1622877
 
 The indexing stages took 3.3 ms recovery, 289.0 ms acquisition, 0.1 ms planning, 90.1 ms archive including tree audit, 3.7 ms publication and 42.8 ms index commit. That is 429 ms of measured indexed work before charging the mandatory forced reference (1,616 ms). Guarded walk took 612 ms and native took 773 ms including discovery. B snapshot preparation took a shared 2.96 seconds. These are method stage sums, excluding validation, driver handshakes and setup. The seven-path sample is not a complete restore.
 
+## Does the ordinary backup capture the right stream IDs?
+
+[Six additional hosted jobs](https://github.com/sclsj/restic/actions/runs/52495748022) compiled the exact C `sample_owner` function from [the ordinary seed path](../internal/apfs/generation_probe_darwin.go). The [test adapter](../packaging/macos/replication/producer/bindings.py) independently retained each regular name's inode and private stream from the replayed APFS catalog. Only after sealing the model did it query the mounted snapshots using the normal device, file ID, generation and `ATTR_CMNEXT_CLONEID` request. It checked device and inode against lstat and required a nonzero stream. These are diagnostics after replay. The proposed backup never receives a path list from this test.
+
+| Fixture | 15.8.3 | 26.7.3 | Regular names per endpoint, each OS | Same-path same-inode stream changes A→B |
+|---|---|---|---|---:|
+| Mutation | [15](../packaging/macos/replication/bounded-evidence/162404836110.txt) | [26](../packaging/macos/replication/bounded-evidence/162404836188.txt) | 763 / 766 | 4 |
+| Clone, alias and sparse | [15](../packaging/macos/replication/bounded-evidence/162404836183.txt) | [26](../packaging/macos/replication/bounded-evidence/162404835825.txt) | 91 / 92 / 93 | 18 |
+| Compression | [15](../packaging/macos/replication/bounded-evidence/162404836101.txt) | [26](../packaging/macos/replication/bounded-evidence/162404836169.txt) | 19 / 19 / 22 | 0 |
+
+**Zero disagreements across 5,492 comparisons**, covering 3,730 name/endpoint observations after accounting for repeated direct and chained replays. Results include aliases and multiple inodes sharing a stream. In the clone fixture 18 of 77 persistent path/inode pairs switched streams on A→B and another transition switched one of 79. In the compression fixture three switched on B→C. A one-time map that never updates can become wrong without either a path or an inode change. The check concerns ordinary data stream identity. Detached resource forks and compressed backing data need separate handling.
+
+We also measured the existing recursive generation probe on same-inode ancestors of files with changed bytes and stable path/inode. Of 590 ancestor comparisons counting repeated transitions, **none returned usable nonzero counters on both sides**. The sampler returns zero for missing or failed attributes as well as an actual zero. This rules out relying on that sampler for these workloads. It gives no evidence that two valid positive counters stayed equal despite a write. Both mutation jobs again reproduced 26 silent witnesses with zero stale reconstructions.
+
+## Full-size synthetic comparisons
+
+[Run 52460421922](https://github.com/sclsj/restic/actions/runs/52460421922) used macOS 26.7.3 (25G342) ARM64 and [candidate 6c1a7df7](https://github.com/sclsj/restic/tree/6c1a7df7967ffc6bc1025d9bce1e721197c82f45/packaging/macos/replication/bounded-profiles). The [pinned fixtures](https://github.com/sclsj/restic/tree/7c7a0a6adc796738d3608e971a39f3c2ff2c8358/packaging/macos/profiles) generate synthetic names and contents from aggregate distributions. Every method uses the same A/B pair within its job, an identical local repository baseline, no restic disk cache, include-all selection and sparse handling. The original seeded repository runs indexed first. Forced, walk and native use APFS clones of the baseline. They reopen the backend. Setup, verification, mounting and restore are outside the method sums. The order and shared OS page cache affect timings. This is a single trial per profile.
+
+The [worker](../packaging/macos/replication/bounded-profiles/run.go.txt) holds the indexed root before asking for any sample paths or invoking forced. It requires exact equality of tree IDs before saving and reloading the candidate. All published snapshots are checked back against the reference, with repository checks on each fork. The [restore check](../packaging/macos/replication/bounded-profiles/verify.py) compares selected small files including link pairs with frozen B for bytes, hard-link partitions among those names, ownership, mode, ACLs, flags, xattrs, birth and modification times. This is a bounded sample of a multi-terabyte logical tree. No exhaustive independent restore is claimed.
+
+Times are sums of disjoint measured stages. Seed includes the initial mapping and seal. Mapping updates and the repository tree audit are inside archive. The separate commit finishes and seals the index. The extra time after seed archive does not isolate the cost of building the index. Backend times overlap archive work and are never added again. Indexed backend counts exclude final snapshot publication. File starts count requests to process a file, including aliases, not physical reads. RSS is the cumulative process high-water mark, so later stages can inherit the seed peak. Process I/O is Darwin task accounting, driver bytes include other VM activity, and neither isolates the physical device for this selection. Free-space samples cover the entire campaign, including synthetic data, retained snapshots, working index and repository copies. They do not isolate peak scratch. MB is decimal and MiB binary.
+
+### Short profile · 9,065,282 regular names
+
+[Hosted job](https://github.com/sclsj/restic/actions/runs/52460421922/job/162289034509) · [Metrics](../packaging/macos/replication/bounded-evidence/162289034509.txt)
+
+Snapshot preparation was 24.61 s for A and 6.6 s for B. The indexed stages totaled **149.022 s** excluding the oracle, 13.82× faster than the faster guarded method. Adding the required forced archive gives **3680.513 s** before common preparation, restore and validation. To beat that guarded control, independent verification and any added overhead together would need to take less than 1910.068 s in this trial.
+
+| Method | Wall s | CPU s | RSS MiB | Process read / write MB | Driver read / write MB | Opens / file starts | Backend sent / received MB | Backend load / save s |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| seed | 4371.795 | 4721.748 | 3445.2 | 297916.867 / 68323.578 | 301749.205 / 73843.077 | 10,693,283 / 9,065,232 | 3902.565 / 1046.021 | 29.945 / 7.557 |
+| indexed | 149.022 | 56.058 | 3445.2 | 11515.826 / 3735.130 | 11674.016 / 3865.199 | 484 / 254 | 52.195 / 33.208 | 0.169 / 0.111 |
+| forced | 3531.491 | 4473.292 | 3445.2 | 291079.299 / 81.801 | 292863.044 / 1689.887 | 10,693,343 / 9,065,282 | 52.195 / 1046.021 | 64.220 / 0.217 |
+| walk | 2059.089 | 1659.910 | 3445.2 | 13086.376 / 70.222 | 14881.574 / 964.260 | 10,693,343 / 254 | 52.195 / 1046.021 | 59.067 / 0.272 |
+| native | 2167.739 | 1777.575 | 3445.2 | 38732.259 / 64.156 | 40333.497 / 1046.442 | 10,693,343 / 372,467 | 52.195 / 1046.021 | 53.599 / 0.227 |
+
+Indexed work in seconds comprised recover 7.791, discovery 116.871, plan 0.063, archive 18.041, publication 0.032, commit 6.224. Native discovery took 165.060 s. Replication consumed 124,639,381 bytes, projected 452 IDs and marked 424 paths. It reused 26,723 subtrees and 177,444 other entries, auditing 204,651 repository entries. Each method restored the same 18 sampled paths.
+
+The initial index had 13,945,014 postings and 1,702 scratch rollovers. Its length was 3,626,237,952 bytes at A and 3,626,237,952 at B. The incremental made 122 posting updates and 0 rollovers. Sampled free space fell from 100353.024 MB before the fixture to a minimum of 37300.101 MB across the experiment.
+
+## What would justify a release?
+
+A successful four-method job establishes a specific, falsifiable result for one generated transition on that OS build. A candidate selected its own inputs and produced an exact root before seeing the reference. A new snapshot was saved, loaded and checked, including parent linkage. Repository integrity and a sample of restored names were checked separately. Full tree equality is strong evidence about everything represented by that restic tree. A shared archiver omission can still affect all four outputs. A sample restore cannot rule that out for every file.
+
+| Required before standalone use | Acceptance evidence |
+|---|---|
+| Authority to reuse a subtree | Identify a validated source contract for this volume/build covering the complete dependency set, or independently validate the final state of every skipped subtree, including fork and alias dependencies. A second checksum or replay of the same stream cannot detect a producer omission. Until then require the forced gate. |
+| Complete owner and selection history | Check actual changes across many generations against independent frozen inventories, including splits, moves across the selection boundary, identifier reuse, inaccessible paths and exclusion changes. Rebuild a generation on a changed selection or unsupported volume layout. An ambiguous dependency must stop reuse. |
+| Recoverable CLI integration | The comparison candidate is currently internal. Add persistent key custody, bounded growth and pruning, locking, resumable recovery, revalidation at publish, and automatic safe rebuilds for missing or damaged mappings and lost APFS parents. Repeat process-death and publication tests against the exact shipping path. Count rebuilds separately. |
+| Evidence at production scale | Compare full source manifests and independent restores, not just tree IDs and samples. Run warm repeats, long retained histories, high churn beyond the receipt and mark budgets and unrelated volume activity. Preserve full safety checks. Repeat in varied order with isolated process peaks, include snapshot, backend and durability costs, and compare **total time including the mandatory verifier** with the faster guarded control. |
+| Target qualification | Keep the private ABI build-gated. The single deferred ARM64 Monterey 12.6.7 handoff must start on a disposable synthetic volume and cover the source reader, stream mapping, actual publication, independent restores and failure paths. Hosted results do not enable Monterey. |
+
+A practical product can expose an explicitly experimental comparison before these gates are met. It should show the candidate time and the independently verified total separately. The existing guarded `--apfs-replication-diff` is a different algorithm. A third independent candidate neither supersedes native diff nor requires native diff to select its files.
+
 ## Reproduction and limits
 
 The [retained excerpts](../packaging/macos/replication/bounded-evidence/) use job IDs as filenames. They omit timestamps, routine runner setup and raw streams. The [checker](../packaging/macos/replication/bounded-evidence/check.py) validates internal consistency of the observations on hosted Linux. It does not run the Mac experiments. The linked Actions runs identify exact code and provide full logs while retained. The [profile workflow](../.github/workflows/apfs-indexed-profiles.yml) requires a successful pilot before starting the full independent matrix and uses six-hour limits. A branch-scoped change to that harness with `[full-profiles]` in the commit message opts into the costly runs. No local test, user data or personal snapshot is needed.

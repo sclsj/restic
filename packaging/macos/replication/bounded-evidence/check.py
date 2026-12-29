@@ -76,3 +76,57 @@ def profile(job,total):
     assert l[-1].startswith("ROLLING_VERIFIED steps=1 sample_restores=4 ")
     print("PASS profile",total)
 profile(162287712129,10003)
+
+owner_total=ancestor_total=endpoint_total=0
+for job in (162404835825,162404836101,162404836110,162404836169,162404836183,162404836188):
+    l=read(job)
+    assert "BINDINGS_OK" in l
+    variant=rows(l,"OBSERVE_FIXTURE")[0].split()[1]
+    assert {"model":"CATALOG_OK","compression":"COMPRESSION_BOUNDARY_CONFIRMED","fuzz":"MUTATION_CATALOG_OK"}[variant]==l[-1]
+    endpoints={}
+    for r in rows(l,"BINDINGS"):
+        parts=r.split()
+        values=dict(zip(parts[2::2],map(int,parts[3::2])))
+        assert values["names"]==values["observed"]>0 and values["different"]==0
+        assert values["split_names"]>0 and values["aliases"]>0
+        owner_total+=values["names"]
+        end=parts[1][-1]
+        assert endpoints.setdefault(end,values["names"])==values["names"]
+    endpoint_total+=sum(endpoints.values())
+    for r in rows(l,"MIGRATION"):
+        parts=r.split()
+        values=dict(zip(parts[2::2],map(int,parts[3::2])))
+        assert values["nonzero_pairs"]==0
+        ancestor_total+=values["ancestors"]
+    if variant=="fuzz":
+        assert "NATIVE_SILENT 26 stale 0" in l
+    elif variant=="model":
+        assert any(x.startswith("MIGRATION AB common 77 different_sid 18 ") for x in l)
+assert (owner_total,endpoint_total,ancestor_total)==(5492,3730,590)
+print("PASS ownership",owner_total,endpoint_total,ancestor_total)
+
+def account(job,total):
+    profile(job,total)
+    l=read(job)
+    held,=rows(l,"HELD")
+    forced,=[r for r in rows(l,"WORKLOAD") if field(r,"mode")=="forced"]
+    assert int(field(forced,"reads"))==total and int(field(held,"opens"))<int(field(forced,"opens"))
+    assert l.index(held)<l.index(rows(l,"PENDING")[0])<l.index(forced)
+    snapshots=rows(l,"SNAPSHOT")
+    assert len(snapshots)==2
+    sums={}
+    for mode,steps in [
+        ("seed",["archive","including_index"]),
+        ("indexed",["recover","discovery","plan","archive","publication","commit"]),
+        ("forced",["archive"]),
+        ("walk",["archive"]),
+        ("native",["discovery","archive"])]:
+        chunks=[r for r in rows(l,"RESOURCE") if field(r,"mode")==mode]
+        assert [field(r,"step") for r in chunks]==steps
+        if mode=="seed":chunks=chunks[1:]
+        agg={k:sum(float(field(r,k)) for r in chunks) for k in ("ms","cpu_ms","read_B","write_B","driver_read_B","driver_write_B")}
+        sums[mode]=agg["ms"]
+        print("COST",job,mode,agg)
+    print("BEFORE_ORACLE",job,sums["indexed"]/1000,"WITH_ORACLE",(sums["indexed"]+sums["forced"])/1000,"SHARED_B",snapshots[-1].split()[-1])
+
+account(162289034509,9065282)

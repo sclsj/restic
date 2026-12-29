@@ -1,0 +1,15 @@
+ProductVersion:		26.7.3
+BuildVersion:		25G342
+OBSERVE_FIXTURE fuzz
+MODEL_SEALED 3
+BINDINGS ZA names 763 observed 763 different 0 split_names 7 aliases 9 shared_sids 7
+BINDINGS AB names 766 observed 766 different 0 split_names 10 aliases 6 shared_sids 4
+BINDINGS ZB names 766 observed 766 different 0 split_names 10 aliases 6 shared_sids 4
+MIGRATION AB common 473 different_sid 4 same_identity_changed_bytes 285 ancestors 285 nonzero_pairs 0 equal_nonzero 0
+BINDINGS_OK
+CATALOG_DIFF ZA 0 {}
+NATIVE_SILENT 26 stale 0
+CATALOG_DIFF AB 0 {}
+CATALOG_DIFF ZB 0 {}
+COMPOSITION 0
+MUTATION_CATALOG_OK
