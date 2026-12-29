@@ -1,0 +1,126 @@
+name: Bounded indexed APFS full profiles
+on:
+  push:
+    branches: [test/apfs-replication-coverage-20261227]
+    paths:
+      - .github/workflows/apfs-indexed-profiles.yml
+      - 'packaging/macos/replication/bounded-profiles/**'
+permissions:
+  contents: read
+jobs:
+  pilot:
+    if: github.repository == 'sclsj/restic' && github.ref == 'refs/heads/test/apfs-replication-coverage-20261227'
+    strategy:
+      matrix:
+        scenario: [pilot]
+    runs-on: macos-26
+    timeout-minutes: 360
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "12.0"
+      INDEX_CASE: ${{ matrix.scenario }}
+      CGO_ENABLED: "1"
+      CANDIDATE: ${{ github.sha }}
+      FIXTURES: 7c7a0a6adc796738d3608e971a39f3c2ff2c8358
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: candidate
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          path: fixtures
+          ref: ${{ env.FIXTURES }}
+          sparse-checkout: |
+            internal/archiver
+            packaging/macos
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: candidate/go.mod
+          cache-dependency-path: candidate/go.sum
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Seed on full archive, hold indexed candidate, verify all four methods
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/native-results"
+          lab=candidate/packaging/macos/replication
+          (cd candidate && bash packaging/macos/replication/recovery/check.sh) 2>&1 | tee "$RUNNER_TEMP/native-results/recovery.txt"
+          python3 "$lab/bounded-profiles/setup.py"
+          bash "$lab/rolling.sh" 2>&1 | tee "$RUNNER_TEMP/native-results/driver.txt"
+          log="$RUNNER_TEMP/native-results/result.log"
+          grep -Eq '^INDEX_COMPLETE seed_rows=[1-9].* seed_flushes=[1-9]' "$log"
+          test "$(grep -c '^CONTROL mode=' "$log")" -eq 3
+          case "$INDEX_CASE" in
+            pilot) count=10003 ;;
+            short) count=9065282 ;;
+            long) count=9268755 ;;
+          esac
+          grep -q "^CHAIN phase=B .* modes=4 files=$count$" "$log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: full-${{ matrix.scenario }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/native-results/*.txt
+            ${{ runner.temp }}/native-results/*.log
+  full:
+    needs: pilot
+    if: contains(github.event.head_commit.message, '[full-profiles]')
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: [short, long]
+    runs-on: macos-26
+    timeout-minutes: 360
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "12.0"
+      INDEX_CASE: ${{ matrix.scenario }}
+      CGO_ENABLED: "1"
+      CANDIDATE: ${{ github.sha }}
+      FIXTURES: 7c7a0a6adc796738d3608e971a39f3c2ff2c8358
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: candidate
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          path: fixtures
+          ref: ${{ env.FIXTURES }}
+          sparse-checkout: |
+            internal/archiver
+            packaging/macos
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: candidate/go.mod
+          cache-dependency-path: candidate/go.sum
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Seed on full archive, hold indexed candidate, verify all four methods
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/native-results"
+          lab=candidate/packaging/macos/replication
+          (cd candidate && bash packaging/macos/replication/recovery/check.sh) 2>&1 | tee "$RUNNER_TEMP/native-results/recovery.txt"
+          python3 "$lab/bounded-profiles/setup.py"
+          bash "$lab/rolling.sh" 2>&1 | tee "$RUNNER_TEMP/native-results/driver.txt"
+          log="$RUNNER_TEMP/native-results/result.log"
+          grep -Eq '^INDEX_COMPLETE seed_rows=[1-9].* seed_flushes=[1-9]' "$log"
+          test "$(grep -c '^CONTROL mode=' "$log")" -eq 3
+          case "$INDEX_CASE" in
+            pilot) count=10003 ;;
+            short) count=9065282 ;;
+            long) count=9268755 ;;
+          esac
+          grep -q "^CHAIN phase=B .* modes=4 files=$count$" "$log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: full-${{ matrix.scenario }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/native-results/*.txt
+            ${{ runner.temp }}/native-results/*.log

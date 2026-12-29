@@ -1,0 +1,183 @@
+package archiver
+
+import (
+ "bytes"
+ "os/exec"
+ "strconv"
+ "strings"
+ "golang.org/x/sys/unix"
+ testenv "github.com/restic/restic/internal/test"
+ "bufio"
+ "crypto/rand"
+ "crypto/sha256"
+ "fmt"
+ "os"
+ "path/filepath"
+ "syscall"
+ "testing"
+
+ bolt "go.etcd.io/bbolt"
+ "github.com/restic/restic/internal/apfs"
+ "github.com/restic/restic/internal/fs"
+ "github.com/restic/restic/internal/data"
+ "github.com/restic/restic/internal/indexseal"
+ "github.com/restic/restic/internal/repository"
+ "github.com/restic/restic/internal/restic"
+)
+func storeForTest(t *testing.T) indexseal.Store{
+ s:=indexseal.Store{Root:t.TempDir()}
+ _,e:=rand.Read(s.Key[:]);workloadOK(t,e)
+ return s
+}
+func bindingFor(t *testing.T,r *repository.Repository,h *apfs.SnapshotHandle,sn *data.Snapshot)indexseal.Binding{
+ root,e:=filepath.Abs("src");workloadOK(t,e)
+ build,e:=syscall.Sysctl("kern.osversion");workloadOK(t,e)
+ selection:=sha256.Sum256([]byte("indexed-v2\x00all\x00APFSSparse\x00"+root))
+ return indexseal.Binding{Repository:r.Config().ID.String(),Snapshot:sn.ID().String(),Tree:sn.Tree.String(),Volume:os.Getenv("ROLLING_UUID"),Endpoint:h.UUID,Selection:fmt.Sprintf("%x",selection),Build:build}
+}
+
+func countPublished(t *testing.T,r *repository.Repository)int{
+ count:=0
+ workloadOK(t,data.ForAllSnapshots(t.Context(),r,r,nil,func(_ restic.ID,_ *data.Snapshot,e error)error{count++;return e}))
+ return count
+}
+
+func TestShadowChain(t *testing.T){
+ root,err:=os.Getwd()
+ workloadOK(t,err)
+ if os.Getenv("GITHUB_ACTIONS")!="true"||os.Getenv("RESTIC_EPHEMERAL_MAC")!="1"||os.Getuid()!=0||os.Getenv("NATIVE_PHASE")!="chain"||os.Getenv("ROLLING_UUID")==""||filepath.Dir(root)!="/Volumes/DeltaLabSource"||!bytes.HasPrefix([]byte(filepath.Base(root)),[]byte("rolling-")){t.Fatal("expected disposable synthetic APFS volume")}
+ ctx:=t.Context()
+ input:=bufio.NewReader(os.Stdin)
+ mount:=func(label string)*apfs.SnapshotHandle{
+  var got,name,uuid string
+  if n,err:=fmt.Fscanln(input,&got,&name,&uuid);err!=nil||n!=3||got!=label||name==""||uuid==""{t.Fatalf("endpoint %q: %v",label,err)}
+  h,e:=apfs.CreateOrResumeSnapshot(ctx,apfs.SnapshotConfig{VolumePath:"/Volumes/DeltaLabSource",ExistingName:name,ExistingUUID:uuid,BorrowExisting:true,MountBaseDir:os.Getenv("MATRIX_MOUNTS")})
+  workloadOK(t,e)
+  t.Cleanup(func(){workloadOK(t,h.Cleanup())})
+  return h
+ }
+ a:=mount("A")
+ store:=storeForTest(t)
+
+ r,storage:=workloadRepo(t)
+ open:=func(file string)(*bolt.DB,*bolt.Tx){
+  db,e:=bolt.Open(file,0600,nil);workloadOK(t,e)
+  tx,e:=db.Begin(true);workloadOK(t,e)
+  return db,tx
+ }
+ finish:=func(label string,pass *indexedPass,db *bolt.DB,h *apfs.SnapshotHandle,s *data.Snapshot){
+  file:=db.Path()
+  workloadOK(t,pass.tx.Commit())
+  workloadOK(t,db.Close())
+  st,e:=os.Stat(file);workloadOK(t,e)
+  workloadOK(t,h.ValidateSource(ctx))
+  workloadOK(t,store.Publish(bindingFor(t,r,h,s),file))
+  fmt.Printf("SEALED phase=%s bytes=%d postings=%d audited=%d watches=%d dirs=%d files=%d reused_dirs=%d reused_leaves=%d\n",label,st.Size(),pass.postings,pass.audited,pass.watches,pass.directories,pass.files,pass.reusedDirs,pass.reusedFiles)
+ }
+ meter:=repStart()
+ db,tx:=open(filepath.Join(store.Root,"seed.db"))
+ seed,e:=prepareIndexed(ctx,tx,"/src",nil,nil);workloadOK(t,e)
+ old:=apfs.NewSnapshotFS(fs.NewLocal(),a)
+ old.CollectOwners=true
+ parent,_:=measuredRun(t,r,storage,nil,Options{APFSSparse:true,ForceReadFiles:true,indexed:seed},"seed","A",matrixSource{old,false})
+ finish("A",seed,db,a,parent)
+ meter.end("A","seed","including_index")
+ fmt.Println("ADVANCED A")
+ initial,e:=strconv.Atoi(os.Getenv("PROFILE_BEFORE"));workloadOK(t,e)
+ total,e:=strconv.Atoi(os.Getenv("PROFILE_AFTER"));workloadOK(t,e)
+ if seed.files!=initial||seed.flushes==0{t.Fatal("incomplete index",seed.files,initial)}
+ b:=mount("B")
+ workloadOK(t,a.ValidateSource(ctx));workloadOK(t,b.ValidateSource(ctx))
+ // Freeze the base without loading three simultaneous repository indexes.
+ base:=&workloadBackend{root:t.TempDir()}
+ src,dst:=filepath.Join(storage.root,"repo"),filepath.Join(base.root,"repo")
+ workloadOK(t,filepath.WalkDir(src,func(path string,d os.DirEntry,e error)error{
+  if e!=nil{return e}
+  rel,e:=filepath.Rel(src,path);if e!=nil{return e}
+  out:=filepath.Join(dst,rel)
+  if d.IsDir(){return os.Mkdir(out,0700)}
+  if !d.Type().IsRegular(){return fmt.Errorf("unexpected backend object")}
+  return unix.Clonefile(path,out,0)
+ }))
+ label:="B"
+  before:=countPublished(t,r)
+  meter=repStart()
+  file,e:=store.Recover(bindingFor(t,r,a,parent));workloadOK(t,e)
+  db,tx=open(file)
+  meter.end(label,"indexed","recover")
+  meter=repStart()
+  delta,e:=apfs.CompareReplication(apfs.WithIndexedReceipts(ctx),a,b)
+  workloadOK(t,e)
+  meter.end(label,"indexed","discovery")
+  meter=repStart()
+  pass,e:=prepareIndexed(ctx,tx,"/src",parent,delta);workloadOK(t,e)
+  meter.end(label,"indexed","plan")
+  cur:=apfs.NewSnapshotFS(fs.NewLocal(),b)
+  cur.CollectOwners=true
+  pending,_:=measuredRun(t,r,storage,parent,Options{ForceReadFiles:true,APFSSparse:true,indexed:pass},"indexed",label,matrixSource{cur,false})
+  if pending.ID()!=nil||pending.Tree==nil||countPublished(t,r)!=before{t.Fatal("proposal escaped")}
+  fmt.Printf("PENDING phase=%s tree=%s published=%d ids=%d stream_B=%d marked=%d fallback=false\n",label,pending.Tree.String(),before,delta.Count(),delta.Bytes,len(pass.marked))
+
+ // Obtain restore witnesses only after the proposal has been held.
+ line,e:=input.ReadString('\n');workloadOK(t,e)
+ names:=strings.Fields(line)
+ if len(names)<6 || len(names)>32{t.Fatal("expected bounded sample",len(names))}
+ var oracle *data.Snapshot
+ control:=func(mode string,opt Options){
+  ok:=t.Run(mode,func(t *testing.T){
+   rr,rb:=growthFork(t,base)
+   view:=matrixSource{apfs.NewSnapshotFS(fs.NewLocal(),b),false}
+   sn,_:=measuredRun(t,rr,rb,parent,opt,mode,label,view)
+   if mode=="forced"{
+    if *sn.Tree!=*pending.Tree{
+     bad,diff,_:=compareMatrixTrees(t,rr,r,*sn.Tree,*pending.Tree)
+     t.Fatalf("counterexample withheld %d %.600s",diff,fmt.Sprint(bad))
+    }
+    oracle=sn
+   }
+   if *sn.Tree!=*oracle.Tree{t.Fatal("different tree",mode)}
+   profileRestore(t,rb.root,sn,b,mode,names)
+   repository.TestCheckRepo(t,rr)
+   fmt.Printf("CONTROL mode=%s tree=%s files=%d\n",mode,sn.Tree.String(),total)
+  })
+  if !ok{t.Fatal("control failed",mode)}
+ }
+ control("forced",Options{ForceReadFiles:true,APFSSparse:true})
+ workloadOK(t,a.ValidateSource(ctx));workloadOK(t,b.ValidateSource(ctx))
+ meter=repStart()
+ id,e:=data.SaveSnapshot(ctx,r,pending);workloadOK(t,e)
+ next,e:=data.LoadSnapshot(ctx,r,id);workloadOK(t,e)
+ if next.Parent==nil||*next.Parent!=*parent.ID()||*next.Tree!=*oracle.Tree||countPublished(t,r)!=before+1{t.Fatal("publication mismatch")}
+ meter.end(label,"indexed","publication")
+ profileRestore(t,storage.root,next,b,"indexed",names)
+ meter=repStart()
+ finish(label,pass,db,b,next)
+ meter.end(label,"indexed","commit")
+ fmt.Printf("INDEX_COMPLETE seed_rows=%d seed_flushes=%d delta_flushes=%d\n",seed.postings,seed.flushes,pass.flushes)
+ repository.TestCheckRepo(t,r)
+ control("walk",Options{APFSSparse:true})
+ meter=repStart()
+ native,e:=apfs.CompareNative(ctx,a,b);workloadOK(t,e)
+ meter.end(label,"native","discovery")
+ control("native",Options{APFSSparse:true,NativeChanged:native.Contains})
+ workloadOK(t,a.ValidateSource(ctx));workloadOK(t,b.ValidateSource(ctx))
+ fmt.Printf("CHAIN phase=B tree=%s modes=4 files=%d\n",next.Tree.String(),total)
+ fmt.Println("ADVANCED B")
+ fmt.Println("CHAIN_OK")
+}
+func profileRestore(t *testing.T, root string, sn *data.Snapshot, b *apfs.SnapshotHandle, mode string, witness []string) {
+ dir:=t.TempDir()
+ tool:=filepath.Join(os.Getenv("RUNNER_TEMP"),"matrix-cli")
+ args:=[]string{"--no-cache","-r",filepath.Join(root,"repo"),"restore",sn.ID().String(),"--target",dir,"--verify"}
+ for _,rel:=range witness{
+  if rel==""||filepath.IsAbs(rel)||!filepath.IsLocal(rel)||filepath.Clean(rel)!=rel{t.Fatal("invalid sample")}
+  args=append(args,"--include","/src/"+rel)
+ }
+ cmd:=exec.CommandContext(t.Context(),tool,args...)
+ cmd.Env=append(os.Environ(),"RESTIC_PASSWORD="+testenv.TestPassword)
+ if out,e:=cmd.CombinedOutput();e!=nil{t.Fatalf("sample restore %s: %v %.512s",mode,e,out)}
+ path,e:=filepath.Abs("src");workloadOK(t,e)
+ check:=exec.CommandContext(t.Context(),os.Getenv("MATRIX_PYTHON"),append([]string{os.Getenv("PROFILE_CHECK"),b.ResolveSnapshotPath(path),filepath.Join(dir,"src"),mode},witness...)...)
+ check.Stdout=os.Stdout;check.Stderr=os.Stderr
+ workloadOK(t,check.Run())
+}
