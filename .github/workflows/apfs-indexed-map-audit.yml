@@ -1,0 +1,139 @@
+name: Audit every sealed owner after real APFS publication
+on:
+  push:
+    branches: [test/apfs-replication-coverage-20261227]
+    paths:
+      - .github/workflows/apfs-indexed-map-audit.yml
+      - 'packaging/macos/replication/map-audit/**'
+permissions:
+  contents: read
+jobs:
+  chain:
+    if: github.repository == 'sclsj/restic' && github.ref == 'refs/heads/test/apfs-replication-coverage-20261227'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(contains(github.event.head_commit.message, '[only-15]') && '["macos-15"]' || contains(github.event.head_commit.message, '[only-26]') && '["macos-26"]' || '["macos-15","macos-26"]') }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 360
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "12.0"
+      INDEX_CASE: continuity
+      CGO_ENABLED: "1"
+      CANDIDATE: ${{ github.sha }}
+      FIXTURES: 7c7a0a6adc796738d3608e971a39f3c2ff2c8358
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: candidate
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          path: fixtures
+          ref: ${{ env.FIXTURES }}
+          sparse-checkout: |
+            internal/archiver
+            packaging/macos
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: candidate/go.mod
+          cache-dependency-path: candidate/go.sum
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Start worker with authenticated index recovery and four-way restores
+        run: |
+          set -euo pipefail
+          lab=candidate/packaging/macos/replication
+          mkdir -p "$RUNNER_TEMP/native-results"
+          (cd candidate && bash packaging/macos/replication/recovery/check.sh) 2>&1 | tee "$RUNNER_TEMP/native-results/recovery.txt"
+          python3 "$lab/map-audit/setup.py"
+          nohup bash -c '
+            bash candidate/packaging/macos/replication/rolling.sh
+            rc=$?
+            echo "$rc" > "$RUNNER_TEMP/rolling.rc.tmp"
+            mv "$RUNNER_TEMP/rolling.rc.tmp" "$RUNNER_TEMP/rolling.rc"
+          ' </dev/null >"$RUNNER_TEMP/native-results/rolling.log" 2>&1 &
+          echo "$!" > "$RUNNER_TEMP/rolling.pid"
+      - name: Verify through A
+        run: |
+          set -euo pipefail
+          bash candidate/packaging/macos/replication/checkpoint.sh A
+      - uses: actions/upload-artifact@v4
+        with:
+          name: chain-${{ matrix.os }}-A-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/through-A.log
+          if-no-files-found: error
+          retention-days: 14
+      - name: Verify through C
+        run: |
+          set -euo pipefail
+          touch "$RUNNER_TEMP/release-A"
+          bash candidate/packaging/macos/replication/checkpoint.sh C
+      - uses: actions/upload-artifact@v4
+        with:
+          name: chain-${{ matrix.os }}-C-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/through-C.log
+          if-no-files-found: error
+          retention-days: 14
+      - name: Verify through D
+        run: |
+          set -euo pipefail
+          touch "$RUNNER_TEMP/release-C"
+          bash candidate/packaging/macos/replication/checkpoint.sh D
+      - uses: actions/upload-artifact@v4
+        with:
+          name: chain-${{ matrix.os }}-D-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/through-D.log
+          if-no-files-found: error
+          retention-days: 14
+      - name: Verify through E
+        run: |
+          set -euo pipefail
+          touch "$RUNNER_TEMP/release-D"
+          bash candidate/packaging/macos/replication/checkpoint.sh E
+      - uses: actions/upload-artifact@v4
+        with:
+          name: chain-${{ matrix.os }}-E-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/through-E.log
+          if-no-files-found: error
+          retention-days: 14
+      - name: Verify through F
+        run: |
+          set -euo pipefail
+          touch "$RUNNER_TEMP/release-E"
+          bash candidate/packaging/macos/replication/checkpoint.sh F
+      - uses: actions/upload-artifact@v4
+        with:
+          name: chain-${{ matrix.os }}-F-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/through-F.log
+          if-no-files-found: error
+          retention-days: 14
+      - name: Verify through G
+        run: |
+          set -euo pipefail
+          touch "$RUNNER_TEMP/release-F"
+          bash candidate/packaging/macos/replication/checkpoint.sh G
+      - uses: actions/upload-artifact@v4
+        with:
+          name: chain-${{ matrix.os }}-G-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/through-G.log
+          if-no-files-found: error
+          retention-days: 14
+      - name: Verify worker exit, six publications and six complete mapping inventories
+        run: |
+          set -euo pipefail
+          touch "$RUNNER_TEMP/release-G"
+          bash candidate/packaging/macos/replication/checkpoint.sh final
+          log="$RUNNER_TEMP/native-results/rolling.log"
+          test "$(grep -c '^INDEPENDENT .*fallback=false forced_started=false' "$log")" -eq 6
+          test "$(grep -c '^ROLLBACK_OK .*same_plan=true old_complete=true' "$log")" -eq 6
+          test "$(grep -c '^GENERATION .* verified_mapped_changes 5' "$log")" -eq 2
+          test "$(grep -c '^UNPINNED ' "$log")" -eq 7
+          test "$(grep -c '^MAPPING_VERIFIED ' "$log")" -eq 6
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: completed-${{ matrix.os }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/native-results/

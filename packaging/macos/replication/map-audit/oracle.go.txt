@@ -1,0 +1,73 @@
+
+// Test-only post-publication inventory. Open the finished generation again
+// and derive obligations from every node of the forced tree, even when
+// indexed skipped the whole containing subtree. Never modify the next plan.
+func verifyFrozenMapping(t *testing.T, store indexseal.Store, r, forced *repository.Repository, source *apfs.SnapshotHandle, published, reference *data.Snapshot, phase string) {
+ t.Helper()
+ ctx:=t.Context()
+ file,err:=store.Recover(bindingFor(t,r,source,published));workloadOK(t,err)
+ db,err:=bolt.Open(file,0600,&bolt.Options{ReadOnly:true});workloadOK(t,err)
+ view:=apfs.NewSnapshotFS(fs.NewLocal(),source)
+ view.CollectOwners=true
+ root,err:=filepath.Abs("src");workloadOK(t,err)
+ entries,files,other,watch,aliases:=0,0,0,0,0
+ seen:=map[uint64]uint64{}
+ workloadOK(t,db.View(func(tx *bolt.Tx)error{
+  if !bytes.Equal(tx.Bucket(indexState).Get([]byte("complete")),reference.Tree[:]){return errors.New("wrong published index completion")}
+  dataRows:=tx.Bucket(postingsBucket)
+  watches:=tx.Bucket(watchesBucket)
+  if dataRows==nil||watches==nil{return errors.New("no sealed postings or watches")}
+  get:=func(id uint64,name string)[]byte{
+   key:=append(binary.BigEndian.AppendUint64(nil,id),[]byte(name)...)
+   return dataRows.Get(key)
+  }
+  var visit func(string,restic.ID)error
+  visit=func(prefix string,treeID restic.ID)error{
+   nodes,e:=data.LoadTree(ctx,forced,treeID);if e!=nil{return e}
+   for row:=range nodes{
+    if row.Error!=nil{return row.Error}
+    n:=row.Node
+    name:=prefix+"/"+n.Name
+    if name!="/src"&&!strings.HasPrefix(name,"/src/"){return errors.New("unexpected forced name")}
+    path:=root+name[len("/src"):]
+    fi,e:=view.Lstat(path);if e!=nil{return e}
+    if fi.Inode==0||fi.Inode!=n.Inode{return fmt.Errorf("wrong frozen inode for %q",name)}
+    v:=get(fi.Inode,name)
+    entries++
+    if fi.Mode.IsRegular(){
+     f,e:=view.OpenFile(path,fs.O_NOFOLLOW,true);if e!=nil{return e}
+     sid:=f.(interface{ReplicationStream(uint64)uint64}).ReplicationStream(fi.Inode)
+     if e=f.Close();e!=nil{return e}
+     if sid==0||len(v)!=9||v[0]!=1||binary.BigEndian.Uint64(v[1:])!=sid{return fmt.Errorf("incomplete frozen owner at %q",name)}
+     if old,ok:=seen[fi.Inode];ok{
+      if old!=sid{return fmt.Errorf("aliased stream mismatch at %q",name)}
+      aliases++
+     }
+     seen[fi.Inode]=sid
+     if sid!=fi.Inode{
+      backlink:=get(sid,name)
+      if len(backlink)==0||backlink[0]!=1{return fmt.Errorf("missing reverse stream at %q",name)}
+      other++
+     }
+     files++
+    }else if fi.Mode.IsDir(){
+     if !bytes.Equal(v,[]byte{2})||n.Subtree==nil{return fmt.Errorf("missing directory at %q",name)}
+    }else if len(v)==0||v[0]!=1{return fmt.Errorf("missing nonregular at %q",name)}
+    var md struct{Flags *uint32}
+    if json.Unmarshal(n.GenericAttributes[data.TypeDarwinFileMetadata],&md)!=nil||md.Flags==nil{return errors.New("missing forced flags")}
+    if len(n.ExtendedAttributes)>0||*md.Flags&0x60!=0{
+     if !bytes.Equal(watches.Get([]byte(name)),[]byte{1}){return fmt.Errorf("missing watch at %q",name)}
+     watch++
+    }
+    if n.Subtree!=nil{if e=visit(name,*n.Subtree);e!=nil{return e}}
+   }
+   return nil
+  }
+  return visit("",*reference.Tree)
+ }))
+ workloadOK(t,db.Close())
+ workloadOK(t,os.Remove(file))
+ workloadOK(t,source.ValidateSource(ctx))
+ if entries<1000||files<1000||watch<64||aliases==0{t.Fatal("missing mapping stress cases",phase,entries,files,watch,aliases)}
+ fmt.Printf("MAPPING_VERIFIED phase=%s entries=%d regular=%d split=%d watches=%d aliases=%d\n",phase,entries,files,other,watch,aliases)
+}
