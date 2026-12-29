@@ -22,6 +22,7 @@ import (
  "github.com/restic/restic/internal/fs"
  "github.com/restic/restic/internal/repository"
  "github.com/restic/restic/internal/restic"
+ testenv "github.com/restic/restic/internal/test"
 )
 
 type contractFS struct {
@@ -64,7 +65,22 @@ func TestIndependentContract(t *testing.T){
  id:=inode("src/red/base")
  streams:=map[uint64]uint64{id:id+1<<44}
  view:=contractFS{FS:fs.NewLocal(),streams:streams}
- r:=repository.TestRepository(t)
+ r,be:=repository.TestRepositoryWithBackend(t,nil,0,repository.Options{})
+ reopen:=func(){
+  // A failed WithBlobUploader callback can leave the in-memory packer active.
+  // Discard both uploader and uncommitted blob state, not just the archiver.
+  rr,err:=repository.New(be,repository.Options{});must(err)
+  must(rr.SearchKey(ctx,testenv.TestPassword,10,""))
+  must(rr.LoadIndex(ctx,restic.NoopTerminalCounterFactory))
+  if _,err:=data.LoadSnapshot(ctx,rr,*parent.ID());err!=nil{t.Fatal(err)}
+  count:=0
+  must(data.ForAllSnapshots(ctx,rr,rr,nil,func(_ restic.ID,sn *data.Snapshot,e error)error{
+   if e!=nil{return e}
+   count++;if *sn.ID()!=*parent.ID(){return errors.New("unexpected published tree after rejection")};return nil
+  }))
+  if count!=1{t.Fatal("parent lost")}
+  r=rr
+ }
  validate:=func(context.Context)error{return nil}
  var parent *data.Snapshot
  opened:=func(path string)(*bolt.DB,*bolt.Tx){
@@ -154,7 +170,8 @@ func TestIndependentContract(t *testing.T){
      sn,obj,err:=archive(bad,local)
      if err==nil||sn!=nil||!obj.IsNull(){t.Fatal("invalid source accepted",fault)}
      must(bad.tx.Rollback());must(db.Close())
-     fmt.Println("CONTRACT_REJECT",fault)
+     reopen()
+     fmt.Println("CONTRACT_REJECT",fault,"reopened=true parent_only=true")
     }
    }
    db,tx=opened(path)
