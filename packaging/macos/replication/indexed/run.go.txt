@@ -79,7 +79,7 @@ func TestShadowChain(t *testing.T){
  meter.end("A","seed","including_index")
  fmt.Println("ADVANCED A")
  labels:=os.Getenv("CHAIN_LABELS")
- if labels!="B"&&labels!="BCDEFG"{t.Fatal("unexpected sequence")}
+ if labels!="B"&&labels!="BC"&&labels!="BCDEFG"{t.Fatal("unexpected sequence")}
  for _,letter:=range labels{
   label:=string(letter)
   b:=mount(label)
@@ -138,6 +138,32 @@ func TestShadowChain(t *testing.T){
   changes,e:=apfs.CompareNative(ctx,a,b);workloadOK(t,e)
   meter.end(label,"native","discovery")
   control("native",native,nb,Options{APFSSparse:true,NativeChanged:changes.Contains})
+  // Post-restore diagnostic only. Identify silent writes without a list of
+  // expected cases, using the frozen pair and the actual native comparison.
+  root,e:=filepath.Abs("src");workloadOK(t,e)
+  now,prior:=b.ResolveSnapshotPath(root),a.ResolveSnapshotPath(root)
+  silent,posted,marked:=0,0,0
+  workloadOK(t,filepath.Walk(now,func(item string,st os.FileInfo,err error)error{
+   if err!=nil{return err}
+   if !st.Mode().IsRegular(){return nil}
+   rel,e:=filepath.Rel(now,item);if e!=nil{return e}
+   oldPath:=filepath.Join(prior,rel)
+   old,e:=os.Lstat(oldPath)
+   if os.IsNotExist(e)||e==syscall.ENOTDIR{return nil}
+   if e!=nil{if pe,ok:=e.(*os.PathError);ok&&pe.Err==syscall.ENOTDIR{return nil};return e}
+   if !old.Mode().IsRegular(){return nil}
+   x,y:=old.Sys().(*syscall.Stat_t),st.Sys().(*syscall.Stat_t)
+   if x.Ino!=y.Ino||x.Size!=y.Size||x.Mtimespec!=y.Mtimespec||x.Ctimespec!=y.Ctimespec||changes.Contains(y.Ino){return nil}
+   left,e:=os.ReadFile(oldPath);if e!=nil{return e}
+   right,e:=os.ReadFile(item);if e!=nil{return e}
+   if bytes.Equal(left,right){return nil}
+   silent++
+   if delta.Contains(y.Ino){posted++}
+   if pass.marked["/src/"+rel]{marked++}
+   return nil
+  }))
+  fmt.Printf("BLIND_AUDIT phase=%s native_stat_silent=%d direct_id=%d planned=%d\n",label,silent,posted,marked)
+  if labels=="B"&&silent<26{t.Fatal("fewer than 26 independently measured silent writes")}
   repository.TestCheckRepo(t,forced)
   fmt.Printf("CHAIN phase=%s tree=%s modes=4\n",label,next.Tree.String())
   workloadOK(t,a.Cleanup())

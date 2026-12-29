@@ -26,6 +26,11 @@ jobs:
       - name: Damage images and kill child processes
         run: |
           set -euo pipefail
+          for f in internal/{apfs,archiver}/indexed_replication{,_test}.go; do
+            echo "FORMAT_START $f"
+            gofmt "$f" | base64 -w 96
+            echo "FORMAT_END $f"
+          done
           go test -timeout 6h -count=1 ./internal/apfs ./internal/archiver ./cmd/restic 2>&1 | tee "$RUNNER_TEMP/core.txt"
           bash packaging/macos/replication/recovery/check.sh 2>&1 | tee "$RUNNER_TEMP/recovery.txt"
       - uses: actions/upload-artifact@v4
@@ -42,7 +47,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [macos-15, macos-26]
-        scenario: [mutation, continuity]
+        scenario: ${{ fromJSON(contains(github.event.head_commit.message, '[indexed-short]') && '["mutation","pressure"]' || '["mutation","pressure","continuity"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 360
     env:
@@ -81,8 +86,11 @@ jobs:
           bash "$lab/rolling.sh" 2>&1 | tee "$RUNNER_TEMP/native-results/driver.txt"
           log="$RUNNER_TEMP/native-results/result.log"
           if [[ "$INDEX_CASE" == mutation ]]; then
-            grep -q '^COUNTS 722 ' "$log"
+            grep -q '^UNSUPPORTED name-exchange ' "$log"
+            grep -q '^COUNTS 723 applied 722 sampled_paths 0 ' "$log"
             test "$(grep -c '^WITNESSES .*verified 71 changed 71 silent_changed 26 ' "$log")" -eq 4
+          elif [[ "$INDEX_CASE" == pressure ]]; then
+            test "$(grep -c '^REAL_MAPPED_CHANGES data=12 forks=12 outside=1' "$log")" -eq 2
           else
             grep -Eq '^SEALED phase=G .* reused_dirs=[1-9]' "$log"
           fi

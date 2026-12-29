@@ -12,7 +12,7 @@ type receiptKey struct{}
 type receiptSet map[uint64]struct{}
 
 func WithIndexedReceipts(ctx context.Context) context.Context {
- return context.WithValue(ctx,receiptKey{},make(receiptSet))
+ return context.WithValue(ctx,receiptKey{},true)
 }
 
 func (s receiptSet) observe(r []byte) error {
@@ -42,7 +42,8 @@ func (s receiptSet) observe(r []byte) error {
 // projections from the same complete, CRC-checked decode may be used.
 func (p *ReplicationChanges) VisitIndexedIDs(visit func(uint64) error) error {
  if p==nil||p.checked==nil||len(p.checked)!=len(p.ids){return errors.New("missing or inconsistent replication receipts")}
- for _,id:=range p.ids{
+ for i,id:=range p.ids{
+  if i>0&&p.ids[i-1]>=id{return errors.New("noncanonical replication IDs")}
   if _,ok:=p.checked[id];!ok||id==0{return errors.New("unaccounted replication ID")}
   if err:=visit(id);err!=nil{return err}
  }

@@ -4,8 +4,8 @@ import os
 assert os.environ["RUNNER_ENVIRONMENT"]=="github-hosted" and os.environ["GITHUB_REF"]=="refs/heads/test/apfs-replication-coverage-20261227"
 lab=Path("candidate/packaging/macos/replication")
 scenario=os.environ["INDEX_CASE"]
-assert scenario in ("mutation","continuity")
-n=1 if scenario=="mutation" else 6
+assert scenario in ("mutation","continuity","pressure")
+n=1 if scenario=="mutation" else 2 if scenario=="pressure" else 6
 
 def change(file,old,new):
     p=lab/file
@@ -53,6 +53,17 @@ prev=point
     f=Path("fixtures/packaging/macos/profiles/mutations.py")
     s=f.read_text()
     f.write_text(s[:s.index("    selected=[str(p.absolute()")]+ "    selected=[]\n"+s[s.index('    os.environ["OBSERVED_PATHS"]'):])
+elif scenario=="pressure":
+    p=lab/"rolling.py"
+    src=p.read_text()
+    pressure=(lab/"indexed/pressure.py").read_text()
+    src=src[:src.index('root = Path("src")')]+pressure+src[src.index("proc = subprocess.Popen"):src.index("assert libc.removexattr")]+'''deliver("B",b)
+retire(a)
+deliver("C",d)
+retire(b)
+prev=d
+'''+src[src.index("proc.stdin.close()"):src.rindex("db.close()")]
+    p.write_text(src)
 else:
     change("rolling.py","prev = snapshot()", """for i in range(128):
     quiet=root/f"untouched-{i}"
