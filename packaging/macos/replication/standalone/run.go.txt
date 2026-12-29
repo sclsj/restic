@@ -79,21 +79,23 @@ func TestShadowChain(t *testing.T){
  parent,_:=measuredRun(t,r,storage,nil,Options{APFSSparse:true,ForceReadFiles:true,indexed:seed},"seed","A",matrixSource{old,false})
  finish("A",seed,db,a,parent)
  meter.end("A","seed","including_index")
+ scenario:=os.Getenv("STANDALONE_CASE")
+ if scenario=="retired"{workloadOK(t,a.Cleanup())}
  fmt.Println("ADVANCED A")
  labels:=os.Getenv("CHAIN_LABELS")
  if labels!="B"&&labels!="BC"&&labels!="BCD"&&labels!="BCDEFG"&&labels!="BCDEFGHIJKLMNOPQRSTUVWXY"{t.Fatal("unexpected sequence")}
  for _,letter:=range labels{
   label:=string(letter)
   b:=mount(label)
-  workloadOK(t,a.ValidateSource(ctx))
+  retired:=label=="B"&&scenario=="retired"
+  if !retired{workloadOK(t,a.ValidateSource(ctx))}
   workloadOK(t,b.ValidateSource(ctx))
   // Freeze identical pre-candidate repositories for the other three modes.
   forced,fb:=growthFork(t,storage)
   walk,wb:=growthFork(t,storage)
   native,nb:=growthFork(t,storage)
   before:=countPublished(t,r)
-  scenario:=os.Getenv("STANDALONE_CASE")
-  expected:=label=="B" && (scenario=="damage"||scenario=="policy"||scenario=="missing"||scenario=="absent")
+  expected:=label=="B" && (scenario=="damage"||scenario=="policy"||scenario=="missing"||scenario=="absent"||retired)
   binding:=bindingFor(t,r,a,parent)
   previous:=a
   if label=="B"{
@@ -109,6 +111,12 @@ func TestShadowChain(t *testing.T){
   var file string
   db=nil
   acquire:=func()error{
+   if retired{
+    if a.Name==""||a.UUID==""{t.Fatal("lost seed identity")}
+    h,err:=apfs.CreateOrResumeSnapshot(ctx,apfs.SnapshotConfig{VolumePath:"/Volumes/DeltaLabSource",ExistingName:a.Name,ExistingUUID:a.UUID,BorrowExisting:true,MountBaseDir:os.Getenv("MATRIX_MOUNTS")})
+    if err==nil||h!=nil||!bytes.Contains([]byte(err.Error()),[]byte("missing from inventory")){t.Fatal("expected actual missing endpoint",err)}
+    return errors.New("previous endpoint missing from confirmed inventory")
+   }
    if previous==nil{return errors.New("no prior APFS endpoint")}
    if err:=previous.ValidateSource(ctx);err!=nil{return err}
    if binding!=bindingFor(t,r,previous,parent){return errors.New("generation does not match active source and policy")}
@@ -208,6 +216,9 @@ func TestShadowChain(t *testing.T){
    })
   }
   control("walk",walk,wb,Options{APFSSparse:true})
+  modes:=3
+  if !retired{
+  modes++
   meter=repStart()
   changes,e:=apfs.CompareNative(ctx,a,b);workloadOK(t,e)
   meter.end(label,"native","discovery")
@@ -240,8 +251,9 @@ func TestShadowChain(t *testing.T){
   fmt.Printf("BLIND_AUDIT phase=%s native_stat_silent=%d direct_id=%d planned=%d\n",label,silent,posted,marked)
   if scenario=="mutation"&&silent<26{t.Fatal("fewer than 26 independently measured silent writes")}
   }
+  }else{fmt.Println("NATIVE_UNAVAILABLE phase=B reason=retired")}
   repository.TestCheckRepo(t,forced)
-  fmt.Printf("CHAIN phase=%s tree=%s modes=%d\n",label,next.Tree.String(),4)
+  fmt.Printf("CHAIN phase=%s tree=%s modes=%d\n",label,next.Tree.String(),modes)
   workloadOK(t,a.Cleanup())
   a,parent=b,next
   fmt.Println("ADVANCED",label)

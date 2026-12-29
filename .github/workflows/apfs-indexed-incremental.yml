@@ -136,7 +136,7 @@ jobs:
       fail-fast: false
       matrix:
         os: ${{ fromJSON(contains(github.event.head_commit.message, '[only-26]') && '["macos-26"]' || contains(github.event.head_commit.message, '[only-15]') && '["macos-15"]' || '["macos-15","macos-26"]') }}
-        scenario: ${{ fromJSON(contains(github.event.head_commit.message, '[standalone-chain]') && '["continuity"]' || contains(github.event.head_commit.message, '[recovery-only]') && '["missing","policy","absent","boundary"]' || contains(github.event.head_commit.message, '[boundary-only]') && '["boundary"]' || contains(github.event.head_commit.message, '[one-pilot]') && '["pressure"]' || '["mutation","pressure","damage"]') }}
+        scenario: ${{ fromJSON(contains(github.event.head_commit.message, '[retire-parent]') && '["retired"]' || contains(github.event.head_commit.message, '[standalone-chain]') && '["continuity"]' || contains(github.event.head_commit.message, '[recovery-only]') && '["missing","policy","absent","boundary"]' || contains(github.event.head_commit.message, '[boundary-only]') && '["boundary"]' || contains(github.event.head_commit.message, '[one-pilot]') && '["pressure"]' || '["mutation","pressure","damage"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 360
     env:
@@ -175,6 +175,10 @@ jobs:
           bash "$lab/rolling.sh" 2>&1 | tee "$RUNNER_TEMP/native-results/driver.txt"
           log="$RUNNER_TEMP/native-results/result.log"
           grep -q '^INDEPENDENT .* forced_started=false' "$log"
+          if [[ "$INDEX_CASE" == retired ]]; then
+            grep -q '^SOURCE_RETIRED A absent=true BC=present' "$log"
+            grep -q '^NATIVE_UNAVAILABLE phase=B reason=retired' "$log"
+          fi
           case "$INDEX_CASE" in
             mutation)
               grep -q '^COUNTS 723 applied 722 sampled_paths 0 ' "$log"
