@@ -29,6 +29,8 @@ type indexedPass struct {
 	root string
 	marked map[string]bool
 	device uint64
+	baseID, baseTree restic.ID
+	planHits int
 	started, rebuilding, published bool
 	directories, files, reusedDirs, reusedFiles, audited, watches, postings int
 	batchWrites, batchBytes, flushes int
@@ -75,6 +77,7 @@ func prepareIndexed(ctx context.Context, tx *bolt.Tx, root string, parent *data.
 	if parent.ID() == nil || parent.Tree == nil || delta == nil {
 		return nil, errors.New("missing indexed baseline")
 	}
+	p.baseID, p.baseTree = *parent.ID(), *parent.Tree
 	mark := func(name string) error {
 		if !indexedName(root, name) {
 			return errors.New("invalid index path")
@@ -103,6 +106,7 @@ func prepareIndexed(ctx context.Context, tx *bolt.Tx, root string, parent *data.
 				}
 				name += "/" + child
 			}
+			p.planHits++
 			if err := mark(name); err != nil {
 				return err
 			}

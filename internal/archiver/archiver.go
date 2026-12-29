@@ -1117,6 +1117,9 @@ func (arch *Archiver) Snapshot(ctx context.Context, targets []string, opts Snaps
 		if err := p.begin(arch.Options, targets, opts); err != nil {
 			return nil, restic.ID{}, nil, err
 		}
+		if err := p.checkIndexedPlan(ctx); err != nil {
+			return nil, restic.ID{}, nil, err
+		}
 	}
 	arch.checkpointErrors.Store(0)
 	arch.summary = &Summary{

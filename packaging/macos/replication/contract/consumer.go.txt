@@ -173,18 +173,35 @@ func TestIndependentContract(t *testing.T){
    p,e=rebuildIndexed(ctx,tx,"/src",parent);must(e)
   }else{
    if step==1{
-    for _,fault:=range []string{"denied","vanished","zero-stream","inconsistent-stream"}{
+    for _,fault:=range []string{"denied","vanished","zero-stream","inconsistent-stream","missing-alias","missing-ancestor","missing-watch","lost-posting","changed-base","missing-component"}{
      db,tx=opened(path)
      local:=view
      d:=changes
      switch fault{
+     case "missing-watch":
+      must(tx.Bucket(watchesBucket).Put([]byte("/src/rest01/file00"),[]byte{1}))
+     case "missing-component":
+      key:=append(le.AppendUint32(nil,8),[]byte("replace\x00")...)
+      val:=make([]byte,18);le.PutUint64(val,inode("src/red/replace")+99999)
+      d=parse(record(9,inode("src/red"),key,val))
      case "denied":local.deny="peer"
      case "vanished":local.deny="vanished"
      case "zero-stream":local.streams=map[uint64]uint64{id:0}
      case "inconsistent-stream":d=parse(owner(streams[id]+1))
      }
      bad,err:=prepareIndexed(ctx,tx,"/src",parent,d);must(err)
+     planFault:=true
+     switch fault{
+     case "missing-alias":delete(bad.marked,"/src/blue/peer")
+     case "missing-ancestor":delete(bad.marked,"/src/blue")
+     case "missing-watch":delete(bad.marked,"/src/rest01/file00")
+     case "missing-component":delete(bad.marked,"/src/red/replace")
+     case "lost-posting":must(tx.Bucket(postingsBucket).Delete(posting(streams[id],"/src/blue/peer")))
+     case "changed-base":bad.baseTree[0]^=1
+     default:planFault=false
+     }
      sn,obj,err:=archive(bad,local)
+     if planFault&&(bad.directories!=0||bad.files!=0||bad.reusedFiles!=0||bad.reusedDirs!=0){t.Fatal("plan failure discovered after traversal",fault)}
      if err==nil||sn!=nil||!obj.IsNull(){t.Fatal("invalid source accepted",fault)}
      must(bad.tx.Rollback());must(db.Close())
      reopen()
