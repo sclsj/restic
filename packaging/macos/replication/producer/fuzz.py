@@ -17,7 +17,31 @@ src=src.replace('snaps=dict(Z=z,A=a,B=b,C=d)','snaps=dict(Z=z,A=a,B=b)').replace
 src=src.replace('else:raise ValueError(mode)','elif not stat.S_ISFIFO(mode):raise ValueError(mode)')
 src=src.replace('return os.fsdecode(key[:-1])','return __import__("unicodedata").normalize("NFC",os.fsdecode(key[:-1]))')
 src=src.replace('models["BC"]=chain.update("BC")','').replace('models["AC"]=base.update("AC")','models["ZB"]=Catalog().update("ZB")').replace('check(models["BC"],models["AC"])','check(models["AB"],models["ZB"])')
-src=src.replace('assert row.pop("acl",None) in (None,"")','''if row.pop("acl",None):print("SOURCE_ACL",row["mode"])''')
+src=src.replace('assert row.pop("acl",None) in (None,"")','if row.get("acl"):print("ACL_PRESENT",row["mode"])')
+src=src.replace('class Catalog:', '''def wire_acl(raw):
+    if raw is None:return None
+    assert len(raw)>=44
+    endian=">" if struct.unpack_from(">I",raw)[0]==0x012cc16d else "<"
+    assert struct.unpack_from(endian+"I",raw)[0]==0x012cc16d,(len(raw),raw[:4].hex())
+    n=struct.unpack_from(endian+"I",raw,36)[0]
+    assert 0<n<=128 and len(raw)==44+24*n,(len(raw),n)
+    fn=lib.acl_copy_int if endian==">" else lib.acl_copy_int_native
+    fn.argtypes=[c.c_void_p]
+    fn.restype=c.c_void_p
+    acl=fn(c.create_string_buffer(raw))
+    assert acl
+    try:
+        ptr=lib.acl_to_text(c.c_void_p(acl),None)
+        assert ptr
+        try:
+            value=c.string_at(ptr).decode()
+            print("ACL_DECODED",len(raw),n,endian,digest(value.encode()))
+            return value
+        finally:lib.acl_free(c.c_void_p(ptr))
+    finally:lib.acl_free(c.c_void_p(acl))
+class Catalog:''')
+src=src.replace('row=dict(type=stat.S_IFMT(mode)', 'row=dict(acl=wire_acl(attrs.pop("com.apple.system.Security",None)),type=stat.S_IFMT(mode)')
+src=src.replace('for k in ("content","size"', 'for k in ("acl","content","size"')
 src=src.replace('list(diff.items())[:6]','list(diff.items())[:30]')
 src=src.replace('print("CATALOG_OK")','print("MUTATION_CATALOG_OK")')
 src=src.replace('    diff=check(expected,actual)','''    diff=check(expected,actual)
