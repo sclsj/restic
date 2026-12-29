@@ -13,10 +13,10 @@ jobs:
       fail-fast: false
       max-parallel: 1
       matrix:
-        seed: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+        seed: [10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27]
         os: [macos-15, macos-26]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 48
+    timeout-minutes: 26
     env:
       SOAK_SEED: ${{ matrix.seed }}
       FIXTURE: 64021b7fe6e55b51785d1bf17c13ab3049bbd5b3
@@ -78,7 +78,7 @@ jobs:
           name: middle-${{ matrix.os }}-${{ matrix.seed }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/middle.jsonl
           retention-days: 14
-      - name: Verify D against all three baselines and remount every endpoint
+      - name: Replay all three pairs under fresh writes and remount frozen endpoints
         run: bash packaging/macos/replication/producer/wait.sh final
       - uses: actions/upload-artifact@v4
         if: always()

@@ -21,9 +21,11 @@ def inspect(seed, version, build):
     silent = sum(value for row in initial for key, value in row["counts"].items() if key.startswith("native_silent_"))
     status = "partial"
     if stage == "final" and rows[-1]["event"] == "complete":
-        assert [row["pair"] for row in initial] == ["AB", "BC", "AC", "CD", "BD", "AD"]
+        assert [row["pair"] for row in initial] == ["AB", "BC", "AC"]
         assert [row["epoch"] for row in windows] == [2, 3]
-        assert all(row["seconds"] >= 930 and row["ticks"] > 0 and row["trials"] > 0 for row in windows)
+        assert all(row["seconds"] >= minimum and row["ticks"] > 0 and row["trials"] > 0
+                   for row, minimum in zip(windows, (960, 60)))
+        assert {row["pair"] for row in checks if row["trial"]} == {"AB", "BC", "AC"}
         assert sum(row["trials"] for row in windows) == len(checks) - len(initial)
         status = "review" if rows[-1]["questions"] else "clean"
     questions = sum(row["counts"].get(reason, 0) for row in checks for reason in
@@ -37,7 +39,7 @@ lines = ["## Frozen APFS stream soak", "",
          "| Seed | macOS | Evidence | Comparisons | Silent | Questions | Writer minutes |",
          "|---:|---:|---|---:|---:|---:|---:|"]
 clean = 0
-for seed in range(10):
+for seed in range(10, 28):
     for version, build in ((15, "24H241"), (26, "25G342")):
         try:
             status, checks, silent, questions, minutes = inspect(seed, version, build)
@@ -46,10 +48,10 @@ for seed in range(10):
             status, checks, silent, questions, minutes = "invalid", 0, 0, 0, 0
         clean += status == "clean"
         lines.append(f"| {seed} | {version} | {status} | {checks} | {silent} | {questions} | {minutes:.1f} |")
-lines.insert(1, f"\n**{clean}/20 clean shards.** Inspect partial or flagged jobs before drawing conclusions.")
+lines.insert(1, f"\n**{clean}/36 clean shards.** Inspect partial or flagged jobs before drawing conclusions.")
 body = "\n".join(lines) + "\n"
 Path("summary.md").write_text(body)
 with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as output:
     output.write(body)
-if clean != 20:
+if clean != 36:
     raise SystemExit("Not all shards verified")

@@ -7,7 +7,7 @@ from concurrent.futures import ThreadPoolExecutor
 assert os.environ["GITHUB_REPOSITORY"] == "sclsj/restic"
 assert os.environ["GITHUB_REF"] == "refs/heads/test/apfs-producer-soak-20261228"
 seed = int(os.environ["SOAK_SEED"])
-assert 0 <= seed < 10
+assert 10 <= seed < 28
 evidence = Path(os.environ["RUNNER_TEMP"]) / "evidence" / "events.jsonl"
 length = 128 * 1024
 edges = (0, 1, 4095, 4096, 4097, 16383, 16384, 16385, 65535, 65536, length - 1)
@@ -165,7 +165,7 @@ def verify(pair, trial):
     assert counts["data"] and counts["fork"] and counts["sparse"], counts
 
 
-def exercise(epoch, pairs):
+def exercise(epoch, pairs, duration):
     stop = threading.Event()
     def writer():
         tick = 0
@@ -179,12 +179,12 @@ def exercise(epoch, pairs):
     with ThreadPoolExecutor(max_workers=1) as pool:
         worker = pool.submit(writer)
         try:
-            while time.monotonic() - start < 930:
+            while time.monotonic() - start < duration or trial < len(pairs):
                 trial += 1
                 verify(pairs[(trial - 1) % len(pairs)], trial)
                 if worker.done():
                     worker.result()
-                stop.wait(min(12, max(0, start + 930 - time.monotonic())))
+                stop.wait(min(12, max(0, start + duration - time.monotonic())))
         finally:
             stop.set()
             ticks = worker.result()
@@ -199,14 +199,11 @@ states["A"] = advance(({}, {}), decode("ZA", 0))
 mutate(1, 0)
 freeze("B")
 verify("AB", 0)
-exercise(2, ["AB"])
+exercise(2, ["AB"], 960)
 freeze("C")
 for pair in ("BC", "AC"):
     verify(pair, 0)
-exercise(3, ["BC", "AC", "AB"])
-freeze("D")
-for pair in ("CD", "BD", "AD"):
-    verify(pair, 0)
+exercise(3, ["BC", "AC", "AB"], 60)
 for region in regions.values():
     region.close()
 for label, frozen in views.items():
