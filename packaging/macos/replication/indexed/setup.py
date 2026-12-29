@@ -101,3 +101,27 @@ else:
     for j in range(32):
         (quiet/str(j)).write_bytes(bytes([i,j]))
 prev = snapshot()""")
+
+# The worker must finish its repository check and close the final borrowed
+# source before we retire the penultimate and final snapshots. Recheck the
+# exact job-owned identity after every transient diskutil refusal.
+change("rolling.py",'''        subprocess.run(["/usr/sbin/diskutil","apfs","deleteSnapshot",device,"-uuid",rid],check=True)
+        assert rid not in inventory(device)''','''        for delay in (0,1,2,4,8,16):
+            time.sleep(delay)
+            assert info()["VolumeUUID"]==source_info["VolumeUUID"] and rid not in pins
+            current=inventory(device).get(rid)
+            if current is None:break
+            assert current["SnapshotName"]==row["SnapshotName"]==endpoint["SnapshotName"]
+            assert current["SnapshotXID"]==row["SnapshotXID"]
+            result=subprocess.run(["/usr/sbin/diskutil","apfs","deleteSnapshot",device,"-uuid",rid],capture_output=True,text=True)
+            if result.returncode==0:break
+            if "-69529" not in result.stdout+result.stderr:result.check_returncode()
+            print("RETIRE_BUSY",device,row["SnapshotXID"],delay,flush=True)
+        assert rid not in inventory(device),("unretired job snapshot",device,rid)''')
+if scenario in ("growth","sparse","continuity"):
+    change("rolling.py","    retire(prev)\n    prev",'''    if label==labels[-1]:
+        pending_retire=prev
+    else:
+        retire(prev)
+    prev''')
+    change("rolling.py","assert proc.wait() == 0\nretire(prev)","assert proc.wait() == 0\nretire(pending_retire)\nretire(prev)")

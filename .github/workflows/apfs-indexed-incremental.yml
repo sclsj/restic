@@ -41,8 +41,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15, macos-26]
-        scenario: ${{ fromJSON(contains(github.event.head_commit.message, '[indexed-large]') && '["sparse","growth"]' || contains(github.event.head_commit.message, '[indexed-short]') && '["mutation","pressure"]' || '["mutation","pressure","continuity","sparse","growth"]') }}
+        os: ${{ fromJSON(contains(github.event.head_commit.message, '[only-26]') && '["macos-26"]' || contains(github.event.head_commit.message, '[only-15]') && '["macos-15"]' || '["macos-15","macos-26"]') }}
+        scenario: ${{ fromJSON(contains(github.event.head_commit.message, '[indexed-sparse]') && '["sparse"]' || contains(github.event.head_commit.message, '[indexed-growth]') && '["growth"]' || contains(github.event.head_commit.message, '[indexed-large]') && '["sparse","growth"]' || contains(github.event.head_commit.message, '[indexed-short]') && '["mutation","pressure"]' || '["mutation","pressure","continuity","sparse","growth"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 360
     env:
