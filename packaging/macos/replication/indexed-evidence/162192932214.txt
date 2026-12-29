@@ -1,0 +1,65 @@
+ProductVersion:		15.8.3
+BuildVersion:		24H241
+SNAPSHOT 7962 seconds 6.895
+SNAPSHOT 8011 seconds 10.536
+SNAPSHOT 8043 seconds 9.322
+REAL_MAPPED_CHANGES data=12 forks=12 outside=1
+REAL_MAPPED_CHANGES data=12 forks=12 outside=1
+RESOURCE phase=A mode=seed step=archive ms=408.565 cpu_ms=352.571 read_B=8790016 write_B=397312 rss_B=88031232 driver_read_B=9199616 driver_write_B=1548288
+WORKLOAD mode=seed phase=A ms=408.557 cpu_ms=354.115 allocated=148255824 opens=1153 reads=1115 logical=5945589 new_data=92149 blobs=1044 puts=4 sent=212641 gets=38 received=79577 clone_hits=0 clone_bytes=0 ref_hits=0 ref_misses=0 disk=229376
+SEALED phase=A bytes=524288 postings=1231 audited=1153 watches=0 dirs=37 files=1115 reused_dirs=0 reused_leaves=0
+RESOURCE phase=A mode=seed step=including_index ms=469.434 cpu_ms=365.142 read_B=9003008 write_B=942080 rss_B=88260608 driver_read_B=9441280 driver_write_B=2940928
+RESOURCE phase=B mode=indexed step=recover ms=1.616 cpu_ms=0.765 read_B=0 write_B=524288 rss_B=90603520 driver_read_B=0 driver_write_B=524288
+RESOURCE phase=B mode=indexed step=discovery ms=245.521 cpu_ms=37.517 read_B=4550656 write_B=0 rss_B=98254848 driver_read_B=4804608 driver_write_B=0
+RESOURCE phase=B mode=indexed step=plan ms=0.203 cpu_ms=0.215 read_B=0 write_B=0 rss_B=98385920 driver_read_B=126976 driver_write_B=0
+RESOURCE phase=B mode=indexed step=archive ms=287.014 cpu_ms=292.957 read_B=3641344 write_B=61440 rss_B=156762112 driver_read_B=4231168 driver_write_B=1159168
+HELD mode=indexed phase=B ms=286.987 cpu_ms=300.632 opens=97 reads=91 puts=3 sent=27186 gets=14 received=36142
+PENDING phase=B tree=d4ef671a5bd4046d43139b85b30afe71a343b1cf76a9d5a36edf55748f43d1f2 published=1 ids=160 stream_B=4419522 marked=94 fallback=false
+RESOURCE phase=B mode=forced step=archive ms=316.084 cpu_ms=396.203 read_B=4280320 write_B=65536 rss_B=185565184 driver_read_B=4644864 driver_write_B=1789952
+WORKLOAD mode=forced phase=B ms=316.076 cpu_ms=402.168 allocated=156479944 opens=1154 reads=1116 logical=6084877 new_data=11223 blobs=37 puts=4 sent=27616 gets=36 received=78193 clone_hits=0 clone_bytes=0 ref_hits=0 ref_misses=0 disk=266240
+RESTORE forced entries 1153 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+DARWIN_METADATA_OK 1154 entries including root, ACLs, flags, birth_ns and mtime_ns
+RESOURCE phase=B mode=indexed step=publication ms=7.143 cpu_ms=1.502 read_B=0 write_B=4096 rss_B=185581568 driver_read_B=16384 driver_write_B=1200128
+RESTORE indexed entries 1153 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+DARWIN_METADATA_OK 1154 entries including root, ACLs, flags, birth_ns and mtime_ns
+SEALED phase=B bytes=524288 postings=50 audited=130 watches=41 dirs=5 files=91 reused_dirs=32 reused_leaves=1
+RESOURCE phase=B mode=indexed step=commit ms=46.207 cpu_ms=5.071 read_B=0 write_B=151552 rss_B=185630720 driver_read_B=12288 driver_write_B=1720320
+RESOURCE phase=B mode=walk step=archive ms=190.399 cpu_ms=189.594 read_B=81920 write_B=65536 rss_B=189218816 driver_read_B=110592 driver_write_B=4964352
+WORKLOAD mode=walk phase=B ms=190.392 cpu_ms=191.430 allocated=132921312 opens=1154 reads=66 logical=6084877 new_data=11223 blobs=37 puts=4 sent=27598 gets=36 received=78193 clone_hits=0 clone_bytes=0 ref_hits=0 ref_misses=0 disk=266240
+RESTORE walk entries 1153 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+DARWIN_METADATA_OK 1154 entries including root, ACLs, flags, birth_ns and mtime_ns
+RESOURCE phase=B mode=native step=discovery ms=235.352 cpu_ms=20.313 read_B=0 write_B=0 rss_B=189300736 driver_read_B=409600 driver_write_B=720896
+RESOURCE phase=B mode=native step=archive ms=190.959 cpu_ms=189.797 read_B=81920 write_B=65536 rss_B=191102976 driver_read_B=139264 driver_write_B=1994752
+WORKLOAD mode=native phase=B ms=190.948 cpu_ms=192.534 allocated=141414184 opens=1154 reads=90 logical=6084877 new_data=11223 blobs=37 puts=4 sent=27602 gets=36 received=78193 clone_hits=0 clone_bytes=0 ref_hits=0 ref_misses=0 disk=266240
+RESTORE native entries 1153 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+DARWIN_METADATA_OK 1154 entries including root, ACLs, flags, birth_ns and mtime_ns
+BLIND_AUDIT phase=B native_stat_silent=8 direct_id=2 planned=8
+CHAIN phase=B tree=d4ef671a5bd4046d43139b85b30afe71a343b1cf76a9d5a36edf55748f43d1f2 modes=4
+RESOURCE phase=C mode=indexed step=recover ms=1.452 cpu_ms=0.785 read_B=0 write_B=524288 rss_B=191217664 driver_read_B=0 driver_write_B=524288
+RESOURCE phase=C mode=indexed step=discovery ms=223.001 cpu_ms=33.538 read_B=3485696 write_B=0 rss_B=191234048 driver_read_B=3485696 driver_write_B=0
+RESOURCE phase=C mode=indexed step=plan ms=0.097 cpu_ms=0.099 read_B=0 write_B=0 rss_B=191299584 driver_read_B=0 driver_write_B=0
+RESOURCE phase=C mode=indexed step=archive ms=329.005 cpu_ms=300.900 read_B=4710400 write_B=61440 rss_B=223379456 driver_read_B=4972544 driver_write_B=1642496
+HELD mode=indexed phase=C ms=328.992 cpu_ms=303.503 opens=97 reads=91 puts=3 sent=27079 gets=14 received=38966
+PENDING phase=C tree=c584d90d53c94358aa13dc92712a6fc6976736bdf5b6fc23fdcd6f6d7793d352 published=2 ids=159 stream_B=3505026 marked=108 fallback=false
+RESOURCE phase=C mode=forced step=archive ms=263.302 cpu_ms=301.018 read_B=4427776 write_B=65536 rss_B=230359040 driver_read_B=4481024 driver_write_B=1155072
+WORKLOAD mode=forced phase=C ms=263.295 cpu_ms=303.024 allocated=159532672 opens=1155 reads=1117 logical=6215973 new_data=11637 blobs=33 puts=4 sent=27488 gets=36 received=79740 clone_hits=0 clone_bytes=0 ref_hits=0 ref_misses=0 disk=303104
+RESTORE forced entries 1154 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+DARWIN_METADATA_OK 1155 entries including root, ACLs, flags, birth_ns and mtime_ns
+RESOURCE phase=C mode=indexed step=publication ms=7.660 cpu_ms=1.371 read_B=0 write_B=4096 rss_B=230359040 driver_read_B=0 driver_write_B=978944
+RESTORE indexed entries 1154 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+DARWIN_METADATA_OK 1155 entries including root, ACLs, flags, birth_ns and mtime_ns
+SEALED phase=C bytes=524288 postings=3 audited=131 watches=41 dirs=5 files=91 reused_dirs=32 reused_leaves=2
+RESOURCE phase=C mode=indexed step=commit ms=39.258 cpu_ms=3.285 read_B=0 write_B=151552 rss_B=230375424 driver_read_B=20480 driver_write_B=1490944
+RESOURCE phase=C mode=walk step=archive ms=194.712 cpu_ms=191.196 read_B=98304 write_B=65536 rss_B=230670336 driver_read_B=143360 driver_write_B=1388544
+WORKLOAD mode=walk phase=C ms=194.703 cpu_ms=193.848 allocated=151957600 opens=1155 reads=66 logical=6215973 new_data=11637 blobs=33 puts=4 sent=27491 gets=36 received=79740 clone_hits=0 clone_bytes=0 ref_hits=0 ref_misses=0 disk=303104
+RESTORE walk entries 1154 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+DARWIN_METADATA_OK 1155 entries including root, ACLs, flags, birth_ns and mtime_ns
+RESOURCE phase=C mode=native step=discovery ms=246.036 cpu_ms=19.010 read_B=0 write_B=0 rss_B=230703104 driver_read_B=253952 driver_write_B=229376
+RESOURCE phase=C mode=native step=archive ms=210.243 cpu_ms=217.636 read_B=98304 write_B=65536 rss_B=233324544 driver_read_B=163840 driver_write_B=1449984
+WORKLOAD mode=native phase=C ms=210.237 cpu_ms=220.132 allocated=144132432 opens=1155 reads=90 logical=6215973 new_data=11637 blobs=33 puts=4 sent=27503 gets=36 received=79740 clone_hits=0 clone_bytes=0 ref_hits=0 ref_misses=0 disk=303104
+RESTORE native entries 1154 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+DARWIN_METADATA_OK 1155 entries including root, ACLs, flags, birth_ns and mtime_ns
+BLIND_AUDIT phase=C native_stat_silent=8 direct_id=2 planned=8
+CHAIN phase=C tree=c584d90d53c94358aa13dc92712a6fc6976736bdf5b6fc23fdcd6f6d7793d352 modes=4
+CHAIN_OK
+ROLLING_VERIFIED steps=2 restores=8 candidate=86a3418b076bc08610130f7eb5f802290f13ea35

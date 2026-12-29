@@ -1,0 +1,27 @@
+name: Verify independent indexed evidence
+on:
+  push:
+    branches: [test/apfs-replication-coverage-20261227]
+    paths:
+      - .github/workflows/apfs-indexed-evidence.yml
+      - 'packaging/macos/replication/indexed-evidence/**'
+permissions:
+  contents: read
+jobs:
+  evidence:
+    if: github.repository == 'sclsj/restic' && github.ref == 'refs/heads/test/apfs-replication-coverage-20261227'
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify retained results and recompute stage sums
+        run: |
+          set -euo pipefail
+          python3 packaging/macos/replication/indexed-evidence/check.py | tee "$RUNNER_TEMP/stages.txt"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: indexed-evidence-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/stages.txt
