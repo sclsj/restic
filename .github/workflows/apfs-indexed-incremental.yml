@@ -8,6 +8,8 @@ on:
       - 'internal/archiver/indexed_replication*.go'
       - 'internal/apfs/indexed_replication*.go'
       - internal/archiver/archiver.go
+      - internal/archiver/indexed_ranges*.go
+      - internal/archiver/file_saver.go
       - internal/apfs/replication.go
 permissions:
   contents: read
@@ -65,7 +67,7 @@ jobs:
       fail-fast: false
       matrix:
         os: ${{ fromJSON(contains(github.event.head_commit.message, '[only-26]') && '["macos-26"]' || contains(github.event.head_commit.message, '[only-15]') && '["macos-15"]' || '["macos-15","macos-26"]') }}
-        scenario: ${{ fromJSON(contains(github.event.head_commit.message, '[indexed-sparse]') && '["sparse"]' || contains(github.event.head_commit.message, '[indexed-growth]') && '["growth"]' || contains(github.event.head_commit.message, '[indexed-large]') && '["sparse","growth"]' || contains(github.event.head_commit.message, '[indexed-short]') && '["mutation","pressure"]' || '["mutation","pressure","continuity","sparse","growth"]') }}
+        scenario: ${{ fromJSON(contains(github.event.head_commit.message, '[ranges]') && '["ranges"]' || contains(github.event.head_commit.message, '[indexed-sparse]') && '["sparse"]' || contains(github.event.head_commit.message, '[indexed-growth]') && '["growth"]' || contains(github.event.head_commit.message, '[indexed-large]') && '["sparse","growth"]' || contains(github.event.head_commit.message, '[indexed-short]') && '["mutation","pressure"]' || '["mutation","pressure","continuity","sparse","growth"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 360
     env:
@@ -107,6 +109,10 @@ jobs:
             grep -q '^UNSUPPORTED name-exchange ' "$log"
             grep -q '^COUNTS 723 applied 722 sampled_paths 0 ' "$log"
             test "$(grep -c '^WITNESSES .*verified 71 changed 71 silent_changed 26 ' "$log")" -eq 4
+          elif [[ "$INDEX_CASE" == ranges ]]; then
+            grep -q '^BASE_STABLE early_hash=true after_write=true after_restore=true' "$log"
+            test "$(grep -c '^RANGES mode=' "$log")" -eq 2
+            grep -q '^CHAIN phase=B .* modes=6' "$log"
           elif [[ "$INDEX_CASE" == pressure ]]; then
             test "$(grep -c '^REAL_MAPPED_CHANGES data=12 forks=12 outside=1' "$log")" -eq 2
           elif [[ "$INDEX_CASE" == sparse || "$INDEX_CASE" == growth ]]; then

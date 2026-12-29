@@ -23,6 +23,7 @@ import (
 // A non-nil parent always returns an UNPUBLISHED tree, even on a quiet delta.
 type indexedPass struct {
 	tx *bolt.Tx
+	ranges *indexedRanges
 	parent *data.Snapshot
 	root string
 	marked map[string]bool

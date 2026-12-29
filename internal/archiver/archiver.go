@@ -710,6 +710,9 @@ func (arch *Archiver) save(ctx context.Context, snPath, target string, previous 
 			return filterError(err)
 		}
 
+		if p := arch.Options.indexed; p != nil && p.parent != nil && p.ranges != nil {
+			meta = p.ranges.wrap(arch, target, meta, previous, fi)
+		}
 		closeFile = false
 
 		// Save will close the file, we don't need to do that

@@ -103,7 +103,36 @@ func TestShadowChain(t *testing.T){
   meter.end(label,"indexed","plan")
   cur:=apfs.NewSnapshotFS(fs.NewLocal(),b)
   cur.CollectOwners=true
+  type extraTrial struct{
+   name string
+   repo *repository.Repository
+   backend *workloadBackend
+   sn *data.Snapshot
+  }
+  var extras []extraTrial
+  rangeStats:=func(mode string,x *indexedRanges){
+   fmt.Printf("RANGES mode=%s considered=%d unsupported=%d small_or_new=%d reused_B=%d hashed_B=%d rechunked_B=%d\n",mode,x.considered.Load(),x.unsupported.Load(),x.skipped.Load(),x.reused.Load(),x.hashed.Load(),x.rechunked.Load())
+   if x.reused.Load()==0 || x.verify && x.hashed.Load()!=x.reused.Load(){t.Fatal("range reuse not exercised")}
+  }
+  if os.Getenv("INDEX_RANGES")=="1"{
+   if seed.flushes<1{t.Fatal("expected multiple staging batches")}
+   fmt.Println("BATCH_ROLLOVERS",seed.flushes)
+   for _,mode:=range []string{"physical","whole"}{
+    rr,rb:=growthFork(t,storage)
+    scratch,e:=store.Recover(bindingFor(t,r,a,parent));workloadOK(t,e)
+    cache,txn:=open(scratch)
+    trial,e:=prepareIndexed(ctx,txn,"/src",parent,delta);workloadOK(t,e)
+    if mode=="physical"{trial.ranges=&indexedRanges{old:apfs.NewSnapshotFS(fs.NewLocal(),a)}}
+    sn,_:=measuredRun(t,rr,rb,parent,Options{APFSSparse:true,ForceReadFiles:true,indexed:trial},mode,label,matrixSource{cur,false})
+    if sn.ID()!=nil||sn.Tree==nil||countPublished(t,rr)!=before{t.Fatal("unverified range proposal escaped")}
+    if trial.ranges!=nil{rangeStats(mode,trial.ranges)}
+    workloadOK(t,trial.tx.Rollback());workloadOK(t,cache.Close());workloadOK(t,os.Remove(scratch))
+    extras=append(extras,extraTrial{mode,rr,rb,sn})
+   }
+   pass.ranges=&indexedRanges{old:apfs.NewSnapshotFS(fs.NewLocal(),a),verify:true}
+  }
   pending,_:=measuredRun(t,r,storage,parent,Options{ForceReadFiles:true,APFSSparse:true,indexed:pass},"indexed",label,matrixSource{cur,false})
+  if pass.ranges!=nil{rangeStats("verified",pass.ranges)}
   if pending.ID()!=nil||pending.Tree==nil||countPublished(t,r)!=before{t.Fatal("proposal escaped")}
   fmt.Printf("PENDING phase=%s tree=%s published=%d ids=%d stream_B=%d marked=%d fallback=false\n",label,pending.Tree.String(),before,delta.Count(),delta.Bytes,len(pass.marked))
   // A new view has neither owner sampling nor the proposal's change plan.
@@ -113,7 +142,18 @@ func TestShadowChain(t *testing.T){
    bad,diff,_:=compareMatrixTrees(t,forced,r,*oracle.Tree,*pending.Tree)
    t.Fatalf("natural counterexample withheld at %s differences=%d sample=%.600s",label,diff,fmt.Sprint(bad))
   }
+  for _,x:=range extras{
+   if *x.sn.Tree!=*oracle.Tree{t.Fatalf("range proposal %s mismatch withheld",x.name)}
+  }
   matrixRestore(t,fb.root,oracle,b,"forced")
+  for _,x:=range extras{
+   workloadOK(t,a.ValidateSource(ctx));workloadOK(t,b.ValidateSource(ctx))
+   id,e:=data.SaveSnapshot(ctx,x.repo,x.sn);workloadOK(t,e)
+   pub,e:=data.LoadSnapshot(ctx,x.repo,id);workloadOK(t,e)
+   if pub.Parent==nil||*pub.Parent!=*parent.ID()||*pub.Tree!=*oracle.Tree{t.Fatal("wrong range publication")}
+   matrixRestore(t,x.backend.root,pub,b,x.name)
+   repository.TestCheckRepo(t,x.repo)
+  }
   workloadOK(t,a.ValidateSource(ctx))
   workloadOK(t,b.ValidateSource(ctx))
   meter=repStart()
@@ -164,10 +204,10 @@ func TestShadowChain(t *testing.T){
    return nil
   }))
   fmt.Printf("BLIND_AUDIT phase=%s native_stat_silent=%d direct_id=%d planned=%d\n",label,silent,posted,marked)
-  if labels=="B"&&silent<26{t.Fatal("fewer than 26 independently measured silent writes")}
+  if labels=="B"&&os.Getenv("INDEX_RANGES")==""&&silent<26{t.Fatal("fewer than 26 independently measured silent writes")}
   }
   repository.TestCheckRepo(t,forced)
-  fmt.Printf("CHAIN phase=%s tree=%s modes=4\n",label,next.Tree.String())
+  fmt.Printf("CHAIN phase=%s tree=%s modes=%d\n",label,next.Tree.String(),4+len(extras))
   workloadOK(t,a.Cleanup())
   a,parent=b,next
   fmt.Println("ADVANCED",label)

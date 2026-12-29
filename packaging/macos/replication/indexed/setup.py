@@ -4,8 +4,8 @@ import os
 assert os.environ["RUNNER_ENVIRONMENT"]=="github-hosted" and os.environ["GITHUB_REF"]=="refs/heads/test/apfs-replication-coverage-20261227"
 lab=Path("candidate/packaging/macos/replication")
 scenario=os.environ["INDEX_CASE"]
-assert scenario in ("mutation","continuity","pressure","sparse","growth")
-n=1 if scenario=="mutation" else 2 if scenario in ("pressure","sparse") else 3 if scenario=="growth" else 6
+assert scenario in ("mutation","continuity","pressure","sparse","growth","ranges")
+n=1 if scenario in ("mutation","ranges") else 2 if scenario in ("pressure","sparse") else 3 if scenario=="growth" else 6
 
 def change(file,old,new):
     p=lab/file
@@ -83,6 +83,74 @@ prev=snapshot()
     change("sparse.py",'print("SPARSE_VERIFIED",','''if os.environ.get("INDEX_LARGE")=="growth":
     assert files==10 and logical>35<<30
 print("SPARSE_VERIFIED",''')
+elif scenario=="ranges":
+    p=lab/"rolling.py"
+    src=p.read_text()
+    init=r'''import hashlib
+os.environ["INDEX_RANGES"]="1"
+root=Path("src")
+root.mkdir()
+for i in range(96):
+    d=root/f"quiet-{i:03}"
+    d.mkdir()
+    for j in range(96):
+        (d/f"file-{j:03}").write_bytes(bytes([i,j]))
+def dense(name,mib):
+    dest=root/name
+    with dest.open("wb") as out:
+        for j in range(mib):
+            out.write(hashlib.shake_256(f"{name}/{j}".encode()).digest(1<<20))
+    return dest
+grow=dense("append",48)
+edit=dense("rewrite",48)
+mapped=dense("mapping",32)
+with mapped.open("r+b",buffering=0) as f:
+    region=mmap.mmap(f.fileno(),0,access=mmap.ACCESS_WRITE,trackfd=False)
+region[1]^=1
+region.flush()
+clone=root/"split"
+assert libc.clonefile(os.fsencode(edit),os.fsencode(clone),0)==0
+os.link(clone,root/"alias")
+short=dense("shorten",20)
+hole=dense("hole",8)
+sub=root/"Mixed"
+sub.mkdir()
+os.link(mapped,sub/"caf\u00e9")
+prev=snapshot()
+def original():
+    f=pins[prev["SnapshotUUID"]][1]/mapped.absolute().relative_to(volume)
+    return hashlib.sha256(f.read_bytes()).digest()
+baseline=original()
+'''
+    drive=r'''# The ordinary backup has already sealed A before these mutations.
+import fcntl,struct
+with grow.open("ab") as f:f.write(b"tail"*12345)
+with edit.open("r+b",buffering=0) as f:
+    for pos in (1048575,8<<20,(33<<20)+1):
+        assert os.pwrite(f.fileno(),b"abcdef",pos)==6
+with clone.open("r+b",buffering=0) as f:
+    assert os.pwrite(f.fileno(),b"delta",17<<20)==5
+os.truncate(short,(13<<20)+997)
+with hole.open("r+b") as f:fcntl.fcntl(f,99,struct.pack("=IIqq",0,0,2<<20,1<<20))
+region[(23<<20)-1:(23<<20)+3]=b"test"
+(sub/"caf\u00e9").rename(sub/"cafe\u0301")
+sub.rename(root/"MIXED")
+point=snapshot()
+assert original()==baseline
+deliver("B",point)
+assert original()==baseline
+region.close()
+print("BASE_STABLE early_hash=true after_write=true after_restore=true",flush=True)
+pending_retire=prev
+prev=point
+'''
+    src=src[:src.index('root = Path("src")')]+init+src[src.index("proc = subprocess.Popen"):src.index("assert libc.removexattr")]+drive+src[src.index("proc.stdin.close()"):src.rindex("db.close()")]
+    p.write_text(src.replace("assert proc.wait() == 0\nretire(prev)","assert proc.wait() == 0\nretire(pending_retire)\nretire(prev)"))
+    change("verify.py",'unicodedata.normalize("NFC",str(p.relative_to(root)))','str(p.relative_to(root))')
+    change("verify.py",'"replication","combined"','"replication","combined","physical","whole"')
+    change("shadow.sh","^DARWIN_METADATA_OK ' \"$out/result.log\")\" -eq \"$((expected * 4))\"","^DARWIN_METADATA_OK ' \"$out/result.log\")\" -eq \"$((expected * 6))\"")
+    change("shadow.sh","versus_forced 0 ' \"$out/result.log\")\" -eq \"$((expected * 4))\"","versus_forced 0 ' \"$out/result.log\")\" -eq \"$((expected * 6))\"")
+    change("rolling.sh","steps=1 restores=4","steps=1 restores=6")
 elif scenario=="pressure":
     p=lab/"rolling.py"
     src=p.read_text()
