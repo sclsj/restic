@@ -7,6 +7,11 @@ def doc_id(p):
     return doc if n==28 and mask&0x100000 else None
 def swap(x,y):
     assert lib.renamex_np(os.fsencode(x),os.fsencode(y),2)==0,c.get_errno()
+sizes=(1,3790,3803,65536)
+for i,n in enumerate(sizes):
+    q=root/f"attr-{i}"
+    q.write_bytes(b"attr")
+    xattr(q,b"org.restic.stress",b"A"*n)
 def documents(base):
     return [(p.name,p.lstat().st_ino,doc_id(p),p.lstat().st_flags) for p in sorted(base.glob("doc*"))]
 for sub in ("one","two"):
@@ -28,6 +33,7 @@ old[100]^=1
 old.flush()
 print("LIVE_DOCS A",documents(root))
 a=take("A")
+for i,n in enumerate(reversed(sizes)):xattr(root/f"attr-{i}",b"org.restic.stress",b"B"*n)
 swap(root/"one",root/"two")
 swap(root/"doc0",root/"doc1")
 (root/"doc2").rename(root/"doc2-moved")
@@ -47,6 +53,7 @@ b=take("B")
 old[39999]^=4
 old.flush()
 old.close()
+for i,n in enumerate(sizes):xattr(root/f"attr-{i}",b"org.restic.stress",b"C"*n)
 (root/"doc2-moved").rename(root/"doc2")
 (root/"doc1").unlink()
 (root/"doc3").rename(root/"doc1")
