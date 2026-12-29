@@ -1,5 +1,7 @@
 # Indexed replication with the APFS producer as a trusted source
 
+**Decision on 29 December 2026.** Keep independent publication experimental. The candidate saves and reloads before forced verification and uses no native or FSEvents hints. Across completed hosted trials, 40 selective transitions and 12 full recoveries produced 206 matching restores across all methods. The latest plan-checking revision accounts for 20 selective transitions, two recoveries and 88 restores. Earlier revisions, repetitions and full recoveries are identified below. No completed 24-transition real APFS chain or Monterey result is claimed.
+
 The experimental branch now treats the supported private Apple producer as an operating system dependency. The question for each admitted case is whether we honor the semantics of the records and reconstruct the selected frozen state. A separate proof that macOS has no bugs is not a release requirement. An observed disagreement still blocks that case until explained and corrected.
 
 The new path runs only in disposable synthetic repositories. The existing guarded CLI and its defaults have not changed. The [earlier full-profile timings](apfs-indexed-bounds-and-ranges.md) measured a different version that held the result until forced verification. They cannot be reported as timings for this revision.
@@ -80,9 +82,32 @@ The [new four-method trials](https://github.com/sclsj/restic/actions/runs/525322
 
 The retained logs include synthetic measurements for the latest small suite. The [checker](../packaging/macos/replication/standalone-evidence/check.py) sums nonoverlapping stages for walk, native, indexed and forced in that order. The indexed sum covers mapping recovery, acquisition, planning, archiving with pre-use checks, publication with reload, and sealing. The native sum includes acquisition. Fixture creation, shared endpoint preparation, repository cloning, deliberate rejection probes and verification are outside these sums. All modes share a process, so RSS is a cumulative high-water mark. I/O counters are per process or whole driver as labeled. Backend counts on HELD lines measure the archive stage, excluding later publication. See the [meter](../packaging/macos/replication/measure.go.txt). No result from the damage workload contributes to the speed comparison.
 
+### Full mapping inventories after publication
+
+[Both corrected six-transition audit jobs](https://github.com/sclsj/restic/actions/runs/52537942562) completed on [15](../packaging/macos/replication/standalone-evidence/162547957811.txt) and [26](../packaging/macos/replication/standalone-evidence/162547957288.txt). They started from an ordinary seed and reused a rolling index under real APFS changes. All 12 incremental publications were selective, including the two intentionally quiet steps. All 48 restores and the final repository checks passed. The [first audit run](https://github.com/sclsj/restic/actions/runs/52536074903) completed the verification stage on both builds but its final upload tried to open a root-owned JSON file. That run is excluded from the totals. The corrected workflow uploads only named log files.
+
+For each phase the [audit](../packaging/macos/replication/map-audit/oracle.go.txt) reopens an authenticated copy of the just-published mapping, enumerates every entry of the separate forced tree, and compares that entry with the pinned source and index. It checks the exact name, inode, directory tag, file stream association, reverse stream posting, alias consistency and required watches. Each OS contributed 6,618 entry checks, including 6,210 regular-name observations, 16 additional alias observations, 12 cases where the file and stream IDs differed and 404 required watches. Counts are per entry and generation. They can refer to the same path many times. Reading the frozen file's stream ID uses the same OS sampler as the seed. The earlier [independent wire comparisons](apfs-indexed-bounds-and-ranges.md) test that interpretation separately.
+
+The [extra negative control](../packaging/macos/replication/map-audit/setup.py) reopens the previous seal on a second working copy. It checks that the entire plan matches, removes a real watch from that copy's plan, requires rejection, rolls back and verifies that the previous completion marker survived. This fault affected neither the producer nor the candidate used for publication. All 12 rejected copies were detected. The full inventory runs **after** publication in CI and has no role in normal selection.
+
+### Latest small-workload timings
+
+These are sums of measured stages in milliseconds, rounded to the nearest millisecond. Inputs were the same frozen pair and baseline per row. The indexed backup ran first. The other modes may benefit from warmer caches, and the sample size does not support a throughput projection.
+
+| Build and workload | Guarded walk | Guarded native | Indexed | Forced |
+|---|---:|---:|---:|---:|
+| 24H241 mutation | 249 | 591 | 1,112 | 330 |
+| 25G342 mutation | 219 | 427 | 968 | 201 |
+| 24H241 pressure B | 217 | 633 | 919 | 306 |
+| 24H241 pressure C | 307 | 640 | 871 | 396 |
+| 25G342 pressure B | 199 | 458 | 805 | 250 |
+| 25G342 pressure C | 264 | 578 | 695 | 266 |
+
+All six small comparisons favored another method on elapsed time. For pressure B on 25G342, discovery cost 301 ms, the archive 345 ms, and publication plus sealing another 158 ms. The selector reduced file reads but could not recover those fixed costs. A release decision needs matched measurements of this implementation on large and warm sources, especially where xattrs scatter watches through the tree.
+
 ## Reproduction
 
-The [independent workflow](../.github/workflows/apfs-indexed-incremental.yml) runs only on the research branch. A push touching a listed path and carrying `[standalone]` runs the small suite. Commands, pinned fixture revision and job limits are in the workflow. Run only on disposable GitHub-hosted runners. The [evidence check](../packaging/macos/replication/standalone-evidence/check.py) verifies retained reduced log lines by numeric Actions job ID, including the order of publication, subsequent forced run, tree checks and restores. No raw stream is included.
+The [independent workflow](../.github/workflows/apfs-indexed-incremental.yml) runs only on the research branch. A push touching a listed path and carrying `[standalone]` runs the small suite. Commands, pinned fixture revision and job limits are in the workflow. Run only on disposable GitHub-hosted runners. Use `[standalone] [recovery-only]` for additional failure and boundary fixtures and `[standalone] [retire-parent]` for real seed loss. The [mapping audit](../.github/workflows/apfs-indexed-map-audit.yml) runs on changes to its own workflow or fixture. The [cross-platform contract](../.github/workflows/apfs-replication-contract.yml) is separate. The [evidence check](../packaging/macos/replication/standalone-evidence/check.py) verifies retained reduced log lines by numeric Actions job ID, including the order of publication, subsequent forced run, tree checks and restores. No raw stream is included.
 
 ## Remaining limits
 

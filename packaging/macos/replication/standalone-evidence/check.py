@@ -200,3 +200,17 @@ def verify_cycle(job, transitions, complete):
     return build
 
 assert {verify_cycle(162524584553,6,False),verify_cycle(162524584135,9,False)}==builds
+
+audited_jobs=[162547957811,162547957288]
+assert {verify_cycle(job,6,True) for job in audited_jobs}==builds
+for job in audited_jobs:
+    maps=[dict(pair.split("=",1) for pair in line.split()[1:]) for line in read(job) if line.startswith("MAPPING_VERIFIED ")]
+    assert sum(int(row["entries"]) for row in maps)==6618
+    assert sum(int(row["regular"]) for row in maps)==6210
+    assert sum(int(row["aliases"]) for row in maps)==16
+    assert sum(int(row["split"]) for row in maps)==12
+    assert sum(int(row["watches"]) for row in maps)==404
+    counts["selective"]+=6
+    counts["restores"]+=24
+print("COMPLETED_MAC_TRIALS",dict(counts))
+assert counts==Counter(selective=40,restores=206,rebuild=12)
