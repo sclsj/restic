@@ -28,6 +28,10 @@ src=src.replace('class Catalog:', '''def wire_acl(raw):
     fn=lib.acl_copy_int if endian==">" else lib.acl_copy_int_native
     fn.argtypes=[c.c_void_p]
     fn.restype=c.c_void_p
+    lib.acl_to_text.argtypes=[c.c_void_p,c.c_void_p]
+    lib.acl_to_text.restype=c.c_void_p
+    lib.acl_free.argtypes=[c.c_void_p]
+    lib.acl_free.restype=c.c_int
     acl=fn(c.create_string_buffer(raw))
     assert acl
     try:
