@@ -130,3 +130,14 @@ def account(job,total):
     print("BEFORE_ORACLE",job,sums["indexed"]/1000,"WITH_ORACLE",(sums["indexed"]+sums["forced"])/1000,"SHARED_B",snapshots[-1].split()[-1])
 
 account(162289034509,9065282)
+account(162289034489,9268755)
+for job,opened,started in ((162289034509,484,254),(162289034489,469273,341460)):
+    l=read(job)
+    held,=rows(l,"HELD")
+    walk,=[r for r in rows(l,"WORKLOAD") if field(r,"mode")=="walk"]
+    assert int(field(held,"opens"))==opened
+    assert int(field(held,"reads"))==int(field(walk,"reads"))==started
+    assert all(int(r.split()[2])==18 for r in rows(l,"SAMPLE_RESTORE"))
+    assert rows(l,"ROLLING_VERIFIED")[0].endswith("candidate=6c1a7df7967ffc6bc1025d9bce1e721197c82f45")
+    assert int(field(rows(l,"SEALED")[-1],"watches"))==0
+print("PASS both full profiles with held proposals, three controls and bounded restores")

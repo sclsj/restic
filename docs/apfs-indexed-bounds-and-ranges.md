@@ -2,6 +2,15 @@
 
 29 December 2026 · synthetic hosted experiments on the research branch
 
+**Both full profiles passed without fallback.** On the tested ARM64 macOS 26.7.3 synthetic volumes, indexed selection independently built the same complete tree as the forced reference and both guarded methods. Each method also restored 18 sampled paths per profile. This demonstrates selective traversal at scale. The current safe publication path took longer than either existing incremental method.
+
+| [Four-method run](https://github.com/sclsj/restic/actions/runs/52460421922) | Indexed stages only | Guarded walk | Guarded native | Forced | Indexed + mandatory forced |
+|---|---:|---:|---:|---:|---:|
+| [Short](#short-profile--9065282-regular-names) | 2m29s | 34m19s | 36m08s | 58m51s | 61m21s |
+| [Long](#long-profile--9268755-regular-names) | 9m38s | 37m21s | 43m18s | 60m51s | 70m29s |
+
+Rounded stage sums, excluding common snapshot preparation, setup and external checks. Only the last column includes the current indexed publication requirement. See [release criteria](#what-would-justify-a-release) and the resource tables below.
+
 **Keep the selective tree unpublished until independently verified.** A full source walk was absent from the construction of the indexed incremental candidate. The publication check still needs an independently obtained tree. All timings below distinguish the two. Nothing enables an unchecked backup or changes repository format, CLI defaults, or the behavior of the existing guarded modes.
 
 ## Source completeness
@@ -114,6 +123,32 @@ Snapshot preparation was 24.61 s for A and 6.6 s for B. The indexed stages total
 Indexed work in seconds comprised recover 7.791, discovery 116.871, plan 0.063, archive 18.041, publication 0.032, commit 6.224. Native discovery took 165.060 s. Replication consumed 124,639,381 bytes, projected 452 IDs and marked 424 paths. It reused 26,723 subtrees and 177,444 other entries, auditing 204,651 repository entries. Each method restored the same 18 sampled paths.
 
 The initial index had 13,945,014 postings and 1,702 scratch rollovers. Its length was 3,626,237,952 bytes at A and 3,626,237,952 at B. The incremental made 122 posting updates and 0 rollovers. Sampled free space fell from 100353.024 MB before the fixture to a minimum of 37300.101 MB across the experiment.
+
+### Long profile · 9,268,755 regular names
+
+[Hosted job](https://github.com/sclsj/restic/actions/runs/52460421922/job/162289034489) · [Metrics](../packaging/macos/replication/bounded-evidence/162289034489.txt)
+
+Snapshot preparation was 30.729 s for A and 0.891 s for B. The indexed stages totaled **578.045 s** excluding the oracle, 3.88× faster than the faster guarded method. Adding the required forced archive gives **4229.226 s** before common preparation, restore and validation. To beat that guarded control, independent verification and any added overhead together would need to take less than 1663.353 s in this trial.
+
+| Method | Wall s | CPU s | RSS MiB | Process read / write MB | Driver read / write MB | Opens / file starts | Backend sent / received MB | Backend load / save s |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| seed | 5120.597 | 5035.620 | 3680.4 | 305247.977 / 87494.263 | 309605.233 / 94177.087 | 10,684,219 / 9,063,932 | 2824.822 / 1052.213 | 37.314 / 6.194 |
+| indexed | 578.045 | 464.123 | 3680.4 | 41685.344 / 7289.721 | 41989.677 / 7759.577 | 469,273 / 341,460 | 1545.245 / 178.445 | 11.041 / 4.526 |
+| forced | 3651.181 | 4499.114 | 3680.4 | 299605.549 / 2594.595 | 301861.823 / 4472.529 | 10,966,589 / 9,268,755 | 1545.241 / 1051.239 | 70.027 / 3.380 |
+| walk | 2241.399 | 1850.048 | 3680.4 | 27118.297 / 2690.048 | 28714.825 / 3918.217 | 10,966,589 / 341,460 | 1545.244 / 1051.239 | 61.194 / 4.277 |
+| native | 2598.075 | 2163.956 | 3680.4 | 52282.270 / 2675.450 | 54116.675 / 4062.945 | 10,966,589 / 710,340 | 1545.245 / 1051.239 | 64.832 / 3.940 |
+
+Indexed work in seconds comprised recover 10.454, discovery 243.417, plan 2.531, archive 313.285, publication 0.013, commit 8.345. Native discovery took 138.046 s. Replication consumed 14,088,190,244 bytes, projected 516,471 IDs and marked 186,903 paths. It reused 47,396 subtrees and 367,452 other entries, auditing 884,121 repository entries. Each method restored the same 18 sampled paths.
+
+The initial index had 15,641,900 postings and 1,909 scratch rollovers. Its length was 4,009,197,568 bytes at A and 4,070,096,896 at B. The incremental made 363,993 posting updates and 44 rollovers. Sampled free space fell from 100362.916 MB before the fixture to a minimum of 25493.996 MB across the experiment.
+
+### Where the speedup comes from
+
+For the short profile the proposed backup and walk each started 254 files. The indexed pass opened 484 entries instead of 10,693,343. For long both started 341,460 files, but the indexed pass opened 469,273 entries instead of 10,966,589. The identical starts alone do not prove equal coverage. The complete tree IDs supply the independent control. On both trials guarded native started substantially more files.
+
+The persistent map brought the long profile's planning step to 2.531 s. That step only projects existing postings and ancestors. Newly created names are found while archiving affected directories. Comparing only this phase to the earlier 103.64 s path lookup would overstate the improvement because the workloads and accounting differ. The next performance bottlenecks are acquisition and archive. Short spent 116.871 s acquiring a 125 MB stream. Long spent 243.417 s acquiring a 14.09 GB stream and 313.285 s in archive. The long indexed pass incurred 41.69 GB of process reads versus 27.12 GB for the walk. In particular discovery cost 17.37 GB of reads and the two whole-image recovery and seal stages together cost 7.68 GB. Most repository downloads disappeared but content upload remained similar. Whole-image authentication and copying are still linear in mapping size. These results demonstrate fewer filesystem opens, not a general complexity guarantee.
+
+The small mutation and fork trials complement these results. Neither large profile had any active metadata watches. A volume with many extended attributes or compressed files could behave very differently. The method needs to be tested against the cost of the actual watch set. Before optimizing the last few seconds of path lookup, prioritize a validator that covers an omitted change behind a reused subtree. A build-specific successful replay or two agreeing stream readers are useful regression evidence. Neither can detect an omission shared by both readers.
 
 ## What would justify a release?
 

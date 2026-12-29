@@ -1,0 +1,65 @@
+ProductVersion:		26.7.3
+BuildVersion:		25G342
+PROFILE long {'parents': 84669, 'grandparents': 23656, 'siblings': 343996, 'all_changed': 305845, 'in_new': 207559, 'new_dirs': 56639, 'gone_dirs': 1825, 'reached': 697003, 'linked': 50126, 'quiet': 48119} {'added': 232340, 'removed': 27517, 'replaced': 52281, 'grew': 821, 'shrank': 127, 'same': 4933, 'ctime': 50958} current 9268755 prior 9063932
+DISK {"stage": "before-source", "free_bytes": 100362915840, "snapshots": 0, "elapsed": 0.03, "min_free": 100362915840}
+FOREST {'files': 8571752, 'directories': 1255314, 'bearing': 1014671, 'linked': 318754, 'symlinks': 296802, 'coarse_files': 5819524, 'coarse_dirs': 933417, 'file_depths': {0: 0, 1: 9, 2: 516, 3: 9368, 4: 99342, 5: 336391, 6: 446534, 7: 838910, 8: 1011272, 9: 1280369, 10: 1041006, 11: 781373, 12: 912221, 13: 705816, 14: 271878, 15: 168508, 16: 89604, 17: 53055, 18: 44901, 19: 40109, 20: 198099, 21: 42910, 22: 19318, 23: 52336, 24: 89223, 25: 24631, 26: 12212, 27: 343, 28: 942, 29: 116, 30: 371, 31: 23, 32: 33, 33: 4, 34: 9}, 'dir_depths': {0: 0, 1: 9, 2: 441, 3: 2067, 4: 8799, 5: 22327, 6: 45378, 7: 76023, 8: 81967, 9: 98584, 10: 83666, 11: 65344, 12: 73975, 13: 67316, 14: 127258, 15: 77690, 16: 41569, 17: 24527, 18: 18768, 19: 34872, 20: 130675, 21: 29662, 22: 17692, 23: 42303, 24: 59730, 25: 15620, 26: 7774, 27: 320, 28: 543, 29: 116, 30: 243, 31: 16, 32: 28, 33: 6, 34: 6}, 'max_width': 111198, 'max_children': 3572}
+DISK {"stage": "seeded", "free_bytes": 55804563456, "snapshots": 0, "elapsed": 1647.89, "min_free": 55804563456}
+SNAPSHOT 14449 seconds 30.729
+RESOURCE phase=A mode=seed step=archive ms=5113685.070 cpu_ms=5032009.903 read_B=303119650816 write_B=87461965824 rss_B=3859218432 driver_read_B=307470176256 driver_write_B=94142947328
+DISK {"stage": "worker", "free_bytes": 47634096128, "snapshots": 1, "elapsed": 6794.22, "min_free": 47634096128}
+BACKEND phase=A mode=seed load_ms=37314.352 save_ms=6194.401
+WORKLOAD mode=seed phase=A ms=5113685.043 cpu_ms=5032019.838 allocated=328648406272 opens=10684219 reads=9063932 logical=3176894431340 new_data=1511972355 blobs=3854524 puts=194 sent=2824821849 gets=1306193 received=1052212533 clone_hits=0 clone_bytes=0 ref_hits=0 ref_misses=0 disk=2825224192
+SEALED phase=A bytes=4009197568 postings=15641900 audited=10684219 watches=0 dirs=1306192 files=9063932 reused_dirs=0 reused_leaves=0
+DISK {"stage": "worker", "free_bytes": 47633604608, "snapshots": 1, "elapsed": 6801.13, "min_free": 47633604608}
+RESOURCE phase=A mode=seed step=including_index ms=5120597.373 cpu_ms=5035619.551 read_B=305247977472 write_B=87494262784 rss_B=3859218432 driver_read_B=309605232640 driver_write_B=94177087488
+DISK {"stage": "worker", "free_bytes": 47633580032, "snapshots": 1, "elapsed": 6801.17, "min_free": 47633580032}
+VALIDATED_GENERATOR {'budget': 59560726528, 'charged_blocks_bytes': 51993669632, 'random_bytes': 2185983530, 'files': {'empty': 114353, 'dense': 4103793, 'hole_only': 74479, 'sparse': 89047, 'sparse_logical': 2909077998190, 'cloned': 4855427, 'cloned_logical': 231593172401, 'stripe_allocated': 505831424, 'growth_bytes': 1126284312, 'chmod': 25539, 'restored_mtime': 25419}, 'singleton_paths': {'unchanged': 8558415, 'grew': 821, 'replaced': 52281, 'ctime': 50958, 'same': 4933, 'shrank': 127, 'removed': 27517, 'added': 229354}, 'linked_paths': {'unchanged': 368880, 'added': 2986}, 'logical_before': {'unchanged': 3109849680100, 'grew': 41456498789, 'replaced': 7668818565, 'ctime': 1179941698, 'same': 2305005317, 'shrank': 423346619, 'removed': 14011140252}, 'logical_after': {'unchanged': 3109849680100, 'grew': 42582783101, 'replaced': 7570977973, 'ctime': 1179941698, 'same': 2305005317, 'shrank': 235684969, 'added': 14985783967}, 'pending_edits': 0, 'clone_templates': 2576, 'max_unchanged': 68719476736}
+DISK {"stage": "mutated", "free_bytes": 33447268352, "snapshots": 1, "elapsed": 7246.18, "min_free": 33447268352}
+SNAPSHOT 19710 seconds 0.891
+RESOURCE phase=B mode=indexed step=recover ms=10454.066 cpu_ms=7364.896 read_B=4009299968 write_B=4009197568 rss_B=3859218432 driver_read_B=4014059520 driver_write_B=4013428736
+DISK {"stage": "worker", "free_bytes": 29340614656, "snapshots": 2, "elapsed": 7259.57, "min_free": 29340614656}
+RESOURCE phase=B mode=indexed step=discovery ms=243416.546 cpu_ms=65060.296 read_B=17370189824 write_B=0 rss_B=3859218432 driver_read_B=17485988864 driver_write_B=24305664
+DISK {"stage": "worker", "free_bytes": 29330886656, "snapshots": 2, "elapsed": 7502.99, "min_free": 29330886656}
+RESOURCE phase=B mode=indexed step=plan ms=2530.833 cpu_ms=974.001 read_B=53862400 write_B=0 rss_B=3859218432 driver_read_B=59412480 driver_write_B=102400
+DISK {"stage": "worker", "free_bytes": 29329821696, "snapshots": 2, "elapsed": 7505.56, "min_free": 29329821696}
+RESOURCE phase=B mode=indexed step=archive ms=313285.126 cpu_ms=386258.745 read_B=16578555904 write_B=3273256960 rss_B=3859218432 driver_read_B=16746310656 driver_write_B=3685130240
+DISK {"stage": "worker", "free_bytes": 27698057216, "snapshots": 2, "elapsed": 7818.95, "min_free": 27698057216}
+BACKEND phase=B mode=indexed load_ms=11040.923 save_ms=4525.595
+HELD mode=indexed phase=B ms=313285.074 cpu_ms=386274.589 opens=469273 reads=341460 puts=94 sent=1545245363 gets=201965 received=178445274
+PENDING phase=B tree=7bf877ec95e37f8e50835dcb3072b25f47dc33dcdb29bcb22c77234df69ef324 published=1 ids=516471 stream_B=14088190244 marked=186903 fallback=false
+SAMPLE_CATEGORIES {'added': 2, 'grew': 2, 'replaced': 2, 'ctime': 2, 'same': 2}
+DISK {"stage": "worker", "free_bytes": 27697741824, "snapshots": 2, "elapsed": 7819.03, "min_free": 27697741824}
+RESOURCE phase=B mode=forced step=archive ms=3651180.798 cpu_ms=4499113.860 read_B=299605549056 write_B=2594594816 rss_B=3859218432 driver_read_B=301861823488 driver_write_B=4472528896
+DISK {"stage": "worker", "free_bytes": 25640079360, "snapshots": 2, "elapsed": 11475.3, "min_free": 25640079360}
+BACKEND phase=B mode=forced load_ms=70027.167 save_ms=3380.304
+WORKLOAD mode=forced phase=B ms=3651180.769 cpu_ms=4499131.901 allocated=184218250936 opens=10966589 reads=9268755 logical=3178709857125 new_data=1443373546 blobs=302946 puts=95 sent=1545241043 gets=1304368 received=1051238664 clone_hits=0 clone_bytes=0 ref_hits=0 ref_misses=0 disk=4370649088
+SAMPLE_RESTORE forced 18 bytes=equal links=equal xattrs=equal ACL_flags_times=equal
+CONTROL mode=forced tree=7bf877ec95e37f8e50835dcb3072b25f47dc33dcdb29bcb22c77234df69ef324 files=9268755
+DISK {"stage": "worker", "free_bytes": 26541150208, "snapshots": 2, "elapsed": 11532.06, "min_free": 25640079360}
+RESOURCE phase=B mode=indexed step=publication ms=13.405 cpu_ms=2.865 read_B=24576 write_B=4096 rss_B=3859218432 driver_read_B=114688 driver_write_B=614400
+DISK {"stage": "worker", "free_bytes": 27175596032, "snapshots": 2, "elapsed": 11532.31, "min_free": 25640079360}
+SAMPLE_RESTORE indexed 18 bytes=equal links=equal xattrs=equal ACL_flags_times=equal
+SEALED phase=B bytes=4070096896 postings=363993 audited=884121 watches=0 dirs=105080 files=341460 reused_dirs=47396 reused_leaves=367452
+DISK {"stage": "worker", "free_bytes": 27169050624, "snapshots": 2, "elapsed": 11552.68, "min_free": 25640079360}
+RESOURCE phase=B mode=indexed step=commit ms=8345.453 cpu_ms=4462.670 read_B=3673411584 write_B=7262208 rss_B=3859218432 driver_read_B=3683790848 driver_write_B=35995648
+DISK {"stage": "worker", "free_bytes": 27169046528, "snapshots": 2, "elapsed": 11552.75, "min_free": 25640079360}
+INDEX_COMPLETE seed_rows=15641900 seed_flushes=1909 delta_flushes=44
+RESOURCE phase=B mode=walk step=archive ms=2241398.622 cpu_ms=1850047.807 read_B=27118297088 write_B=2690048000 rss_B=3859218432 driver_read_B=28714824704 driver_write_B=3918217216
+DISK {"stage": "worker", "free_bytes": 25754103808, "snapshots": 2, "elapsed": 13838.83, "min_free": 25640079360}
+BACKEND phase=B mode=walk load_ms=61194.189 save_ms=4277.077
+WORKLOAD mode=walk phase=B ms=2241398.596 cpu_ms=1850072.178 allocated=122978519000 opens=10966589 reads=341460 logical=3178709857125 new_data=1443373618 blobs=302946 puts=96 sent=1545243593 gets=1304368 received=1051238664 clone_hits=0 clone_bytes=0 ref_hits=0 ref_misses=0 disk=4370681856
+SAMPLE_RESTORE walk 18 bytes=equal links=equal xattrs=equal ACL_flags_times=equal
+CONTROL mode=walk tree=7bf877ec95e37f8e50835dcb3072b25f47dc33dcdb29bcb22c77234df69ef324 files=9268755
+DISK {"stage": "worker", "free_bytes": 26818527232, "snapshots": 2, "elapsed": 13882.28, "min_free": 25640079360}
+RESOURCE phase=B mode=native step=discovery ms=138046.382 cpu_ms=30731.297 read_B=3382874112 write_B=0 rss_B=3859218432 driver_read_B=3465668608 driver_write_B=66162688
+DISK {"stage": "worker", "free_bytes": 27250642944, "snapshots": 2, "elapsed": 14020.5, "min_free": 25640079360}
+RESOURCE phase=B mode=native step=archive ms=2460028.393 cpu_ms=2133224.825 read_B=48899395584 write_B=2675449856 rss_B=3859218432 driver_read_B=50651005952 driver_write_B=3996782592
+DISK {"stage": "worker", "free_bytes": 25493995520, "snapshots": 2, "elapsed": 16484.25, "min_free": 25493995520}
+BACKEND phase=B mode=native load_ms=64831.682 save_ms=3940.489
+WORKLOAD mode=native phase=B ms=2460028.362 cpu_ms=2133234.282 allocated=125519331264 opens=10966589 reads=710340 logical=3178709857125 new_data=1443373546 blobs=302946 puts=95 sent=1545244584 gets=1304368 received=1051238664 clone_hits=0 clone_bytes=0 ref_hits=0 ref_misses=0 disk=4370685952
+SAMPLE_RESTORE native 18 bytes=equal links=equal xattrs=equal ACL_flags_times=equal
+CONTROL mode=native tree=7bf877ec95e37f8e50835dcb3072b25f47dc33dcdb29bcb22c77234df69ef324 files=9268755
+DISK {"stage": "worker", "free_bytes": 26584952832, "snapshots": 2, "elapsed": 16533.47, "min_free": 25493995520}
+CHAIN phase=B tree=7bf877ec95e37f8e50835dcb3072b25f47dc33dcdb29bcb22c77234df69ef324 modes=4 files=9268755
+DISK {"stage": "complete", "free_bytes": 31110688768, "snapshots": 2, "elapsed": 16533.71, "min_free": 25493995520}
+ROLLING_VERIFIED steps=1 sample_restores=4 candidate=6c1a7df7967ffc6bc1025d9bce1e721197c82f45
