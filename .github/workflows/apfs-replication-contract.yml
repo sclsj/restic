@@ -8,7 +8,11 @@ permissions:
 jobs:
   synthetic:
     if: github.repository == 'sclsj/restic' && github.ref == 'refs/heads/test/apfs-replication-coverage-20261227'
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-15, macos-26]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 360
     steps:
       - uses: actions/checkout@v4
@@ -21,19 +25,32 @@ jobs:
         run: |
           set -euo pipefail
           test "$RUNNER_ENVIRONMENT" = github-hosted
-          exec > >(tee "$RUNNER_TEMP/contract.txt") 2>&1
-          cp packaging/macos/replication/contract/consumer.go.txt internal/archiver/contract_linux_test.go
-          cat >internal/apfs/contract_linux.go <<'EOF'
+          if [[ "$RUNNER_OS" = macOS ]]; then
+            test "$RUNNER_ARCH" = ARM64
+            sw_vers | tee "$RUNNER_TEMP/contract.txt"
+          fi
+          go version | tee -a "$RUNNER_TEMP/contract.txt"
+          cp packaging/macos/replication/contract/consumer.go.txt internal/archiver/contract_hosted_test.go
+          cat >internal/apfs/contract_hosted.go <<'EOF'
           package apfs
           import("bytes";"context")
           func ContractDecode(ctx context.Context, raw []byte)(*ReplicationChanges,error){
             return decodeReplication(WithIndexedReceipts(ctx),bytes.NewReader(raw),[16]byte{1},[16]byte{2})
           }
           EOF
-          gofmt -w internal/apfs/contract_linux.go internal/archiver/contract_linux_test.go
-          go test -race -count=1 -timeout=6h -v -run '^Test(IndependentContract|IndexedRecordContract|IndexedReceipts|BoundedIndexInterrupted)$' ./internal/apfs ./internal/archiver
+          gofmt -w internal/apfs/contract_hosted.go internal/archiver/contract_hosted_test.go
+          go test -race -count=1 -timeout=6h -v -run '^Test(IndependentContract|IndexedRecordContract|IndexedReceipts|BoundedIndexInterrupted)$' ./internal/apfs ./internal/archiver 2>&1 | tee -a "$RUNNER_TEMP/contract.txt"
+      - name: Run the complete package tests on the hosted Mac
+        if: ${{ !cancelled() && runner.os == 'macOS' }}
+        run: |
+          set -euo pipefail
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          rm -f internal/apfs/contract_hosted.go internal/archiver/contract_hosted_test.go
+          go test -count=1 -timeout=6h ./internal/apfs ./internal/archiver ./cmd/restic 2>&1 | tee "$RUNNER_TEMP/core.txt"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: consumer-contract-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/contract.txt
+          name: consumer-contract-${{ matrix.os }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/contract.txt
+            ${{ runner.temp }}/core.txt

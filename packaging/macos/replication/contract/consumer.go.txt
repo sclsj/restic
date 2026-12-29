@@ -1,5 +1,5 @@
-// Synthetic consumer protocol test on a disposable Linux runner. This is
-// deliberately independent of macOS. It makes no producer coverage claim.
+// Synthetic consumer protocol test on a disposable hosted runner. This is
+// deliberately independent of the Apple producer. It makes no producer coverage claim.
 package archiver
 
 import (
