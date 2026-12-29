@@ -4,8 +4,8 @@ import os
 assert os.environ["RUNNER_ENVIRONMENT"]=="github-hosted" and os.environ["GITHUB_REF"]=="refs/heads/test/apfs-replication-coverage-20261227"
 lab=Path("candidate/packaging/macos/replication")
 scenario=os.environ["INDEX_CASE"]
-assert scenario in ("mutation","continuity","pressure")
-n=1 if scenario=="mutation" else 2 if scenario=="pressure" else 6
+assert scenario in ("mutation","continuity","pressure","sparse","growth")
+n=1 if scenario=="mutation" else 2 if scenario in ("pressure","sparse") else 3 if scenario=="growth" else 6
 
 def change(file,old,new):
     p=lab/file
@@ -53,6 +53,36 @@ prev=point
     f=Path("fixtures/packaging/macos/profiles/mutations.py")
     s=f.read_text()
     f.write_text(s[:s.index("    selected=[str(p.absolute()")]+ "    selected=[]\n"+s[s.index('    os.environ["OBSERVED_PATHS"]'):])
+elif scenario in ("growth","sparse"):
+    p=lab/"rolling.py"
+    src=p.read_text()
+    init='''os.environ["INDEX_LARGE"]="'''+scenario+'''"
+def generate(phase):
+    if os.environ["INDEX_LARGE"]=="sparse":
+        invoke("TestNativeSparseStep",phase)
+    else:
+        invoke("TestNativeGrowthStep",phase,NATIVE_GROWTH="long")
+generate("initial")
+prev=snapshot()
+'''
+    drive='''for label,phase in zip(labels[1:],("rewrite","warm") if os.environ["INDEX_LARGE"]=="sparse" else ("extend","rewrite-grow","warm"),strict=True):
+    if phase!="warm":
+        generate(phase)
+    point=snapshot()
+    assert len(pins)==2
+    deliver(label,point)
+    retire(prev)
+    prev=point
+'''
+    src=src[:src.index('root = Path("src")')]+init+src[src.index("proc = subprocess.Popen"):src.index("assert libc.removexattr")]+drive+src[src.index("proc.stdin.close()"):src.rindex("db.close()")]
+    p.write_text(src)
+    change("shadow.sh","^RESTORE .*byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 ","^SPARSE_VERIFIED ")
+    change("rolling.sh","^RESTORE indexed ","^SPARSE_VERIFIED indexed ")
+    change("rolling.sh","^RESTORE forced ","^SPARSE_VERIFIED forced ")
+    change("sparse.py",'if os.environ["NATIVE_PHASE"].startswith("2tib-"):', 'if os.environ.get("INDEX_LARGE")=="sparse":')
+    change("sparse.py",'print("SPARSE_VERIFIED",','''if os.environ.get("INDEX_LARGE")=="growth":
+    assert files==10 and logical>35<<30
+print("SPARSE_VERIFIED",''')
 elif scenario=="pressure":
     p=lab/"rolling.py"
     src=p.read_text()

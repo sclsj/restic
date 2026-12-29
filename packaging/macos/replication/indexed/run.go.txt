@@ -79,7 +79,7 @@ func TestShadowChain(t *testing.T){
  meter.end("A","seed","including_index")
  fmt.Println("ADVANCED A")
  labels:=os.Getenv("CHAIN_LABELS")
- if labels!="B"&&labels!="BC"&&labels!="BCDEFG"{t.Fatal("unexpected sequence")}
+ if labels!="B"&&labels!="BC"&&labels!="BCD"&&labels!="BCDEFG"{t.Fatal("unexpected sequence")}
  for _,letter:=range labels{
   label:=string(letter)
   b:=mount(label)
@@ -140,6 +140,7 @@ func TestShadowChain(t *testing.T){
   control("native",native,nb,Options{APFSSparse:true,NativeChanged:changes.Contains})
   // Post-restore diagnostic only. Identify silent writes without a list of
   // expected cases, using the frozen pair and the actual native comparison.
+  if os.Getenv("INDEX_LARGE")==""{
   root,e:=filepath.Abs("src");workloadOK(t,e)
   now,prior:=b.ResolveSnapshotPath(root),a.ResolveSnapshotPath(root)
   silent,posted,marked:=0,0,0
@@ -164,6 +165,7 @@ func TestShadowChain(t *testing.T){
   }))
   fmt.Printf("BLIND_AUDIT phase=%s native_stat_silent=%d direct_id=%d planned=%d\n",label,silent,posted,marked)
   if labels=="B"&&silent<26{t.Fatal("fewer than 26 independently measured silent writes")}
+  }
   repository.TestCheckRepo(t,forced)
   fmt.Printf("CHAIN phase=%s tree=%s modes=4\n",label,next.Tree.String())
   workloadOK(t,a.Cleanup())

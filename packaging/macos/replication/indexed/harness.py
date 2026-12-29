@@ -19,3 +19,12 @@ s=s.replace(anchor,'''if opt.indexed!=nil && parent!=nil{
 # Match the mutation harness's include-all selection in every mode.
 s=s.replace("arch.SelectByName = matrixSelection(t)","arch.SelectByName = func(string)bool{return true}")
 work.write_text(s)
+
+if os.environ["INDEX_CASE"] in ("growth","sparse"):
+    strategy=Path("internal/archiver/strategy_matrix_darwin_test.go")
+    src=strategy.read_text()
+    assert src.count('filepath.Dir(root) != "/private/tmp"')==1
+    src=src.replace('filepath.Dir(root) != "/private/tmp"', 'filepath.Dir(root) != "/Volumes/DeltaLabSource" || !strings.HasPrefix(filepath.Base(root),"rolling-") || os.Getenv("ROLLING_UUID")==""')
+    assert src.count('sparse := strings.HasPrefix(os.Getenv("NATIVE_PHASE"), "2tib-")')==1
+    src=src.replace('sparse := strings.HasPrefix(os.Getenv("NATIVE_PHASE"), "2tib-")','sparse := os.Getenv("INDEX_LARGE")!=""')
+    strategy.write_text(src)

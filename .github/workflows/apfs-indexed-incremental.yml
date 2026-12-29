@@ -26,11 +26,6 @@ jobs:
       - name: Damage images and kill child processes
         run: |
           set -euo pipefail
-          for f in internal/{apfs,archiver}/indexed_replication{,_test}.go; do
-            echo "FORMAT_START $f"
-            gofmt "$f" | base64 -w 96
-            echo "FORMAT_END $f"
-          done
           go test -timeout 6h -count=1 ./internal/apfs ./internal/archiver ./cmd/restic 2>&1 | tee "$RUNNER_TEMP/core.txt"
           bash packaging/macos/replication/recovery/check.sh 2>&1 | tee "$RUNNER_TEMP/recovery.txt"
       - uses: actions/upload-artifact@v4
@@ -47,7 +42,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [macos-15, macos-26]
-        scenario: ${{ fromJSON(contains(github.event.head_commit.message, '[indexed-short]') && '["mutation","pressure"]' || '["mutation","pressure","continuity"]') }}
+        scenario: ${{ fromJSON(contains(github.event.head_commit.message, '[indexed-large]') && '["sparse","growth"]' || contains(github.event.head_commit.message, '[indexed-short]') && '["mutation","pressure"]' || '["mutation","pressure","continuity","sparse","growth"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 360
     env:
@@ -91,6 +86,8 @@ jobs:
             test "$(grep -c '^WITNESSES .*verified 71 changed 71 silent_changed 26 ' "$log")" -eq 4
           elif [[ "$INDEX_CASE" == pressure ]]; then
             test "$(grep -c '^REAL_MAPPED_CHANGES data=12 forks=12 outside=1' "$log")" -eq 2
+          elif [[ "$INDEX_CASE" == sparse || "$INDEX_CASE" == growth ]]; then
+            grep -Eq '^SEALED phase=[CD] .* files=0 reused_dirs=[0-9]+ reused_leaves=[0-9]+' "$log"
           else
             grep -Eq '^SEALED phase=G .* reused_dirs=[1-9]' "$log"
           fi
