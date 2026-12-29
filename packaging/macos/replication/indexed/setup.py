@@ -1,0 +1,62 @@
+"""Bind the synthetic harness to the new real archiver path on hosted Macs."""
+from pathlib import Path
+import os
+assert os.environ["RUNNER_ENVIRONMENT"]=="github-hosted" and os.environ["GITHUB_REF"]=="refs/heads/test/apfs-replication-coverage-20261227"
+lab=Path("candidate/packaging/macos/replication")
+scenario=os.environ["INDEX_CASE"]
+assert scenario in ("mutation","continuity")
+n=1 if scenario=="mutation" else 6
+
+def change(file,old,new):
+    p=lab/file
+    s=p.read_text()
+    assert s.count(old)==1,(file,old,s.count(old))
+    p.write_text(s.replace(old,new))
+
+change("shadow.sh","  python3 packaging/macos/replication/shadow.py", """  cp packaging/macos/replication/indexed/run.go.txt internal/archiver/indexed_lab_darwin_test.go
+  python3 packaging/macos/replication/indexed/harness.py""")
+change("shadow.sh","  gofmt -w internal/archiver/shadow_lab_darwin.go","  gofmt -w internal/archiver/indexed_lab_darwin_test.go")
+change("shadow.sh","  exit 0","""  test "$(grep -c '^PENDING .*fallback=false' "$out/result.log")" -eq "$expected"
+  test "$(grep -c '^SEALED ' "$out/result.log")" -eq "$((expected + 1))"
+  exit 0""")
+for line in ("^DARWIN_METADATA_OK ", "^RESTORE .*byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 "):
+    old=f"""  test "$(grep -c '{line}' "$out/result.log")" -eq "$((expected * 2))" """
+    change("shadow.sh",old.rstrip(),old.rstrip().replace("expected * 2","expected * 4"))
+change("rolling.sh","LAB_CHAIN_STEPS=24",f"LAB_CHAIN_STEPS={n}")
+change("rolling.sh",'-eq 25',f'-eq {n+1}')
+for name in ("indexed","forced"):
+    change("rolling.sh",f"""^RESTORE {name} ' "$log")" -eq 24""",f"""^RESTORE {name} ' "$log")" -eq {n}""")
+change("rolling.sh","steps=24 restores=48",f"steps={n} restores={4*n}")
+change("rolling.py",'if letter in "ABCDEFGHIJKMQUY":','if False:')
+change("rolling.py",'labels = "ABCDEFGHIJKLMNOPQRSTUVWXY"',f'labels = "ABCDEFG"[:{n+1}]')
+if scenario=="mutation":
+    change("verify.py",'if os.getenv("NATIVE_PHASE")=="mutation-fuzz-9127":','if os.getenv("NATIVE_PHASE")=="chain":')
+    p=lab/"rolling.py"
+    src=p.read_text()
+    src=src[:src.index('root = Path("src")')]+'''import mutations
+class NoSampling:
+    def region_query(self,*args):return 0
+    use_maximum=writable_fds=regions=region_query
+pairs=[]
+mutations.run("mutation-fuzz-9127",snapshot,lambda *args:pairs.append(args),NoSampling(),runner)
+_,prev,point=pairs[0]
+assert len(created)==len(pins)==2
+os.environ["FROZEN_OLD"]=str(pins[prev["SnapshotUUID"]][1]/Path("src").absolute().relative_to(volume))
+os.environ.pop("OBSERVED_PATHS",None)
+'''+src[src.index("proc = subprocess.Popen"):src.index("assert libc.removexattr")]+'''deliver("B",point)
+retire(prev)
+prev=point
+'''+src[src.index("proc.stdin.close()"):src.rindex("db.close()")]
+    p.write_text(src)
+    # No post-mutation inventory of the live source. The verifier alone
+    # examines witness names, after the held tree has been constructed.
+    f=Path("fixtures/packaging/macos/profiles/mutations.py")
+    s=f.read_text()
+    f.write_text(s[:s.index("    selected=[str(p.absolute()")]+ "    selected=[]\n"+s[s.index('    os.environ["OBSERVED_PATHS"]'):])
+else:
+    change("rolling.py","prev = snapshot()", """for i in range(128):
+    quiet=root/f"untouched-{i}"
+    quiet.mkdir()
+    for j in range(32):
+        (quiet/str(j)).write_bytes(bytes([i,j]))
+prev = snapshot()""")

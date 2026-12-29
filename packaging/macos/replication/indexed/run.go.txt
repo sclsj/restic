@@ -1,0 +1,149 @@
+package archiver
+
+import (
+ "bytes"
+ "bufio"
+ "crypto/rand"
+ "crypto/sha256"
+ "fmt"
+ "os"
+ "path/filepath"
+ "syscall"
+ "testing"
+
+ bolt "go.etcd.io/bbolt"
+ "github.com/restic/restic/internal/apfs"
+ "github.com/restic/restic/internal/fs"
+ "github.com/restic/restic/internal/data"
+ "github.com/restic/restic/internal/indexseal"
+ "github.com/restic/restic/internal/repository"
+ "github.com/restic/restic/internal/restic"
+)
+func storeForTest(t *testing.T) indexseal.Store{
+ s:=indexseal.Store{Root:t.TempDir()}
+ _,e:=rand.Read(s.Key[:]);workloadOK(t,e)
+ return s
+}
+func bindingFor(t *testing.T,r *repository.Repository,h *apfs.SnapshotHandle,sn *data.Snapshot)indexseal.Binding{
+ root,e:=filepath.Abs("src");workloadOK(t,e)
+ build,e:=syscall.Sysctl("kern.osversion");workloadOK(t,e)
+ selection:=sha256.Sum256([]byte("indexed-v1\x00all\x00APFSSparse\x00"+root))
+ return indexseal.Binding{Repository:r.Config().ID.String(),Snapshot:sn.ID().String(),Tree:sn.Tree.String(),Volume:os.Getenv("ROLLING_UUID"),Endpoint:h.UUID,Selection:fmt.Sprintf("%x",selection),Build:build}
+}
+
+func countPublished(t *testing.T,r *repository.Repository)int{
+ count:=0
+ workloadOK(t,data.ForAllSnapshots(t.Context(),r,r,nil,func(_ restic.ID,_ *data.Snapshot,e error)error{count++;return e}))
+ return count
+}
+
+func TestShadowChain(t *testing.T){
+ root,err:=os.Getwd()
+ workloadOK(t,err)
+ if os.Getenv("GITHUB_ACTIONS")!="true"||os.Getenv("RESTIC_EPHEMERAL_MAC")!="1"||os.Getuid()!=0||os.Getenv("NATIVE_PHASE")!="chain"||os.Getenv("ROLLING_UUID")==""||filepath.Dir(root)!="/Volumes/DeltaLabSource"||!bytes.HasPrefix([]byte(filepath.Base(root)),[]byte("rolling-")){t.Fatal("expected disposable synthetic APFS volume")}
+ ctx:=t.Context()
+ input:=bufio.NewReader(os.Stdin)
+ mount:=func(label string)*apfs.SnapshotHandle{
+  var got,name,uuid string
+  if n,err:=fmt.Fscanln(input,&got,&name,&uuid);err!=nil||n!=3||got!=label||name==""||uuid==""{t.Fatalf("endpoint %q: %v",label,err)}
+  h,e:=apfs.CreateOrResumeSnapshot(ctx,apfs.SnapshotConfig{VolumePath:"/Volumes/DeltaLabSource",ExistingName:name,ExistingUUID:uuid,BorrowExisting:true,MountBaseDir:os.Getenv("MATRIX_MOUNTS")})
+  workloadOK(t,e)
+  t.Cleanup(func(){workloadOK(t,h.Cleanup())})
+  return h
+ }
+ a:=mount("A")
+ store:=storeForTest(t)
+
+ r,storage:=workloadRepo(t)
+ open:=func(file string)(*bolt.DB,*bolt.Tx){
+  db,e:=bolt.Open(file,0600,nil);workloadOK(t,e)
+  tx,e:=db.Begin(true);workloadOK(t,e)
+  return db,tx
+ }
+ finish:=func(label string,pass *indexedPass,db *bolt.DB,h *apfs.SnapshotHandle,s *data.Snapshot){
+  file:=db.Path()
+  workloadOK(t,pass.tx.Commit())
+  workloadOK(t,db.Close())
+  st,e:=os.Stat(file);workloadOK(t,e)
+  workloadOK(t,h.ValidateSource(ctx))
+  workloadOK(t,store.Publish(bindingFor(t,r,h,s),file))
+  fmt.Printf("SEALED phase=%s bytes=%d postings=%d audited=%d watches=%d dirs=%d files=%d reused_dirs=%d reused_leaves=%d\n",label,st.Size(),pass.postings,pass.audited,pass.watches,pass.directories,pass.files,pass.reusedDirs,pass.reusedFiles)
+ }
+ meter:=repStart()
+ db,tx:=open(filepath.Join(store.Root,"seed.db"))
+ seed,e:=prepareIndexed(ctx,tx,"/src",nil,nil);workloadOK(t,e)
+ old:=apfs.NewSnapshotFS(fs.NewLocal(),a)
+ old.CollectOwners=true
+ parent,_:=measuredRun(t,r,storage,nil,Options{APFSSparse:true,ForceReadFiles:true,indexed:seed},"seed","A",matrixSource{old,false})
+ finish("A",seed,db,a,parent)
+ meter.end("A","seed","including_index")
+ fmt.Println("ADVANCED A")
+ labels:=os.Getenv("CHAIN_LABELS")
+ if labels!="B"&&labels!="BCDEFG"{t.Fatal("unexpected sequence")}
+ for _,letter:=range labels{
+  label:=string(letter)
+  b:=mount(label)
+  workloadOK(t,a.ValidateSource(ctx))
+  workloadOK(t,b.ValidateSource(ctx))
+  // Freeze identical pre-candidate repositories for the other three modes.
+  forced,fb:=growthFork(t,storage)
+  walk,wb:=growthFork(t,storage)
+  native,nb:=growthFork(t,storage)
+  before:=countPublished(t,r)
+  meter=repStart()
+  file,e:=store.Recover(bindingFor(t,r,a,parent));workloadOK(t,e)
+  db,tx=open(file)
+  meter.end(label,"indexed","recover")
+  meter=repStart()
+  delta,e:=apfs.CompareReplication(apfs.WithIndexedReceipts(ctx),a,b)
+  workloadOK(t,e)
+  meter.end(label,"indexed","discovery")
+  meter=repStart()
+  pass,e:=prepareIndexed(ctx,tx,"/src",parent,delta);workloadOK(t,e)
+  meter.end(label,"indexed","plan")
+  cur:=apfs.NewSnapshotFS(fs.NewLocal(),b)
+  cur.CollectOwners=true
+  pending,_:=measuredRun(t,r,storage,parent,Options{ForceReadFiles:true,APFSSparse:true,indexed:pass},"indexed",label,matrixSource{cur,false})
+  if pending.ID()!=nil||pending.Tree==nil||countPublished(t,r)!=before{t.Fatal("proposal escaped")}
+  fmt.Printf("PENDING phase=%s tree=%s published=%d ids=%d stream_B=%d marked=%d fallback=false\n",label,pending.Tree.String(),before,delta.Count(),delta.Bytes,len(pass.marked))
+  // A new view has neither owner sampling nor the proposal's change plan.
+  view:=matrixSource{apfs.NewSnapshotFS(fs.NewLocal(),b),false}
+  oracle,_:=measuredRun(t,forced,fb,parent,Options{APFSSparse:true,ForceReadFiles:true},"forced",label,view)
+  if *pending.Tree!=*oracle.Tree{
+   bad,diff,_:=compareMatrixTrees(t,forced,r,*oracle.Tree,*pending.Tree)
+   t.Fatalf("natural counterexample withheld at %s differences=%d sample=%.600s",label,diff,fmt.Sprint(bad))
+  }
+  matrixRestore(t,fb.root,oracle,b,"forced")
+  workloadOK(t,a.ValidateSource(ctx))
+  workloadOK(t,b.ValidateSource(ctx))
+  meter=repStart()
+  id,e:=data.SaveSnapshot(ctx,r,pending);workloadOK(t,e)
+  next,e:=data.LoadSnapshot(ctx,r,id);workloadOK(t,e)
+  if next.Parent==nil||*next.Parent!=*parent.ID()||*next.Tree!=*oracle.Tree||countPublished(t,r)!=before+1{t.Fatal("published snapshot mismatch")}
+  meter.end(label,"indexed","publication")
+  matrixRestore(t,storage.root,next,b,"indexed")
+  meter=repStart()
+  finish(label,pass,db,b,next)
+  meter.end(label,"indexed","commit")
+  control:=func(name string,repo *repository.Repository,backend *workloadBackend,o Options){
+   t.Run(label+"-"+name,func(t *testing.T){
+    sn,_:=measuredRun(t,repo,backend,parent,o,name,label,view)
+    if *sn.Tree!=*oracle.Tree{t.Errorf("%s tree mismatch",name)}
+    matrixRestore(t,backend.root,sn,b,name)
+    repository.TestCheckRepo(t,repo)
+   })
+  }
+  control("walk",walk,wb,Options{APFSSparse:true})
+  meter=repStart()
+  changes,e:=apfs.CompareNative(ctx,a,b);workloadOK(t,e)
+  meter.end(label,"native","discovery")
+  control("native",native,nb,Options{APFSSparse:true,NativeChanged:changes.Contains})
+  repository.TestCheckRepo(t,forced)
+  fmt.Printf("CHAIN phase=%s tree=%s modes=4\n",label,next.Tree.String())
+  workloadOK(t,a.Cleanup())
+  a,parent=b,next
+  fmt.Println("ADVANCED",label)
+ }
+ repository.TestCheckRepo(t,r)
+ fmt.Println("CHAIN_OK")
+}

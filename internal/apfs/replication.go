@@ -16,6 +16,7 @@ import (
 // a collision may force an unnecessary read but never permits reuse.
 type ReplicationChanges struct {
 	ids                    []uint64
+	checked                receiptSet
 	Bytes, Payload, Ranges uint64
 }
 
@@ -57,6 +58,9 @@ func decodeReplication(ctx context.Context, r io.Reader, a, b [16]byte) (*Replic
 		return nil, errors.New("invalid endpoint UUIDs")
 	}
 	p := new(ReplicationChanges)
+	if ctx.Value(receiptKey{}) != nil {
+		p.checked = make(receiptSet)
+	}
 	table := crc32.MakeTable(crc32.Castagnoli)
 	var crc uint32
 	buf := make([]byte, (1<<20)+1024)
@@ -184,6 +188,11 @@ func decodeReplication(ctx context.Context, r io.Reader, a, b [16]byte) (*Replic
 				return nil, errors.New("invalid stream range")
 			}
 			p.Ranges++
+		}
+		if p.checked != nil {
+			if err := p.checked.observe(buf[:n]); err != nil {
+				return nil, err
+			}
 		}
 		crc = crc32.Update(crc, table, buf[:n])
 	}

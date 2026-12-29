@@ -153,6 +153,9 @@ const (
 
 // Options is used to configure the archiver.
 type Options struct {
+	// Package-private research path. A selective pass cannot publish here.
+	indexed *indexedPass
+
 	// ReadConcurrency sets how many files are read in concurrently. If
 	// it's set to zero, at most two files are read in concurrently (which
 	// turned out to be a good default for most situations).
@@ -575,6 +578,10 @@ func (arch *Archiver) save(ctx context.Context, snPath, target string, previous 
 		return futureNode{}, true, nil
 	}
 
+	if p := arch.Options.indexed; p != nil && !explicit && p.reuse(snPath, previous) {
+		return newFutureNodeWithResult(futureNodeResult{snPath: snPath, target: target, node: previous}), false, nil
+	}
+
 	meta, err := arch.FS.OpenFile(target, fs.O_NOFOLLOW, true)
 	if err != nil {
 		debug.Log("open metadata for %v returned error: %v", target, err)
@@ -602,6 +609,15 @@ func (arch *Archiver) save(ctx context.Context, snPath, target string, previous 
 		debug.Log("%v is excluded", target)
 		arch.ExcludedItem(abstarget)
 		return futureNode{}, true, nil
+	}
+
+	if p := arch.Options.indexed; p != nil {
+		if err := p.observe(snPath, fi, meta); err != nil {
+			return futureNode{}, false, err
+		}
+		if fi.Mode.IsDir() && previous != nil && previous.Inode != fi.Inode {
+			previous = nil
+		}
 	}
 
 	switch {
@@ -1094,6 +1110,11 @@ func (arch *Archiver) stopWorkers() {
 
 // Snapshot saves several targets and returns a snapshot.
 func (arch *Archiver) Snapshot(ctx context.Context, targets []string, opts SnapshotOptions) (*data.Snapshot, restic.ID, *Summary, error) {
+	if p := arch.Options.indexed; p != nil {
+		if err := p.begin(arch.Options, targets, opts); err != nil {
+			return nil, restic.ID{}, nil, err
+		}
+	}
 	arch.checkpointErrors.Store(0)
 	arch.summary = &Summary{
 		BackupStart: opts.BackupStart,
@@ -1205,6 +1226,19 @@ func (arch *Archiver) Snapshot(ctx context.Context, targets []string, opts Snaps
 		DataAddedPacked:     arch.summary.ItemStats.DataSizeInRepo + arch.summary.ItemStats.TreeSizeInRepo,
 		TotalFilesProcessed: arch.summary.Files.New + arch.summary.Files.Changed + arch.summary.Files.Unchanged,
 		TotalBytesProcessed: arch.summary.ProcessedBytes,
+	}
+
+	if p := arch.Options.indexed; p != nil {
+		if arch.checkpointErrors.Load() != 0 {
+			return nil, restic.ID{}, nil, fmt.Errorf("incomplete indexed traversal")
+		}
+		if err := p.audit(ctx, arch.Repo, opts.ParentSnapshot, sn); err != nil {
+			return nil, restic.ID{}, nil, err
+		}
+		if p.parent != nil {
+			sn.Summary = nil
+			return sn, restic.ID{}, arch.summary, nil
+		}
 	}
 
 	id, err := data.SaveSnapshot(ctx, arch.Repo, sn)
