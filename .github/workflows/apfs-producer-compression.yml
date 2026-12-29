@@ -2,7 +2,7 @@ name: APFS transparent compression representation boundary
 on:
   push:
     branches: [test/apfs-replication-coverage-20261227]
-    paths: [.github/workflows/apfs-producer-compression.yml, packaging/macos/replication/producer/compression.py]
+    paths: [.github/workflows/apfs-producer-compression.yml, packaging/macos/replication/producer/compression.py, packaging/macos/replication/producer/decode.c]
 permissions:
   contents: read
 jobs:
@@ -44,6 +44,7 @@ jobs:
           python3 packaging/macos/tm-lab/instrument.py
           python3 ../packaging/macos/replication/producer/compression.py
           clang -arch arm64 -O2 -march=armv8-a+crc -dynamiclib packaging/macos/tm-stream/crc.c -o "$RUNNER_TEMP/crc.dylib"
+          clang -dynamiclib -O2 -lcompression ../packaging/macos/replication/producer/decode.c -o "$RUNNER_TEMP/decode.dylib"
           punch=$(echo '#include <fcntl.h>' | clang -x c -dM -E - | awk '$2=="F_PUNCHHOLE" {print $3}')
           [[ "$punch" =~ ^[0-9]+$ ]]
           sudo -n launchctl enable system/com.apple.backupd
