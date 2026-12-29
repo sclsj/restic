@@ -1,0 +1,32 @@
+name: Indexed replication page residency
+on:
+  push:
+    branches: [test/apfs-replication-coverage-20261227]
+    paths: [.github/workflows/apfs-bounded-residency.yml, packaging/macos/replication/bounded-evidence/residency.py]
+permissions:
+  contents: read
+jobs:
+  residency:
+    if: github.repository == 'sclsj/restic' && github.ref == 'refs/heads/test/apfs-replication-coverage-20261227'
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Attribute anonymous and file-backed RSS during build and exhaustive lookup
+        run: |
+          set -euo pipefail
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          exec > >(tee "$RUNNER_TEMP/residency.log") 2>&1
+          python3 packaging/macos/replication/bounded-evidence/residency.py
+          go test -c -o "$RUNNER_TEMP/scale" ./internal/archiver
+          INDEX_SCALE=yes GOMEMLIMIT=512MiB /usr/bin/time -v "$RUNNER_TEMP/scale" -test.run '^TestBoundedIndex(Scale|Interrupted)$' -test.v -test.timeout 6h
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: page-residency-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/residency.log
