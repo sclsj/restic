@@ -1,0 +1,184 @@
+// Synthetic consumer protocol test on a disposable Linux runner. This is
+// deliberately independent of macOS. It makes no producer coverage claim.
+package archiver
+
+import (
+ "bytes"
+ "context"
+ "encoding/binary"
+ "encoding/json"
+ "errors"
+ "fmt"
+ "hash/crc32"
+ "os"
+ "path/filepath"
+ "syscall"
+ "testing"
+ "time"
+
+ bolt "go.etcd.io/bbolt"
+ "github.com/restic/restic/internal/apfs"
+ "github.com/restic/restic/internal/data"
+ "github.com/restic/restic/internal/fs"
+ "github.com/restic/restic/internal/repository"
+ "github.com/restic/restic/internal/restic"
+)
+
+type contractFS struct {
+ fs.FS
+ streams map[uint64]uint64
+ deny string
+}
+type contractFile struct { fs.File; source contractFS }
+func (f contractFS) OpenFile(name string,flag int,meta bool)(fs.File,error){
+ if f.deny!=""&&filepath.Base(name)==f.deny{return nil,os.ErrPermission}
+ x,e:=f.FS.OpenFile(name,flag,meta);if e!=nil{return nil,e}
+ return contractFile{x,f},nil
+}
+func (f contractFile) ReplicationStream(ino uint64)uint64{
+ if sid,ok:=f.source.streams[ino];ok{return sid}
+ return ino
+}
+func (f contractFile) ToNode(ignore bool, warn func(string,...any))(*data.Node,error){
+ n,e:=f.File.ToNode(ignore,warn)
+ if e==nil{n.GenericAttributes=map[data.GenericAttributeType]json.RawMessage{data.TypeDarwinFileMetadata:json.RawMessage("{\"Flags\":0}")}}
+ return n,e
+}
+
+func TestIndependentContract(t *testing.T){
+ if os.Getenv("RUNNER_ENVIRONMENT")!="github-hosted"{t.Fatal("disposable test only")}
+ ctx:=t.Context()
+ t.Chdir(t.TempDir())
+ must:=func(e error){t.Helper();if e!=nil{t.Fatal(e)}}
+ inode:=func(name string)uint64{st,e:=os.Lstat(name);must(e);return st.Sys().(*syscall.Stat_t).Ino}
+ write:=func(name string,step int){must(os.WriteFile(name,bytes.Repeat([]byte{byte(step)},4096),0600))}
+ must(os.MkdirAll("src/red",0700));must(os.MkdirAll("src/blue",0700))
+ for i:=0;i<16;i++{
+  dir:=fmt.Sprintf("src/rest%02d",i)
+  must(os.Mkdir(dir,0700))
+  for j:=0;j<8;j++{write(fmt.Sprintf("%s/file%02d",dir,j),j)}
+ }
+ write("src/red/base",0)
+ must(os.Link("src/red/base","src/blue/peer"))
+ write("src/red/replace",0)
+ id:=inode("src/red/base")
+ streams:=map[uint64]uint64{id:id+1<<44}
+ view:=contractFS{FS:fs.NewLocal(),streams:streams}
+ r:=repository.TestRepository(t)
+ validate:=func(context.Context)error{return nil}
+ var parent *data.Snapshot
+ opened:=func(path string)(*bolt.DB,*bolt.Tx){
+  db,e:=bolt.Open(path,0600,nil);must(e)
+  tx,e:=db.Begin(true);must(e)
+  return db,tx
+ }
+ archive:=func(p *indexedPass,source contractFS)(*data.Snapshot,restic.ID,error){
+  arch:=New(r,source,Options{ForceReadFiles:true,indexed:p})
+  sn,obj,_,err:=arch.Snapshot(ctx,[]string{"src"},SnapshotOptions{ParentSnapshot:parent,ValidateSource:validate,Time:time.Now()})
+  return sn,obj,err
+ }
+ path:=filepath.Join(t.TempDir(),"generation")
+ db,tx:=opened(path)
+ seed,e:=prepareIndexed(ctx,tx,"/src",nil,nil);must(e)
+ _,seedID,e:=archive(seed,view);must(e)
+ parent,e=data.LoadSnapshot(ctx,r,seedID);must(e)
+ must(seed.tx.Commit());must(db.Close())
+ le:=binary.LittleEndian
+ record:=func(kind,owner uint64,key,value []byte)[]byte{
+  k:=append(le.AppendUint64(nil,kind<<60|owner),key...)
+  header:=le.AppendUint16([]byte{7},uint16(len(k)))
+  header=le.AppendUint16(header,uint16(len(value)))
+  return append(append(header,k...),value...)
+ }
+ parse:=func(ops ...[]byte)*apfs.ReplicationChanges{
+  raw:=make([]byte,1024);raw[0]=5;raw[25]=1;raw[41]=2
+  le.PutUint32(raw[1:],0x3b7c312c)
+  for _,op:=range ops{raw=append(raw,op...)}
+  end:=make([]byte,141);end[0]=6
+  le.PutUint64(end[129:],uint64(len(raw)+len(end)))
+  raw=append(raw,end...)
+  le.PutUint32(raw[len(raw)-4:],crc32.Checksum(raw[:len(raw)-4],crc32.MakeTable(crc32.Castagnoli)))
+  d,e:=apfs.ContractDecode(ctx,raw);must(e);return d
+ }
+ silent:=func(sid uint64,step int)[]byte{
+  op:=make([]byte,21);op[0]=9
+  le.PutUint64(op[1:],sid);le.PutUint32(op[17:],4096)
+  return append(op,bytes.Repeat([]byte{byte(step)},4096)...)
+ }
+ owner:=func(sid uint64)[]byte{
+  v:=make([]byte,92);le.PutUint64(v[8:],sid);le.PutUint16(v[80:],0100600)
+  return record(3,id,nil,v)
+ }
+ baseline:=func()*data.Snapshot{
+  sn,_,e:=archive(nil,view);must(e);return sn
+ }
+ for step:=1;step<=24;step++{
+  var changes *apfs.ReplicationChanges
+  switch step%6{
+  case 1,3:
+   write("src/blue/peer",step)
+   changes=parse(silent(streams[id],step))
+  case 2:
+   streams[id]++
+   write("src/red/base",step)
+   changes=parse(owner(streams[id]),silent(streams[id],step))
+  case 4:
+   write("temp",step);must(os.Rename("temp","src/red/replace"))
+   newID:=inode("src/red/replace")
+   value:=make([]byte,18);le.PutUint64(value,newID)
+   key:=append(le.AppendUint32(nil,8),[]byte("replace\x00")...)
+   // The parent/name alone has to invalidate the old occupant.
+   changes=parse(record(9,inode("src/red"),key,value))
+  case 5:
+   changes=parse()
+  case 0:
+   write("src/red/base",step)
+  }
+  var p *indexedPass
+  if step%6==0{
+   path=filepath.Join(t.TempDir(),"fresh")
+   db,tx=opened(path)
+   p,e=rebuildIndexed(ctx,tx,"/src",parent);must(e)
+  }else{
+   if step==1{
+    for _,fault:=range []string{"denied","zero-stream","inconsistent-stream"}{
+     db,tx=opened(path)
+     local:=view
+     d:=changes
+     switch fault{
+     case "denied":local.deny="peer"
+     case "zero-stream":local.streams=map[uint64]uint64{id:0}
+     case "inconsistent-stream":d=parse(owner(streams[id]+1))
+     }
+     bad,err:=prepareIndexed(ctx,tx,"/src",parent,d);must(err)
+     sn,obj,err:=archive(bad,local)
+     if err==nil||sn!=nil||!obj.IsNull(){t.Fatal("invalid source accepted",fault)}
+     must(bad.tx.Rollback());must(db.Close())
+     fmt.Println("CONTRACT_REJECT",fault)
+    }
+   }
+   db,tx=opened(path)
+   p,e=prepareIndexed(ctx,tx,"/src",parent,changes);must(e)
+  }
+  sn,obj,e:=archive(p,view);must(e)
+  if sn==nil||!obj.IsNull()||sn.ID()!=nil{t.Fatal("not held")}
+  if p.rebuilding{
+   if p.files!=131||p.reusedDirs!=0||p.reusedFiles!=0{t.Fatal("partial rebuild")}
+  }else if p.reusedDirs<16{t.Fatal("unnecessary enumeration")}
+  if step%6==4&&!p.marked["/src/red/replace"]{t.Fatal("missed new occupant")}
+  if step%6==3&&(!p.marked["/src/red/base"]||!p.marked["/src/blue/peer"]){t.Fatal("missed transferred alias")}
+  failed:=errors.New("source unavailable")
+  if _,e:=p.publishExperiment(ctx,r,sn,func(context.Context)error{return failed});!errors.Is(e,failed){t.Fatal("source veto")}
+  wrong:=*sn;bogus:=restic.ID{1};wrong.Tree=&bogus
+  if _,e:=p.publishExperiment(ctx,r,&wrong,validate);e==nil{t.Fatal("wrong tree")}
+  obj,e=p.publishExperiment(ctx,r,sn,validate);must(e)
+  published,e:=data.LoadSnapshot(ctx,r,obj);must(e)
+  if _,e:=p.publishExperiment(ctx,r,sn,validate);e==nil{t.Fatal("published twice")}
+  must(p.tx.Commit());must(db.Close())
+  forced:=baseline()
+  if *published.Tree!=*forced.Tree||*published.Parent!=*parent.ID(){t.Fatalf("mismatch at %d",step)}
+  fmt.Printf("CONTRACT step=%d full=%v files=%d reused=%d equal=true\n",step,p.rebuilding,p.files,p.reusedDirs)
+  parent=published
+ }
+ repository.TestCheckRepo(t,r)
+}

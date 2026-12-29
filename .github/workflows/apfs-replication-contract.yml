@@ -1,0 +1,39 @@
+name: Indexed APFS synthetic consumer contract
+on:
+  push:
+    branches: [test/apfs-replication-coverage-20261227]
+    paths: [.github/workflows/apfs-replication-contract.yml, 'packaging/macos/replication/contract/**']
+permissions:
+  contents: read
+jobs:
+  synthetic:
+    if: github.repository == 'sclsj/restic' && github.ref == 'refs/heads/test/apfs-replication-coverage-20261227'
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Exercise synthetic records and real archive, publication and reload
+        run: |
+          set -euo pipefail
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          exec > >(tee "$RUNNER_TEMP/contract.txt") 2>&1
+          cp packaging/macos/replication/contract/consumer.go.txt internal/archiver/contract_linux_test.go
+          cat >internal/apfs/contract_linux.go <<'EOF'
+          package apfs
+          import("bytes";"context")
+          func ContractDecode(ctx context.Context, raw []byte)(*ReplicationChanges,error){
+            return decodeReplication(WithIndexedReceipts(ctx),bytes.NewReader(raw),[16]byte{1},[16]byte{2})
+          }
+          EOF
+          gofmt -w internal/apfs/contract_linux.go internal/archiver/contract_linux_test.go
+          go test -race -count=1 -timeout=6h -v -run '^Test(IndependentContract|IndexedRecordContract|IndexedReceipts|BoundedIndexInterrupted)$' ./internal/apfs ./internal/archiver
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: consumer-contract-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/contract.txt
