@@ -1,0 +1,13 @@
+--- PASS: TestBoundedIndexInterrupted (0.20s)
+RESIDENCY build VmHWM: 96724 kB
+RESIDENCY build VmRSS: 92896 kB
+RESIDENCY build RssAnon: 10748 kB
+RESIDENCY build RssFile: 82148 kB
+RESIDENCY build RssShmem: 0 kB
+RESIDENCY verify VmHWM: 1579216 kB
+RESIDENCY verify VmRSS: 1579216 kB
+RESIDENCY verify RssAnon: 9772 kB
+RESIDENCY verify RssFile: 1569444 kB
+RESIDENCY verify RssShmem: 0 kB
+SCALE names=9268755 postings=9361443 flushes=1148 build_s=24.948 verify_s=26.074 size_B=1605750784 sampled_heap_B=9070032
+--- PASS: TestBoundedIndexScale (51.22s)

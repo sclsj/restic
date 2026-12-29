@@ -1,0 +1,6 @@
+SCALE names=9268755 postings=9361443 flushes=1148 build_s=17.575 verify_s=12.463 size_B=1605750784 sampled_heap_B=5562680
+	User time (seconds): 25.79
+	System time (seconds): 5.08
+	Maximum resident set size (kbytes): 1578008
+	Average resident set size (kbytes): 0
+	File system outputs: 3275832

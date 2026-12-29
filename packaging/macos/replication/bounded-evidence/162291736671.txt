@@ -1,0 +1,41 @@
+ProductVersion:		26.7.3
+BuildVersion:		25G342
+CASE_SENSITIVE True
+STREAM 12935140 7 wall 0.05254329100000632 cpu 0.018863999999999992 process_rss 70402048
+WIRE ZA bytes 12935140 ops [(5, 1), (6, 1), (7, 1760), (8, 1), (9, 527)] kinds [((7, 3), 495), ((7, 4), 256), ((7, 5), 64), ((7, 6), 366), ((7, 9), 515), ((7, 12), 64), ((8, 3), 1)] fork_links 144 streams 517 unsupported []
+DIR_GROUPS ZA 128 churn 7
+PAIR_MATCH 128
+HASH_SAMPLE tail 0 wire 2563001 expected 2563001
+HASH_SAMPLE tail 4 wire 2563001 expected 779724
+MODEL ZA entries 294 regular 292 forks 32 links 32 payload_store 12783616
+STREAM 9875275 5 wall 0.041466124999999465 cpu 0.017729999999999968 process_rss 101875712
+WIRE AB bytes 9875275 ops [(5, 1), (6, 1), (7, 1291), (8, 601), (9, 290), (10, 214), (12, 1)] kinds [((7, 3), 441), ((7, 4), 254), ((7, 5), 64), ((7, 6), 99), ((7, 9), 369), ((7, 12), 64), ((8, 3), 211), ((8, 4), 164), ((8, 5), 32), ((8, 6), 129), ((8, 9), 33), ((8, 12), 32)] fork_links 143 streams 476 unsupported []
+DIR_GROUPS AB 96 churn 12
+MODEL AB entries 261 regular 259 forks 64 links 32 payload_store 21942272
+STREAM 10216731 5 wall 0.029069458999998687 cpu 0.014029999999999987 process_rss 123437056
+WIRE BC bytes 10216731 ops [(5, 1), (6, 1), (7, 656), (8, 542), (9, 255), (10, 182)] kinds [((7, 3), 270), ((7, 4), 58), ((7, 5), 32), ((7, 6), 116), ((7, 9), 148), ((7, 12), 32), ((8, 3), 176), ((8, 4), 90), ((8, 5), 32), ((8, 6), 114), ((8, 9), 98), ((8, 12), 32)] fork_links 29 streams 403 unsupported []
+DIR_GROUPS BC 0 churn 17
+MODEL BC entries 198 regular 196 forks 32 links 32 payload_store 23932928
+STREAM 11451161 6 wall 0.022844165999998722 cpu 0.016674999999999995 process_rss 138084352
+WIRE AC bytes 11451161 ops [(5, 1), (6, 1), (7, 1183), (8, 780), (9, 391), (10, 271), (12, 1)] kinds [((7, 3), 405), ((7, 4), 222), ((7, 5), 64), ((7, 6), 94), ((7, 9), 334), ((7, 12), 64), ((8, 3), 268), ((8, 4), 164), ((8, 5), 32), ((8, 6), 186), ((8, 9), 98), ((8, 12), 32)] fork_links 111 streams 624 unsupported []
+DIR_GROUPS AC 96 churn 23
+MODEL AC entries 198 regular 196 forks 32 links 32 payload_store 22081536
+STREAM 19926801 10 wall 0.0396216670000058 cpu 0.02851899999999996 process_rss 171655168
+WIRE ZB bytes 19926801 ops [(5, 1), (6, 1), (7, 1906), (8, 24), (9, 574), (10, 13), (12, 1)] kinds [((7, 3), 531), ((7, 4), 346), ((7, 5), 96), ((7, 6), 313), ((7, 9), 524), ((7, 12), 96), ((8, 3), 13), ((8, 6), 11)] fork_links 205 streams 553 unsupported []
+DIR_GROUPS ZB 96 churn 33
+MODEL ZB entries 261 regular 259 forks 64 links 32 payload_store 19791872
+STREAM 19244409 10 wall 0.046289708000017527 cpu 0.03338600000000003 process_rss 216760320
+WIRE ZC bytes 19244409 ops [(5, 1), (6, 1), (7, 1722), (8, 24), (9, 523), (10, 13), (12, 1)] kinds [((7, 3), 470), ((7, 4), 314), ((7, 5), 96), ((7, 6), 283), ((7, 9), 463), ((7, 12), 96), ((8, 3), 13), ((8, 6), 11)] fork_links 173 streams 491 unsupported []
+DIR_GROUPS ZC 32 churn 43
+MODEL ZC entries 198 regular 196 forks 32 links 32 payload_store 19128320
+MODEL_SEALED 6
+CATALOG_DIFF ZA 0 {}
+CATALOG_DIFF AB 0 {}
+CATALOG_DIFF BC 0 {}
+CATALOG_DIFF AC 0 {}
+CATALOG_DIFF ZB 0 {}
+CATALOG_DIFF ZC 0 {}
+COMPOSITION BC AC 0
+COMPOSITION BC ZC 0
+COMPOSITION AB ZB 0
+CATALOG_OK

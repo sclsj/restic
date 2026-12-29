@@ -1,0 +1,57 @@
+ProductVersion:		26.7.3
+BuildVersion:		25G342
+PROFILE short {'parents': 142, 'grandparents': 76, 'siblings': 176647, 'all_changed': 95, 'in_new': 34, 'new_dirs': 14, 'gone_dirs': 4, 'reached': 177316, 'linked': 49255, 'quiet': 26868} {'added': 52, 'removed': 2, 'replaced': 56, 'grew': 60, 'shrank': 3, 'same': 82, 'ctime': 1} current 9065282 prior 9065232
+DISK {"stage": "before-source", "free_bytes": 100346626048, "snapshots": 0, "elapsed": 0.04, "min_free": 100346626048}
+DISK {"stage": "seeded", "free_bytes": 100301664256, "snapshots": 0, "elapsed": 1.22, "min_free": 100301664256}
+SNAPSHOT 9565 seconds 10.417
+RESOURCE phase=A mode=seed step=archive ms=2156.531 cpu_ms=2089.181 read_B=40972288 write_B=4792320 rss_B=94027776 driver_read_B=43020288 driver_write_B=7913472
+DISK {"stage": "worker", "free_bytes": 100315627520, "snapshots": 1, "elapsed": 15.36, "min_free": 100301664256}
+WORKLOAD mode=seed phase=A ms=2156.520 cpu_ms=2091.654 allocated=290309224 opens=10104 reads=10002 logical=20004 new_data=840000 blobs=10000 puts=4 sent=1799790 gets=102 received=586990 clone_hits=0 clone_bytes=0 ref_hits=0 ref_misses=0 disk=1818624
+SEALED phase=A bytes=2097152 postings=10104 audited=10104 watches=0 dirs=101 files=10002 reused_dirs=0 reused_leaves=0
+DISK {"stage": "worker", "free_bytes": 100315561984, "snapshots": 1, "elapsed": 15.41, "min_free": 100301664256}
+RESOURCE phase=A mode=seed step=including_index ms=2239.301 cpu_ms=2104.896 read_B=41971712 write_B=6139904 rss_B=94142464 driver_read_B=44060672 driver_write_B=10207232
+DISK {"stage": "worker", "free_bytes": 100315545600, "snapshots": 1, "elapsed": 15.44, "min_free": 100301664256}
+DISK {"stage": "mutated", "free_bytes": 100315508736, "snapshots": 1, "elapsed": 15.47, "min_free": 100301664256}
+SNAPSHOT 9628 seconds 2.96
+RESOURCE phase=B mode=indexed step=recover ms=3.269 cpu_ms=2.525 read_B=0 write_B=2097152 rss_B=94142464 driver_read_B=4096 driver_write_B=2097152
+DISK {"stage": "worker", "free_bytes": 100295438336, "snapshots": 2, "elapsed": 20.03, "min_free": 100295438336}
+RESOURCE phase=B mode=indexed step=discovery ms=289.005 cpu_ms=44.344 read_B=9428992 write_B=0 rss_B=99303424 driver_read_B=9744384 driver_write_B=4096
+DISK {"stage": "worker", "free_bytes": 100295430144, "snapshots": 2, "elapsed": 20.34, "min_free": 100295430144}
+RESOURCE phase=B mode=indexed step=plan ms=0.063 cpu_ms=0.069 read_B=0 write_B=0 rss_B=99385344 driver_read_B=49152 driver_write_B=0
+DISK {"stage": "worker", "free_bytes": 100295348224, "snapshots": 2, "elapsed": 20.37, "min_free": 100295348224}
+RESOURCE phase=B mode=indexed step=archive ms=90.057 cpu_ms=35.795 read_B=12288 write_B=69632 rss_B=119226368 driver_read_B=172032 driver_write_B=1171456
+DISK {"stage": "worker", "free_bytes": 100295323648, "snapshots": 2, "elapsed": 20.47, "min_free": 100295323648}
+HELD mode=indexed phase=B ms=90.041 cpu_ms=39.160 opens=8 reads=4 puts=3 sent=25534 gets=15 received=72903
+PENDING phase=B tree=01c42816ae52dcd5bbdd3289ec55db009bf7c8c3a8341720704cacd7739717a3 published=1 ids=57 stream_B=9206463 marked=7 fallback=false
+DISK {"stage": "worker", "free_bytes": 100295229440, "snapshots": 2, "elapsed": 20.5, "min_free": 100295229440}
+RESOURCE phase=B mode=forced step=archive ms=1616.203 cpu_ms=2249.819 read_B=41541632 write_B=73728 rss_B=158269440 driver_read_B=43147264 driver_write_B=1531904
+DISK {"stage": "worker", "free_bytes": 100295032832, "snapshots": 2, "elapsed": 22.18, "min_free": 100295032832}
+WORKLOAD mode=forced phase=B ms=1616.188 cpu_ms=2253.851 allocated=191249816 opens=10105 reads=10003 logical=20020 new_data=261 blobs=3 puts=4 sent=25953 gets=102 received=586990 clone_hits=0 clone_bytes=0 ref_hits=0 ref_misses=0 disk=1859584
+SAMPLE_RESTORE forced 7 bytes=equal links=equal xattrs=equal ACL_flags_times=equal
+CONTROL mode=forced tree=01c42816ae52dcd5bbdd3289ec55db009bf7c8c3a8341720704cacd7739717a3 files=10003
+DISK {"stage": "worker", "free_bytes": 100295122944, "snapshots": 2, "elapsed": 22.69, "min_free": 100295032832}
+RESOURCE phase=B mode=indexed step=publication ms=3.666 cpu_ms=1.466 read_B=0 write_B=4096 rss_B=158334976 driver_read_B=4096 driver_write_B=299008
+DISK {"stage": "worker", "free_bytes": 100295139328, "snapshots": 2, "elapsed": 22.81, "min_free": 100295032832}
+SAMPLE_RESTORE indexed 7 bytes=equal links=equal xattrs=equal ACL_flags_times=equal
+SEALED phase=B bytes=2097152 postings=1 audited=405 watches=0 dirs=4 files=4 reused_dirs=97 reused_leaves=300
+DISK {"stage": "worker", "free_bytes": 100295118848, "snapshots": 2, "elapsed": 23.19, "min_free": 100295032832}
+RESOURCE phase=B mode=indexed step=commit ms=42.840 cpu_ms=5.846 read_B=0 write_B=86016 rss_B=158334976 driver_read_B=24576 driver_write_B=700416
+DISK {"stage": "worker", "free_bytes": 100295024640, "snapshots": 2, "elapsed": 23.23, "min_free": 100295024640}
+INDEX_COMPLETE seed_rows=10104 seed_flushes=1 delta_flushes=0
+RESOURCE phase=B mode=walk step=archive ms=611.535 cpu_ms=623.587 read_B=589824 write_B=73728 rss_B=164806656 driver_read_B=1437696 driver_write_B=1167360
+DISK {"stage": "worker", "free_bytes": 100294959104, "snapshots": 2, "elapsed": 23.89, "min_free": 100294959104}
+WORKLOAD mode=walk phase=B ms=611.525 cpu_ms=625.527 allocated=125220408 opens=10105 reads=4 logical=20020 new_data=261 blobs=3 puts=4 sent=25949 gets=102 received=586990 clone_hits=0 clone_bytes=0 ref_hits=0 ref_misses=0 disk=1859584
+SAMPLE_RESTORE walk 7 bytes=equal links=equal xattrs=equal ACL_flags_times=equal
+CONTROL mode=walk tree=01c42816ae52dcd5bbdd3289ec55db009bf7c8c3a8341720704cacd7739717a3 files=10003
+DISK {"stage": "worker", "free_bytes": 100295069696, "snapshots": 2, "elapsed": 24.23, "min_free": 100294959104}
+RESOURCE phase=B mode=native step=discovery ms=213.387 cpu_ms=30.632 read_B=0 write_B=0 rss_B=164823040 driver_read_B=688128 driver_write_B=4096
+DISK {"stage": "worker", "free_bytes": 100294983680, "snapshots": 2, "elapsed": 24.47, "min_free": 100294959104}
+RESOURCE phase=B mode=native step=archive ms=560.090 cpu_ms=581.858 read_B=589824 write_B=73728 rss_B=173309952 driver_read_B=1548288 driver_write_B=1212416
+DISK {"stage": "worker", "free_bytes": 100294942720, "snapshots": 2, "elapsed": 25.08, "min_free": 100294942720}
+WORKLOAD mode=native phase=B ms=560.083 cpu_ms=585.677 allocated=142073624 opens=10105 reads=6 logical=20020 new_data=261 blobs=3 puts=4 sent=25945 gets=102 received=586990 clone_hits=0 clone_bytes=0 ref_hits=0 ref_misses=0 disk=1859584
+SAMPLE_RESTORE native 7 bytes=equal links=equal xattrs=equal ACL_flags_times=equal
+CONTROL mode=native tree=01c42816ae52dcd5bbdd3289ec55db009bf7c8c3a8341720704cacd7739717a3 files=10003
+DISK {"stage": "worker", "free_bytes": 100294291456, "snapshots": 2, "elapsed": 25.43, "min_free": 100294291456}
+CHAIN phase=B tree=01c42816ae52dcd5bbdd3289ec55db009bf7c8c3a8341720704cacd7739717a3 modes=4 files=10003
+DISK {"stage": "complete", "free_bytes": 100296511488, "snapshots": 2, "elapsed": 25.51, "min_free": 100294291456}
+ROLLING_VERIFIED steps=1 sample_restores=4 candidate=6c1a7df7967ffc6bc1025d9bce1e721197c82f45

@@ -1,0 +1,75 @@
+ProductVersion:		26.7.3
+BuildVersion:		25G342
+FROZEN_PRE_STREAM True True
+DRAIN_MIB 4
+WIRE ZA bytes 12890600 ops [(5, 1), (6, 1), (7, 165), (9, 31)] kinds [((7, 3), 46), ((7, 4), 10), ((7, 5), 22), ((7, 6), 10), ((7, 9), 55), ((7, 12), 22)] fork_links 0 streams 17 unsupported []
+SIBLINGS ZA 22 22 paired 22 disagree 0 []
+WIRE AB bytes 7005440 ops [(5, 1), (6, 1), (7, 105), (8, 37), (9, 54), (10, 9)] kinds [((7, 3), 54), ((7, 5), 10), ((7, 6), 11), ((7, 9), 30), ((8, 3), 9), ((8, 6), 7), ((8, 9), 21)] fork_links 0 streams 39 unsupported []
+SIBLINGS AB 10 0 paired 0 disagree 0 []
+WIRE BC bytes 6978949 ops [(5, 1), (6, 1), (7, 138), (8, 66), (9, 52), (10, 24)] kinds [((7, 3), 55), ((7, 5), 21), ((7, 6), 10), ((7, 9), 41), ((7, 12), 11), ((8, 3), 10), ((8, 5), 10), ((8, 6), 14), ((8, 9), 22), ((8, 12), 10)] fork_links 0 streams 41 unsupported []
+SIBLINGS BC 21 11 paired 11 disagree 0 []
+WIRE AC bytes 13326115 ops [(5, 1), (6, 1), (7, 110), (8, 43), (9, 64), (10, 18)] kinds [((7, 3), 55), ((7, 5), 11), ((7, 6), 12), ((7, 9), 21), ((7, 12), 11), ((8, 3), 9), ((8, 5), 10), ((8, 6), 13), ((8, 9), 1), ((8, 12), 10)] fork_links 0 streams 44 unsupported []
+SIBLINGS AC 11 11 paired 11 disagree 0 []
+WIRE ZB bytes 19519486 ops [(5, 1), (6, 1), (7, 201), (8, 15), (9, 75), (10, 9)] kinds [((7, 3), 67), ((7, 4), 10), ((7, 5), 22), ((7, 6), 16), ((7, 9), 64), ((7, 12), 22), ((8, 3), 8), ((8, 6), 7)] fork_links 0 streams 42 unsupported []
+SIBLINGS ZB 22 22 paired 22 disagree 0 []
+WIRE ZC bytes 19425299 ops [(5, 1), (6, 1), (7, 200), (8, 16), (9, 73), (10, 11)] kinds [((7, 3), 67), ((7, 4), 10), ((7, 5), 23), ((7, 6), 13), ((7, 9), 64), ((7, 12), 23), ((8, 3), 8), ((8, 6), 8)] fork_links 0 streams 39 unsupported []
+SIBLINGS ZC 23 23 paired 23 disagree 0 []
+DRAIN_MIB 2
+WIRE ZA bytes 12890600 ops [(5, 1), (6, 1), (7, 165), (9, 31)] kinds [((7, 3), 46), ((7, 4), 10), ((7, 5), 22), ((7, 6), 10), ((7, 9), 55), ((7, 12), 22)] fork_links 0 streams 17 unsupported []
+SIBLINGS ZA 22 22 paired 22 disagree 0 []
+WIRE AB bytes 7005440 ops [(5, 1), (6, 1), (7, 105), (8, 37), (9, 54), (10, 9)] kinds [((7, 3), 54), ((7, 5), 10), ((7, 6), 11), ((7, 9), 30), ((8, 3), 9), ((8, 6), 7), ((8, 9), 21)] fork_links 0 streams 39 unsupported []
+SIBLINGS AB 10 0 paired 0 disagree 0 []
+WIRE BC bytes 6978949 ops [(5, 1), (6, 1), (7, 138), (8, 66), (9, 52), (10, 24)] kinds [((7, 3), 55), ((7, 5), 21), ((7, 6), 10), ((7, 9), 41), ((7, 12), 11), ((8, 3), 10), ((8, 5), 10), ((8, 6), 14), ((8, 9), 22), ((8, 12), 10)] fork_links 0 streams 41 unsupported []
+SIBLINGS BC 21 11 paired 11 disagree 0 []
+WIRE AC bytes 13326115 ops [(5, 1), (6, 1), (7, 110), (8, 43), (9, 64), (10, 18)] kinds [((7, 3), 55), ((7, 5), 11), ((7, 6), 12), ((7, 9), 21), ((7, 12), 11), ((8, 3), 9), ((8, 5), 10), ((8, 6), 13), ((8, 9), 1), ((8, 12), 10)] fork_links 0 streams 44 unsupported []
+SIBLINGS AC 11 11 paired 11 disagree 0 []
+WIRE ZB bytes 19519486 ops [(5, 1), (6, 1), (7, 201), (8, 15), (9, 75), (10, 9)] kinds [((7, 3), 67), ((7, 4), 10), ((7, 5), 22), ((7, 6), 16), ((7, 9), 64), ((7, 12), 22), ((8, 3), 8), ((8, 6), 7)] fork_links 0 streams 42 unsupported []
+SIBLINGS ZB 22 22 paired 22 disagree 0 []
+WIRE ZC bytes 19425299 ops [(5, 1), (6, 1), (7, 200), (8, 16), (9, 73), (10, 11)] kinds [((7, 3), 67), ((7, 4), 10), ((7, 5), 23), ((7, 6), 13), ((7, 9), 64), ((7, 12), 23), ((8, 3), 8), ((8, 6), 8)] fork_links 0 streams 39 unsupported []
+SIBLINGS ZC 23 23 paired 23 disagree 0 []
+DRAIN_MIB 8
+WIRE ZA bytes 12890600 ops [(5, 1), (6, 1), (7, 165), (9, 31)] kinds [((7, 3), 46), ((7, 4), 10), ((7, 5), 22), ((7, 6), 10), ((7, 9), 55), ((7, 12), 22)] fork_links 0 streams 17 unsupported []
+SIBLINGS ZA 22 22 paired 22 disagree 0 []
+WIRE AB bytes 7005440 ops [(5, 1), (6, 1), (7, 105), (8, 37), (9, 54), (10, 9)] kinds [((7, 3), 54), ((7, 5), 10), ((7, 6), 11), ((7, 9), 30), ((8, 3), 9), ((8, 6), 7), ((8, 9), 21)] fork_links 0 streams 39 unsupported []
+SIBLINGS AB 10 0 paired 0 disagree 0 []
+WIRE BC bytes 6978949 ops [(5, 1), (6, 1), (7, 138), (8, 66), (9, 52), (10, 24)] kinds [((7, 3), 55), ((7, 5), 21), ((7, 6), 10), ((7, 9), 41), ((7, 12), 11), ((8, 3), 10), ((8, 5), 10), ((8, 6), 14), ((8, 9), 22), ((8, 12), 10)] fork_links 0 streams 41 unsupported []
+SIBLINGS BC 21 11 paired 11 disagree 0 []
+WIRE AC bytes 13326115 ops [(5, 1), (6, 1), (7, 110), (8, 43), (9, 64), (10, 18)] kinds [((7, 3), 55), ((7, 5), 11), ((7, 6), 12), ((7, 9), 21), ((7, 12), 11), ((8, 3), 9), ((8, 5), 10), ((8, 6), 13), ((8, 9), 1), ((8, 12), 10)] fork_links 0 streams 44 unsupported []
+SIBLINGS AC 11 11 paired 11 disagree 0 []
+WIRE ZB bytes 19519486 ops [(5, 1), (6, 1), (7, 201), (8, 15), (9, 75), (10, 9)] kinds [((7, 3), 67), ((7, 4), 10), ((7, 5), 22), ((7, 6), 16), ((7, 9), 64), ((7, 12), 22), ((8, 3), 8), ((8, 6), 7)] fork_links 0 streams 42 unsupported []
+SIBLINGS ZB 22 22 paired 22 disagree 0 []
+WIRE ZC bytes 19425299 ops [(5, 1), (6, 1), (7, 200), (8, 16), (9, 73), (10, 11)] kinds [((7, 3), 67), ((7, 4), 10), ((7, 5), 23), ((7, 6), 13), ((7, 9), 64), ((7, 12), 23), ((8, 3), 8), ((8, 6), 8)] fork_links 0 streams 39 unsupported []
+SIBLINGS ZC 23 23 paired 23 disagree 0 []
+MODEL_SEALED 18
+FROZEN_POST_STREAM True True
+RAW_NAMES AB 31 31 equivalent 30
+RAW_NAMES BC 31 31 equivalent 30
+CATALOG_DIFF 4:ZA 0 {}
+CATALOG_DIFF 4:AB 0 {}
+CATALOG_DIFF 4:BC 0 {}
+CATALOG_DIFF 4:AC 0 {}
+CATALOG_DIFF 4:ZB 0 {}
+CATALOG_DIFF 4:ZC 0 {}
+CATALOG_DIFF 2:ZA 0 {}
+CATALOG_DIFF 2:AB 0 {}
+CATALOG_DIFF 2:BC 0 {}
+CATALOG_DIFF 2:AC 0 {}
+CATALOG_DIFF 2:ZB 0 {}
+CATALOG_DIFF 2:ZC 0 {}
+CATALOG_DIFF 8:ZA 0 {}
+CATALOG_DIFF 8:AB 0 {}
+CATALOG_DIFF 8:BC 0 {}
+CATALOG_DIFF 8:AC 0 {}
+CATALOG_DIFF 8:ZB 0 {}
+CATALOG_DIFF 8:ZC 0 {}
+COMPOSITION 4: BC AC 0
+COMPOSITION 4: BC ZC 0
+COMPOSITION 4: AB ZB 0
+COMPOSITION 2: BC AC 0
+COMPOSITION 2: BC ZC 0
+COMPOSITION 2: AB ZB 0
+COMPOSITION 8: BC AC 0
+COMPOSITION 8: BC ZC 0
+COMPOSITION 8: AB ZB 0
+SIBLING_ISSUES []
+CATALOG_OK

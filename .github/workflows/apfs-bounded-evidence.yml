@@ -1,0 +1,25 @@
+name: Check retained indexed replication observations
+on:
+  push:
+    branches: [test/apfs-replication-coverage-20261227]
+    paths: [.github/workflows/apfs-bounded-evidence.yml, packaging/macos/replication/bounded-evidence/check.py, 'packaging/macos/replication/bounded-evidence/*.txt']
+permissions:
+  contents: read
+jobs:
+  check:
+    if: github.repository == 'sclsj/restic' && github.ref == 'refs/heads/test/apfs-replication-coverage-20261227'
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          set -euo pipefail
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          python3 packaging/macos/replication/bounded-evidence/check.py 2>&1 | tee "$RUNNER_TEMP/observations.txt"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: observations-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/observations.txt
