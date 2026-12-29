@@ -17,6 +17,7 @@ import (
 type ReplicationChanges struct {
 	ids                    []uint64
 	checked                receiptSet
+	catalog                *indexedCatalog
 	Bytes, Payload, Ranges uint64
 }
 
@@ -60,6 +61,7 @@ func decodeReplication(ctx context.Context, r io.Reader, a, b [16]byte) (*Replic
 	p := new(ReplicationChanges)
 	if ctx.Value(receiptKey{}) != nil {
 		p.checked = make(receiptSet)
+		p.catalog = new(indexedCatalog)
 	}
 	table := crc32.MakeTable(crc32.Castagnoli)
 	var crc uint32
@@ -190,6 +192,9 @@ func decodeReplication(ctx context.Context, r io.Reader, a, b [16]byte) (*Replic
 			p.Ranges++
 		}
 		if p.checked != nil {
+			if err := p.catalog.observe(buf[:n]); err != nil {
+				return nil, err
+			}
 			if err := p.checked.observe(buf[:n]); err != nil {
 				return nil, err
 			}

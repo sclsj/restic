@@ -24,6 +24,7 @@ import (
 type indexedPass struct {
 	tx *bolt.Tx
 	ranges *indexedRanges
+	delta *apfs.ReplicationChanges
 	parent *data.Snapshot
 	root string
 	marked map[string]bool
@@ -49,7 +50,7 @@ func prepareIndexed(ctx context.Context, tx *bolt.Tx, root string, parent *data.
 	if tx == nil || !tx.Writable() || path.Dir(root) != "/" || root == "/" || path.Clean(root) != root {
 		return nil, errors.New("invalid index context")
 	}
-	p := &indexedPass{tx: tx, root: root, parent: parent, marked: map[string]bool{root: true}}
+	p := &indexedPass{tx: tx, delta: delta, root: root, parent: parent, marked: map[string]bool{root: true}}
 	for _, b := range [][]byte{postingsBucket, watchesBucket, indexState} {
 		if parent == nil {
 			if _, err := tx.CreateBucket(b); err != nil {
@@ -87,18 +88,29 @@ func prepareIndexed(ctx context.Context, tx *bolt.Tx, root string, parent *data.
 		return ctx.Err()
 	}
 	c := tx.Bucket(postingsBucket).Cursor()
-	err := delta.VisitIndexedIDs(func(id uint64) error {
+	lookup := func(id uint64, child string) error {
+		if err := ctx.Err(); err != nil { return err }
 		key := binary.BigEndian.AppendUint64(nil, id)
 		for k, v := c.Seek(key); k != nil && bytes.HasPrefix(k, key); k, v = c.Next() {
 			if !validIndexedValue(v) || len(k) <= 8 {
 				return errors.New("malformed posting")
 			}
-			if err := mark(string(k[8:])); err != nil {
+			name := string(k[8:])
+			if child != "" {
+				if v[0] != 2 { continue }
+				if child == "." || child == ".." || strings.ContainsAny(child, "/\x00") {
+					return errors.New("invalid replication component")
+				}
+				name += "/" + child
+			}
+			if err := mark(name); err != nil {
 				return err
 			}
 		}
 		return ctx.Err()
-	})
+	}
+	err := delta.VisitIndexedIDs(func(id uint64) error { return lookup(id, "") })
+	if err == nil { err = delta.VisitIndexedNames(lookup) }
 	if err != nil {
 		return nil, err
 	}
@@ -261,7 +273,11 @@ func (p *indexedPass) observe(name string, fi *fs.ExtendedFileInfo, meta fs.File
 	if !ok {
 		return errors.New("stream identity unavailable")
 	}
-	return p.regular(fi.Inode, name, reader.ReplicationStream(fi.Inode))
+	sid := reader.ReplicationStream(fi.Inode)
+	if p.parent != nil {
+		if err := p.delta.CheckIndexedStream(fi.Inode, sid); err != nil { return err }
+	}
+	return p.regular(fi.Inode, name, sid)
 }
 
 // Validate changed repository trees, inheriting obligations only at the
