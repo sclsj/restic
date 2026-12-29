@@ -1,0 +1,25 @@
+ProductVersion:		26.7.3
+BuildVersion:		25G342
+UNSUPPORTED name-exchange [Errno 45] Operation not supported
+COUNTS 723 applied 722 sampled_paths 0 Counter({'random': 384, 'map': 64, 'io': 56, 'xattr': 26, 'resize': 24, 'attr': 22, 'name': 21, 'flush': 20, 'perm': 18, 'regrow': 15, 'symlink': 9, 'hardlink': 9, 'owner': 8, 'time': 8, 'copyfile': 8, 'sparse': 7, 'clone': 7, 'restored-mtime': 7, 'flags': 5, 'control': 3, 'acl': 2})
+SEALED phase=A bytes=524288 postings=1541 audited=1534 watches=0 dirs=764 files=762 reused_dirs=0 reused_leaves=0
+HELD mode=indexed phase=B ms=475.264 cpu_ms=589.951 opens=1442 reads=712 puts=3 sent=472289 gets=2156 received=874527
+PENDING phase=B tree=02f0d70d47de2773f472f7f938fa44ffbb0bc2293c7cbe85c6f4b7cba96660dd published=1 marked=1455 fallback=false
+SEALED phase=B bytes=524288 postings=313 audited=1507 watches=15 dirs=725 files=712 reused_dirs=40 reused_leaves=28
+INDEPENDENT phase=B case=mutation tree=02f0d70d47de2773f472f7f938fa44ffbb0bc2293c7cbe85c6f4b7cba96660dd fallback=false forced_started=false
+WORKLOAD mode=forced phase=B ms=302.112 cpu_ms=470.522 allocated=102169424 opens=1540 reads=765 logical=35710318 new_data=88983 blobs=494 puts=4 sent=472890 gets=761 received=296005 clone_hits=0 clone_bytes=0 ref_hits=0 ref_misses=0 disk=860160
+RESTORE forced entries 1539 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+WITNESSES forced verified 71 changed 71 silent_changed 26 unchanged []
+DARWIN_METADATA_OK 1540 entries including root, ACLs, flags, birth_ns and mtime_ns
+RESTORE indexed entries 1539 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+WITNESSES indexed verified 71 changed 71 silent_changed 26 unchanged []
+DARWIN_METADATA_OK 1540 entries including root, ACLs, flags, birth_ns and mtime_ns
+RESTORE walk entries 1539 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+WITNESSES walk verified 71 changed 71 silent_changed 26 unchanged []
+DARWIN_METADATA_OK 1540 entries including root, ACLs, flags, birth_ns and mtime_ns
+RESTORE native entries 1539 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+WITNESSES native verified 71 changed 71 silent_changed 26 unchanged []
+DARWIN_METADATA_OK 1540 entries including root, ACLs, flags, birth_ns and mtime_ns
+BLIND_AUDIT phase=B native_stat_silent=26 direct_id=26 planned=26
+CHAIN phase=B tree=02f0d70d47de2773f472f7f938fa44ffbb0bc2293c7cbe85c6f4b7cba96660dd modes=4
+ROLLING_VERIFIED steps=1 restores=4 candidate=6a89688215fb4de35802f4064341de129f9194a1

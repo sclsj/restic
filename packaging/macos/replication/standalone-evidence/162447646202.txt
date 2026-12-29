@@ -1,0 +1,49 @@
+ProductVersion:		15.8.3
+BuildVersion:		24H241
+LIVE_DOCS A [('doc0', 154, 3, 64), ('doc1', 155, 4, 64), ('doc2', 156, 5, 64), ('doc3', 157, 6, 64), ('doc4', 158, 7, 64), ('doc5', 159, 8, 64)]
+LIVE_DOCS B [('doc0', 155, 3, 64), ('doc1', 154, 4, 64), ('doc2-moved', 156, 5, 64), ('doc3', 201, 6, 64), ('doc4', 202, 7, 64), ('doc5', 159, 0, 0)]
+LIVE_DOCS C [('doc0', 155, 3, 64), ('doc1', 201, 6, 64), ('doc2', 156, 5, 64), ('doc4', 202, 7, 64)]
+WIRE ZA bytes 1159442 ops [(2, 6), (5, 1), (6, 1), (7, 153), (8, 1), (9, 65)] kinds [((7, 3), 68), ((7, 4), 9), ((7, 5), 4), ((7, 6), 31), ((7, 9), 37), ((7, 12), 4), ((8, 3), 1)] fork_links 0 streams 61 unsupported []
+ATTR_SHAPES ZA [((28, 5, 2, 1, True, True, False), 1), ((28, 52, 1, 48, True, True, True), 4), ((28, 52, 17, 48, True, True, True), 2), ((28, 3794, 2, 3790, True, True, False), 1), ((58, 65, 2, 61, True, True, False), 1)]
+DOC_OPERATIONS ZA 6 [(18, 0, 3, 154), (18, 0, 4, 155), (18, 0, 5, 156), (18, 0, 6, 157), (18, 0, 7, 158), (18, 0, 8, 159)]
+MODEL ZA entries 20 regular 17 forks 0 links 2 payload_store 1138688
+WIRE AB bytes 573430 ops [(2, 5), (5, 1), (6, 1), (7, 117), (8, 38), (9, 52), (10, 25)] kinds [((7, 3), 66), ((7, 4), 5), ((7, 6), 20), ((7, 9), 26), ((8, 3), 16), ((8, 6), 19), ((8, 9), 3)] fork_links 0 streams 66 unsupported []
+ATTR_SHAPES AB [((28, 5, 2, 1, True, True, False), 1), ((28, 52, 1, 48, True, True, True), 1), ((28, 52, 17, 48, True, True, True), 2), ((28, 3794, 2, 3790, True, True, False), 1)]
+DOC_OPERATIONS AB 5 [(18, 0, 3, 155), (18, 0, 4, 154), (18, 0, 6, 201), (18, 0, 7, 202), (18, 1, 8, 0)]
+MODEL AB entries 20 regular 17 forks 0 links 2 payload_store 1548288
+WIRE BC bytes 483569 ops [(2, 1), (5, 1), (6, 1), (7, 84), (8, 38), (9, 43), (10, 24)] kinds [((7, 3), 49), ((7, 4), 5), ((7, 6), 13), ((7, 9), 17), ((8, 3), 17), ((8, 4), 1), ((8, 6), 15), ((8, 9), 5)] fork_links 0 streams 53 unsupported []
+ATTR_SHAPES BC [((28, 5, 2, 1, True, True, False), 1), ((28, 52, 1, 48, True, True, True), 1), ((28, 52, 17, 48, True, True, True), 2), ((28, 3794, 2, 3790, True, True, False), 1)]
+DOC_OPERATIONS BC 1 [(18, 1, 4, 0)]
+MODEL BC entries 18 regular 15 forks 0 links 2 payload_store 1855488
+WIRE AC bytes 601762 ops [(2, 5), (5, 1), (6, 1), (7, 108), (8, 45), (9, 57), (10, 28)] kinds [((7, 3), 64), ((7, 4), 5), ((7, 6), 19), ((7, 9), 20), ((8, 3), 19), ((8, 6), 22), ((8, 9), 4)] fork_links 0 streams 72 unsupported []
+ATTR_SHAPES AC [((28, 5, 2, 1, True, True, False), 1), ((28, 52, 1, 48, True, True, True), 1), ((28, 52, 17, 48, True, True, True), 2), ((28, 3794, 2, 3790, True, True, False), 1)]
+DOC_OPERATIONS AC 5 [(18, 0, 3, 155), (18, 1, 4, 0), (18, 0, 6, 201), (18, 0, 7, 202), (18, 1, 8, 0)]
+MODEL AC entries 18 regular 15 forks 0 links 2 payload_store 1568768
+WIRE ZB bytes 1201770 ops [(2, 5), (5, 1), (6, 1), (7, 190), (8, 15), (9, 86), (10, 9)] kinds [((7, 3), 90), ((7, 4), 10), ((7, 5), 4), ((7, 6), 34), ((7, 9), 48), ((7, 12), 4), ((8, 3), 8), ((8, 6), 7)] fork_links 0 streams 84 unsupported []
+ATTR_SHAPES ZB [((28, 5, 2, 1, True, True, False), 1), ((28, 52, 1, 48, True, True, True), 5), ((28, 52, 17, 48, True, True, True), 2), ((28, 3794, 2, 3790, True, True, False), 1), ((58, 65, 2, 61, True, True, False), 1)]
+DOC_OPERATIONS ZB 5 [(18, 0, 3, 155), (18, 0, 4, 154), (18, 0, 5, 156), (18, 0, 6, 201), (18, 0, 7, 202)]
+MODEL ZB entries 20 regular 17 forks 0 links 2 payload_store 1175552
+WIRE ZC bytes 1024637 ops [(2, 4), (5, 1), (6, 1), (7, 179), (8, 15), (9, 83), (10, 9)] kinds [((7, 3), 86), ((7, 4), 10), ((7, 5), 4), ((7, 6), 31), ((7, 9), 44), ((7, 12), 4), ((8, 3), 8), ((8, 6), 7)] fork_links 0 streams 81 unsupported []
+ATTR_SHAPES ZC [((28, 5, 2, 1, True, True, False), 1), ((28, 52, 1, 48, True, True, True), 5), ((28, 52, 17, 48, True, True, True), 2), ((28, 3794, 2, 3790, True, True, False), 1), ((58, 65, 2, 61, True, True, False), 1)]
+DOC_OPERATIONS ZC 4 [(18, 0, 3, 155), (18, 0, 5, 156), (18, 0, 6, 201), (18, 0, 7, 202)]
+MODEL ZC entries 18 regular 15 forks 0 links 2 payload_store 999424
+MODEL_SEALED 6
+DOC_REPLAY ZA 6 True
+DOC_REPLAY AB 5 True
+DOC_REPLAY BC 4 True
+DOC_REPLAY AC 4 True
+DOC_REPLAY ZB 5 True
+DOC_REPLAY ZC 4 True
+FROZEN_DOCS A [('doc0', 154, 3, 64), ('doc1', 155, 4, 64), ('doc2', 156, 5, 64), ('doc3', 157, 6, 64), ('doc4', 158, 7, 64), ('doc5', 159, 8, 64)]
+FROZEN_DOCS B [('doc0', 155, 3, 64), ('doc1', 154, 4, 64), ('doc2-moved', 156, 5, 64), ('doc3', 201, 6, 64), ('doc4', 202, 7, 64), ('doc5', 159, 0, 0)]
+FROZEN_DOCS C [('doc0', 155, 3, 64), ('doc1', 201, 6, 64), ('doc2', 156, 5, 64), ('doc4', 202, 7, 64)]
+CATALOG_DIFF ZA 0 {}
+CATALOG_DIFF AB 0 {}
+CATALOG_DIFF BC 0 {}
+CATALOG_DIFF AC 0 {}
+CATALOG_DIFF ZB 0 {}
+CATALOG_DIFF ZC 0 {}
+COMPOSITION BC AC 0
+COMPOSITION BC ZC 0
+COMPOSITION AB ZB 0
+CATALOG_OK
