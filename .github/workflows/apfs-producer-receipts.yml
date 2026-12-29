@@ -1,0 +1,28 @@
+name: APFS producer evidence verification
+on:
+  push:
+    branches: [test/apfs-replication-coverage-20261227]
+    paths:
+      - .github/workflows/apfs-producer-receipts.yml
+      - 'packaging/macos/replication/producer-evidence/**'
+permissions:
+  contents: read
+jobs:
+  receipts:
+    if: github.repository == 'sclsj/restic' && github.ref == 'refs/heads/test/apfs-replication-coverage-20261227'
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: packaging/macos/replication/producer-evidence
+      - name: Validate catalog, clone, ACL and compression receipts
+        run: |
+          set -euo pipefail
+          python3 packaging/macos/replication/producer-evidence/check.py 2>&1 | tee "$RUNNER_TEMP/receipts.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: producer-receipts
+          path: ${{ runner.temp }}/receipts.log

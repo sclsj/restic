@@ -1,0 +1,40 @@
+ProductVersion:		15.8.3
+BuildVersion:		24H241
+FREEZE Z
+FREEZE A
+FREEZE B
+FREEZE C
+PREPARE 0x0 True
+ENDPOINT_MATCH True
+CHECKSUM 0xc947f2bd 0xc947f2bd
+STREAM 5792722 3 wall 0.018561958000006484 cpu 0.006109000000000003 process_rss 41271296
+WIRE ZA bytes 5792722 ops [(5, 1), (6, 1), (7, 405), (9, 144)] kinds [((7, 3), 111), ((7, 4), 30), ((7, 5), 50), ((7, 6), 43), ((7, 9), 121), ((7, 12), 50)] fork_links 25 streams 93 unsupported []
+MODEL ZA entries 97 regular 91 forks 37 links 24 payload_store 5754880
+PREPARE 0x0 True
+ENDPOINT_MATCH True
+CHECKSUM 0x515d9b52 0x515d9b52
+STREAM 3893630 2 wall 0.008574000000010074 cpu 0.005056999999999978 process_rss 56360960
+WIRE AB bytes 3893630 ops [(5, 1), (6, 1), (7, 194), (8, 32), (9, 160), (10, 17), (12, 17)] kinds [((7, 3), 111), ((7, 4), 5), ((7, 6), 48), ((7, 9), 30), ((8, 3), 14), ((8, 5), 1), ((8, 6), 13), ((8, 9), 3), ((8, 12), 1)] fork_links 1 streams 129 unsupported []
+INHERIT AB right/1 ino 377 sid 146 older [146, 245, 248, 251, 254, 257, 260, 263, 266, 269, 272, 275, 278, 281, 282, 283, 284, 285, 286] size 131072 write_bytes 0
+INHERIT AB snapshot-child ino 378 sid 166 older [165] size 131072 write_bytes 32768
+MODEL AB entries 98 regular 92 forks 37 links 23 payload_store 7450624
+PREPARE 0x0 True
+ENDPOINT_MATCH True
+CHECKSUM 0x1c1cfa9b 0x1c1cfa9b
+STREAM 3285073 2 wall 0.006743166000006795 cpu 0.00428400000000001 process_rss 59179008
+WIRE BC bytes 3285073 ops [(5, 1), (6, 1), (7, 160), (8, 52), (9, 173), (10, 32)] kinds [((7, 3), 99), ((7, 4), 4), ((7, 5), 1), ((7, 6), 26), ((7, 9), 29), ((7, 12), 1), ((8, 3), 25), ((8, 6), 24), ((8, 9), 3)] fork_links 0 streams 131 unsupported []
+MODEL BC entries 99 regular 93 forks 37 links 24 payload_store 9154560
+PREPARE 0x0 True
+ENDPOINT_MATCH True
+CHECKSUM 0x7de4bce7 0x7de4bce7
+STREAM 5270536 3 wall 0.009628292000002148 cpu 0.005917999999999979 process_rss 71548928
+WIRE AC bytes 5270536 ops [(5, 1), (6, 1), (7, 198), (8, 31), (9, 209), (10, 19)] kinds [((7, 3), 112), ((7, 4), 5), ((7, 5), 1), ((7, 6), 49), ((7, 9), 30), ((7, 12), 1), ((8, 3), 14), ((8, 5), 1), ((8, 6), 14), ((8, 9), 1), ((8, 12), 1)] fork_links 1 streams 130 unsupported []
+INHERIT AC right/1 ino 377 sid 146 older [146, 245, 248, 251, 254, 257, 260, 263, 266, 269, 272, 275, 278, 281, 282, 283, 284, 285, 286] size 131072 write_bytes 0
+MODEL AC entries 99 regular 93 forks 37 links 24 payload_store 8822784
+MODEL_SEALED 4
+CATALOG_DIFF ZA 0 {}
+CATALOG_DIFF AB 0 {}
+CATALOG_DIFF BC 0 {}
+CATALOG_DIFF AC 0 {}
+COMPOSITION 0
+CATALOG_OK

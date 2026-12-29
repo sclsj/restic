@@ -1,0 +1,81 @@
+ProductVersion:		15.8.3
+BuildVersion:		24H241
+COMPRESSED_INPUT keep0 0 0 2048 False
+COMPRESSED_INPUT change0 0 0 2048 False
+COMPRESSED_INPUT expand0 0 0 2048 False
+COMPRESSED_INPUT replace0 0 0 2048 False
+COMPRESSED_INPUT keep1 1 0 878501 True
+COMPRESSED_INPUT change1 1 0 878501 True
+COMPRESSED_INPUT expand1 1 0 878501 True
+COMPRESSED_INPUT replace1 1 0 878501 True
+COMPRESSED_INPUT keep2 2 0 786433 True
+COMPRESSED_INPUT change2 2 0 786433 True
+COMPRESSED_INPUT expand2 2 0 786433 True
+COMPRESSED_INPUT replace2 2 0 786433 True
+COMPRESSED_INPUT replace0 0 1 2048 False
+EXPANSION 1 False
+COMPRESSED_INPUT replace1 1 1 878501 True
+EXPANSION 2 False
+COMPRESSED_INPUT replace2 2 1 786433 True
+COMPRESSED_INPUT incoming0 0 2 2048 False
+COMPRESSED_INPUT incoming1 1 2 878501 True
+COMPRESSED_INPUT incoming2 2 2 786433 True
+ENDPOINT_MATCH True
+CHECKSUM 0xc54ec48d 0xc54ec48d
+WIRE ZA bytes 1790256 ops [(5, 1), (6, 1), (7, 174), (8, 15), (9, 74), (10, 9)] kinds [((7, 3), 82), ((7, 4), 20), ((7, 5), 6), ((7, 6), 21), ((7, 9), 39), ((7, 12), 6), ((8, 3), 8), ((8, 6), 7)] fork_links 10 streams 74 unsupported []
+MODEL ZA entries 20 regular 19 forks 12 links 3 payload_store 1769472
+ENDPOINT_MATCH True
+CHECKSUM 0x848958d3 0x848958d3
+WIRE AB bytes 4103367 ops [(5, 1), (6, 1), (7, 76), (8, 33), (9, 38), (10, 19)] kinds [((7, 3), 43), ((7, 4), 4), ((7, 6), 15), ((7, 9), 14), ((8, 3), 12), ((8, 4), 12), ((8, 6), 9)] fork_links 2 streams 46 unsupported []
+MODEL AB entries 20 regular 19 forks 6 links 3 payload_store 5734400
+ENDPOINT_MATCH True
+CHECKSUM 0x17cb2bec 0x17cb2bec
+WIRE BC bytes 2357840 ops [(5, 1), (6, 1), (7, 73), (8, 19), (9, 41), (10, 13)] kinds [((7, 3), 41), ((7, 4), 4), ((7, 6), 14), ((7, 9), 14), ((8, 3), 8), ((8, 4), 4), ((8, 6), 7)] fork_links 2 streams 42 unsupported []
+MODEL BC entries 23 regular 22 forks 6 links 3 payload_store 7929856
+ENDPOINT_MATCH True
+CHECKSUM 0x416fe163 0x416fe163
+WIRE AC bytes 6146984 ops [(5, 1), (6, 1), (7, 110), (8, 39), (9, 55), (10, 22)] kinds [((7, 3), 58), ((7, 4), 8), ((7, 6), 23), ((7, 9), 21), ((8, 3), 13), ((8, 4), 16), ((8, 6), 10)] fork_links 4 streams 64 unsupported []
+MODEL AC entries 23 regular 22 forks 6 links 3 payload_store 7741440
+RAW_BOUNDARY ZA total 20 compressed 12 mismatch 12 fields {'content': 12, 'size': 12, 'xattrs': 12}
+REPRESENTATION ZA alias1 codec 8 logical 878501 wire_eof 0 inline_record 16 rsrc_bytes 10230 changed_id True raw_diff ['content', 'size', 'xattrs']
+REPRESENTATION ZA alias2 codec 8 logical 786433 wire_eof 0 inline_record 16 rsrc_bytes 202786 changed_id True raw_diff ['content', 'size', 'xattrs']
+REPRESENTATION ZA change1 codec 8 logical 878501 wire_eof 0 inline_record 16 rsrc_bytes 10230 changed_id True raw_diff ['content', 'size', 'xattrs']
+REPRESENTATION ZA change2 codec 8 logical 786433 wire_eof 0 inline_record 16 rsrc_bytes 202786 changed_id True raw_diff ['content', 'size', 'xattrs']
+REPRESENTATION ZA clone1 codec 8 logical 878501 wire_eof 0 inline_record 16 rsrc_bytes 10230 changed_id True raw_diff ['content', 'size', 'xattrs']
+REPRESENTATION ZA clone2 codec 8 logical 786433 wire_eof 0 inline_record 16 rsrc_bytes 202786 changed_id True raw_diff ['content', 'size', 'xattrs']
+REPRESENTATION ZA expand1 codec 8 logical 878501 wire_eof 0 inline_record 16 rsrc_bytes 10230 changed_id True raw_diff ['content', 'size', 'xattrs']
+REPRESENTATION ZA expand2 codec 8 logical 786433 wire_eof 0 inline_record 16 rsrc_bytes 202786 changed_id True raw_diff ['content', 'size', 'xattrs']
+REPRESENTATION ZA keep1 codec 8 logical 878501 wire_eof 0 inline_record 16 rsrc_bytes 10230 changed_id True raw_diff ['content', 'size', 'xattrs']
+REPRESENTATION ZA keep2 codec 8 logical 786433 wire_eof 0 inline_record 16 rsrc_bytes 202786 changed_id True raw_diff ['content', 'size', 'xattrs']
+REPRESENTATION ZA replace1 codec 8 logical 878501 wire_eof 0 inline_record 16 rsrc_bytes 10230 changed_id True raw_diff ['content', 'size', 'xattrs']
+REPRESENTATION ZA replace2 codec 8 logical 786433 wire_eof 0 inline_record 16 rsrc_bytes 202786 changed_id True raw_diff ['content', 'size', 'xattrs']
+LOGICAL_BOUNDARY ZA decoded 12 differences 0 []
+RAW_BOUNDARY AB total 20 compressed 6 mismatch 6 fields {'content': 6, 'size': 6, 'xattrs': 6}
+REPRESENTATION AB clone1 codec 8 logical 878501 wire_eof 0 inline_record 16 rsrc_bytes 10230 changed_id False raw_diff ['content', 'size', 'xattrs']
+REPRESENTATION AB clone2 codec 8 logical 786433 wire_eof 0 inline_record 16 rsrc_bytes 202786 changed_id False raw_diff ['content', 'size', 'xattrs']
+REPRESENTATION AB keep1 codec 8 logical 878501 wire_eof 0 inline_record 16 rsrc_bytes 10230 changed_id True raw_diff ['content', 'size', 'xattrs']
+REPRESENTATION AB keep2 codec 8 logical 786433 wire_eof 0 inline_record 16 rsrc_bytes 202786 changed_id True raw_diff ['content', 'size', 'xattrs']
+REPRESENTATION AB replace1 codec 8 logical 878501 wire_eof 0 inline_record 16 rsrc_bytes 10230 changed_id True raw_diff ['content', 'size', 'xattrs']
+REPRESENTATION AB replace2 codec 8 logical 786433 wire_eof 0 inline_record 16 rsrc_bytes 202786 changed_id True raw_diff ['content', 'size', 'xattrs']
+LOGICAL_BOUNDARY AB decoded 6 differences 0 []
+CANDIDATES AB 16 unexplained []
+RAW_BOUNDARY BC total 23 compressed 6 mismatch 6 fields {'content': 6, 'size': 6, 'xattrs': 6}
+REPRESENTATION BC incoming1 codec 8 logical 878501 wire_eof 0 inline_record 16 rsrc_bytes 10230 changed_id True raw_diff ['content', 'size', 'xattrs']
+REPRESENTATION BC incoming2 codec 8 logical 786433 wire_eof 0 inline_record 16 rsrc_bytes 202786 changed_id True raw_diff ['content', 'size', 'xattrs']
+REPRESENTATION BC keep1 codec 8 logical 878501 wire_eof 0 inline_record 16 rsrc_bytes 10230 changed_id False raw_diff ['content', 'size', 'xattrs']
+REPRESENTATION BC keep2 codec 8 logical 786433 wire_eof 0 inline_record 16 rsrc_bytes 202786 changed_id False raw_diff ['content', 'size', 'xattrs']
+REPRESENTATION BC replace1 codec 8 logical 878501 wire_eof 0 inline_record 16 rsrc_bytes 10230 changed_id False raw_diff ['content', 'size', 'xattrs']
+REPRESENTATION BC replace2 codec 8 logical 786433 wire_eof 0 inline_record 16 rsrc_bytes 202786 changed_id False raw_diff ['content', 'size', 'xattrs']
+LOGICAL_BOUNDARY BC decoded 6 differences 0 []
+CANDIDATES BC 7 unexplained []
+RAW_BOUNDARY AC total 23 compressed 6 mismatch 6 fields {'content': 6, 'size': 6, 'xattrs': 6}
+REPRESENTATION AC incoming1 codec 8 logical 878501 wire_eof 0 inline_record 16 rsrc_bytes 10230 changed_id True raw_diff ['content', 'size', 'xattrs']
+REPRESENTATION AC incoming2 codec 8 logical 786433 wire_eof 0 inline_record 16 rsrc_bytes 202786 changed_id True raw_diff ['content', 'size', 'xattrs']
+REPRESENTATION AC keep1 codec 8 logical 878501 wire_eof 0 inline_record 16 rsrc_bytes 10230 changed_id True raw_diff ['content', 'size', 'xattrs']
+REPRESENTATION AC keep2 codec 8 logical 786433 wire_eof 0 inline_record 16 rsrc_bytes 202786 changed_id True raw_diff ['content', 'size', 'xattrs']
+REPRESENTATION AC replace1 codec 8 logical 878501 wire_eof 0 inline_record 16 rsrc_bytes 10230 changed_id True raw_diff ['content', 'size', 'xattrs']
+REPRESENTATION AC replace2 codec 8 logical 786433 wire_eof 0 inline_record 16 rsrc_bytes 202786 changed_id True raw_diff ['content', 'size', 'xattrs']
+LOGICAL_BOUNDARY AC decoded 6 differences 0 []
+CANDIDATES AC 22 unexplained []
+LIMIT 30 raw byte differences unexpected []
+COMPRESSION_BOUNDARY_CONFIRMED

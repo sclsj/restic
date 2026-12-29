@@ -1,0 +1,63 @@
+ProductVersion:		26.7.3
+BuildVersion:		25G342
+FREEZE Z
+COUNTS 723 applied 722 sampled_paths 0 Counter({'random': 384, 'map': 64, 'io': 56, 'xattr': 26, 'resize': 24, 'attr': 22, 'name': 21, 'flush': 20, 'perm': 18, 'regrow': 15, 'symlink': 9, 'hardlink': 9, 'owner': 8, 'time': 8, 'copyfile': 8, 'sparse': 7, 'clone': 7, 'restored-mtime': 7, 'flags': 5, 'control': 3, 'acl': 2})
+PREPARE 0x0 True
+ENDPOINT_MATCH True
+CHECKSUM 0xcb21bf0c 0xcb21bf0c
+STREAM 50220447 24 wall 0.16737745800000425 cpu 0.05530200000000007 process_rss 106315776
+WIRE ZA bytes 50220447 ops [(5, 1), (6, 1), (7, 4053), (8, 15), (9, 845), (10, 9), (12, 1)] kinds [((7, 3), 1600), ((7, 4), 79), ((7, 5), 18), ((7, 6), 757), ((7, 9), 1581), ((7, 12), 18), ((8, 3), 8), ((8, 6), 7)] fork_links 31 streams 815 unsupported []
+MODEL ZA entries 1536 regular 763 forks 3 links 9 payload_store 49905664
+PREPARE 0x0 True
+ENDPOINT_MATCH True
+CHECKSUM 0x57c3030 0x57c3030
+STREAM 18343768 9 wall 0.17199504200002025 cpu 0.05348599999999992 process_rss 257851392
+WIRE AB bytes 18343768 ops [(2, 1), (5, 1), (6, 1), (7, 2073), (8, 613), (9, 846), (10, 380), (12, 77)] kinds [((7, 3), 1086), ((7, 4), 315), ((7, 5), 3), ((7, 6), 299), ((7, 9), 368), ((7, 12), 2), ((8, 3), 290), ((8, 4), 15), ((8, 5), 4), ((8, 6), 280), ((8, 9), 20), ((8, 12), 4)] fork_links 53 streams 945 unsupported []
+ACL_DECODED 68 1 > 308f1323b00129e64a633ef9ef03c46edd1e7198e581064ea3b1b39752ff3bdb
+ACL_DECODED 68 1 > 308f1323b00129e64a633ef9ef03c46edd1e7198e581064ea3b1b39752ff3bdb
+MODEL AB entries 1542 regular 766 forks 3 links 6 payload_store 61579264
+PREPARE 0x0 True
+ENDPOINT_MATCH True
+CHECKSUM 0xc1a2acca 0xc1a2acca
+STREAM 40045247 20 wall 0.0837479160000214 cpu 0.049397000000000135 process_rss 281034752
+WIRE ZB bytes 40045247 ops [(2, 1), (5, 1), (6, 1), (7, 4469), (8, 16), (9, 1333), (10, 11), (12, 78)] kinds [((7, 3), 1660), ((7, 4), 369), ((7, 5), 16), ((7, 6), 772), ((7, 9), 1636), ((7, 12), 16), ((8, 3), 8), ((8, 6), 8)] fork_links 77 streams 879 unsupported []
+ACL_DECODED 68 1 > 308f1323b00129e64a633ef9ef03c46edd1e7198e581064ea3b1b39752ff3bdb
+ACL_DECODED 68 1 > 308f1323b00129e64a633ef9ef03c46edd1e7198e581064ea3b1b39752ff3bdb
+MODEL ZB entries 1542 regular 766 forks 3 links 6 payload_store 39714816
+MODEL_SEALED 3
+BY_FIELD ZA content 0 []
+BY_FIELD ZA size 0 []
+BY_FIELD ZA presence 0 []
+BY_FIELD ZA target 0 []
+BY_FIELD ZA link 0 []
+BY_FIELD ZA mode 0 []
+BY_FIELD ZA xattrs 0 []
+BY_FIELD ZA mtime 0 []
+BY_FIELD ZA birth 0 []
+BY_FIELD ZA flags 0 []
+CATALOG_DIFF ZA 0 {}
+BY_FIELD AB content 0 []
+BY_FIELD AB size 0 []
+BY_FIELD AB presence 0 []
+BY_FIELD AB target 0 []
+BY_FIELD AB link 0 []
+BY_FIELD AB mode 0 []
+BY_FIELD AB xattrs 0 []
+BY_FIELD AB mtime 0 []
+BY_FIELD AB birth 0 []
+BY_FIELD AB flags 0 []
+NATIVE_SILENT 26 stale 0
+CATALOG_DIFF AB 0 {}
+BY_FIELD ZB content 0 []
+BY_FIELD ZB size 0 []
+BY_FIELD ZB presence 0 []
+BY_FIELD ZB target 0 []
+BY_FIELD ZB link 0 []
+BY_FIELD ZB mode 0 []
+BY_FIELD ZB xattrs 0 []
+BY_FIELD ZB mtime 0 []
+BY_FIELD ZB birth 0 []
+BY_FIELD ZB flags 0 []
+CATALOG_DIFF ZB 0 {}
+COMPOSITION 0
+MUTATION_CATALOG_OK

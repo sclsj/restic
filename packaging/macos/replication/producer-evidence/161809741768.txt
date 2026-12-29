@@ -1,0 +1,41 @@
+ProductVersion:		26.7.3
+BuildVersion:		25G342
+FREEZE Z
+FREEZE A
+FREEZE B
+FREEZE C
+PREPARE 0x0 True
+ENDPOINT_MATCH True
+CHECKSUM 0xb5b321ea 0xb5b321ea
+STREAM 6213551 3 wall 0.03646258399999169 cpu 0.01226499999999997 process_rss 47595520
+WIRE ZA bytes 6213551 ops [(5, 1), (6, 1), (7, 498), (8, 24), (9, 180), (10, 13)] kinds [((7, 3), 158), ((7, 4), 30), ((7, 5), 50), ((7, 6), 66), ((7, 9), 144), ((7, 12), 50), ((8, 3), 13), ((8, 6), 11)] fork_links 25 streams 128 unsupported []
+PREPARE 0x0 True
+ENDPOINT_MATCH True
+CHECKSUM 0xd450f483 0xd450f483
+STREAM 3592521 2 wall 0.014300000000019963 cpu 0.006488999999999967 process_rss 52920320
+WIRE AB bytes 3592521 ops [(5, 1), (6, 1), (7, 150), (8, 40), (9, 136), (10, 22), (12, 17)] kinds [((7, 3), 82), ((7, 4), 5), ((7, 6), 40), ((7, 9), 23), ((8, 3), 18), ((8, 5), 1), ((8, 6), 18), ((8, 9), 2), ((8, 12), 1)] fork_links 1 streams 113 unsupported []
+NATIVE_CONTROL 86 wall_s 0.0007943330000159676
+FIELDS AB 110 {'ctime': 33, 'mtime': 28, 'atime': 22, 'xattrs': 40, 'content': 34, 'size': 2, 'presence': 33, 'flags': 1, 'mode': 1, 'link': 12}
+WITNESS AB {"data": 36, "fork": 24, "patch_bad_data": 2, "patched_data": 34, "patched_fork": 24, "silent_data": 8, "silent_fork": 24, "without_owner_key_data": 7, "without_owner_key_fork": 12}
+QUESTION AB ('snapshot-child', 'data', 'patch', 0, 131072, None, 235, True, [(9, 0, 16384), (9, 16384, 16384)])
+QUESTION AB ('right/1', 'data', 'patch', 0, 131072, None, 215, True, [])
+PREPARE 0x0 True
+ENDPOINT_MATCH True
+CHECKSUM 0x99b94a61 0x99b94a61
+STREAM 3252464 2 wall 0.01445783299999448 cpu 0.006316000000000044 process_rss 53608448
+WIRE BC bytes 3252464 ops [(5, 1), (6, 1), (7, 160), (8, 50), (9, 171), (10, 30)] kinds [((7, 3), 101), ((7, 4), 4), ((7, 5), 1), ((7, 6), 25), ((7, 9), 28), ((7, 12), 1), ((8, 3), 24), ((8, 6), 23), ((8, 9), 3)] fork_links 0 streams 129 unsupported []
+NATIVE_CONTROL 123 wall_s 0.0006331249999789179
+FIELDS BC 109 {'ctime': 44, 'mtime': 39, 'atime': 16, 'xattrs': 40, 'content': 34, 'size': 2, 'presence': 33, 'flags': 1, 'mode': 1, 'link': 11}
+WITNESS BC {"data": 35, "fork": 24, "patched_data": 35, "patched_fork": 24, "silent_data": 8, "silent_fork": 12, "without_owner_key_data": 7, "without_owner_key_fork": 12}
+PREPARE 0x0 True
+ENDPOINT_MATCH True
+CHECKSUM 0x83bd1ee1 0x83bd1ee1
+STREAM 5158449 3 wall 0.021092874999993683 cpu 0.011464999999999947 process_rss 54050816
+WIRE AC bytes 5158449 ops [(5, 1), (6, 1), (7, 183), (8, 47), (9, 199), (10, 28)] kinds [((7, 3), 104), ((7, 4), 5), ((7, 5), 1), ((7, 6), 44), ((7, 9), 28), ((7, 12), 1), ((8, 3), 23), ((8, 5), 1), ((8, 6), 22), ((8, 12), 1)] fork_links 1 streams 130 unsupported []
+NATIVE_CONTROL 124 wall_s 0.0006348750000029213
+FIELDS AC 93 {'ctime': 52, 'mtime': 44, 'atime': 27, 'xattrs': 40, 'content': 45, 'size': 1, 'mode': 1, 'presence': 2, 'link': 1}
+WITNESS AC {"data": 35, "fork": 24, "patch_bad_data": 1, "patched_data": 34, "patched_fork": 24, "silent_data": 8, "silent_fork": 12, "without_owner_key_data": 7, "without_owner_key_fork": 12}
+QUESTION AC ('right/1', 'data', 'patch', 0, 131072, None, 215, True, [])
+VERIFIED_IMAGE_TARGET disk8s1 /dev/disk7s2 LabReplica
+BEGIN_ASR A ['/usr/sbin/asr', 'restore', '--source', '/dev/disk2s7', '--target', '/dev/disk8s1', '--useReplication', '--erase', '--noprompt', '--verbose', '--toSnapshot', '94A8798F-634A-4CAE-BFDC-2EF0ABF6B6FB']
+	Validating target...done

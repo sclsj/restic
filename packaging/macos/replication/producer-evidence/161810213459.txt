@@ -1,0 +1,186 @@
+IMAGE ead5d5c9e71938269466bbc16cc7dbca
+BUILD 25G342
+DISPATCH APFSStreamCreateFinish 0x29e30 0x59c64 0x31 internal+0x59c64 adrp add ldr braa
+EDGE APFSStreamCreatePrepare 0x298d8 bl apfs_container_iouc recent_mov_w1 -
+DISPATCH APFSStreamCreatePrepare 0x29930 0x59c64 0x24 internal+0x59c64 adrp add ldr braa
+DISPATCH APFSStreamCreateRead 0x29b1c 0x59c64 0x25 internal+0x59c64 adrp add ldr braa
+EDGE APFSStreamFingerprintWrite 0x2a62c bl delta_canonicalize recent_mov_w1 -
+DISPATCH APFSStreamRestoreFinish 0x2a42c 0x59c64 0x28 internal+0x59c64 adrp add ldr braa
+EDGE APFSStreamRestorePrepare 0x29fa8 bl delta_validate_op recent_mov_w1 -
+EDGE APFSStreamRestorePrepare 0x29fd0 bl apfs_container_iouc recent_mov_w1 -
+DISPATCH APFSStreamRestorePrepare 0x2a0b0 0x59c64 0x26 internal+0x59c64 adrp add ldr braa
+CHECK APFSStreamRestoreWrite 0x2a128 cmp w8, #1
+CHECK APFSStreamRestoreWrite 0x2a154 cmp x22, x9
+CHECK APFSStreamRestoreWrite 0x2a1b8 cmp x9, #0
+CHECK APFSStreamRestoreWrite 0x2a1c4 cmp w10, #5
+CHECK APFSStreamRestoreWrite 0x2a1d4 cmp w10, #9
+CHECK APFSStreamRestoreWrite 0x2a208 cmp w8, #1
+CHECK APFSStreamRestoreWrite 0x2a214 cmp w8, #6
+CHECK APFSStreamRestoreWrite 0x2a234 cmp w8, #6
+CHECK APFSStreamRestoreWrite 0x2a240 ldur x27, [x25, #0x81]
+CHECK APFSStreamRestoreWrite 0x2a244 cmp x26, x27
+CHECK APFSStreamRestoreWrite 0x2a250 cmp w8, #1
+CHECK APFSStreamRestoreWrite 0x2a26c mvn w26, w0
+CHECK APFSStreamRestoreWrite 0x2a274 cmp w0, #0x5c
+CHECK APFSStreamRestoreWrite 0x2a288 ldur w25, [x25, #0x89]
+CHECK APFSStreamRestoreWrite 0x2a28c cmp w26, w25
+CHECK APFSStreamRestoreWrite 0x2a2a0 cmp w8, w9
+CHECK APFSStreamRestoreWrite 0x2a2ac cmp w9, #1
+VALIDATOR 0x3a30 cmp x21, w0, uxtw
+VALIDATOR 0x3a48 cmp w22, #0xe
+VALIDATOR 0x3a58 cmp x16, #0xe
+VALIDATOR 0x3a88 cmp x8, x10
+VALIDATOR 0x3aa4 tst x9, #0xfff
+VALIDATOR 0x3aac cmn x9, x8
+VALIDATOR 0x3ac4 cmp x21, x10
+VALIDATOR 0x3ad8 cmp w8, w12
+VALIDATOR 0x3ae8 cmp w9, #2
+VALIDATOR 0x3af0 cmp w9, #4
+VALIDATOR 0x3b00 cmp w8, #0x11
+VALIDATOR 0x3b2c cmp x8, x10
+VALIDATOR 0x3b40 cmn w9, #0x100, lsl #12
+VALIDATOR 0x3b4c cmn x9, x8
+VALIDATOR 0x3b58 cmp x21, x8
+VALIDATOR 0x3b84 cmp x9, x11
+VALIDATOR 0x3ba0 tst x11, #0xfff
+VALIDATOR 0x3bac tst x12, #0xfff
+VALIDATOR 0x3bb4 cmn x11, x9
+VALIDATOR 0x3bbc cmn x12, x9
+VALIDATOR 0x3bc4 cmp x10, x8
+VALIDATOR 0x3bd4 cmp x10, x12
+VALIDATOR 0x3be0 cmp x9, x11
+VALIDATOR 0x3bf0 cmp w8, #0x12
+VALIDATOR 0x3bfc cmp w8, #1
+VALIDATOR 0x3c08 cmp w8, #3
+VALIDATOR 0x3c1c cmp x21, #0x12
+VALIDATOR 0x3c30 cmp w8, #0x19
+VALIDATOR 0x3c60 cmn w9, #0x339
+VALIDATOR 0x3c6c cmp w9, #0xee0
+VALIDATOR 0x3c7c cmp x21, x8
+VALIDATOR 0x3c88 tst x9, #0xfffffffffffffff
+VALIDATOR 0x3c94 cmp x9, #0xc
+VALIDATOR 0x3cc0 cmp x21, x8
+VALIDATOR 0x3cd0 cmp w9, w10
+VALIDATOR 0x3cf0 cmp w8, w9
+VALIDATOR 0x3cfc cmp x8, #3
+VALIDATOR 0x3d20 tst x0, #-0x101
+VALIDATOR 0x3d38 cmp w8, w10
+VALIDATOR 0x3d4c tst x0, #-0x101
+VALIDATOR 0x3d6c cmn w9, #0x339
+VALIDATOR 0x3d78 cmp x21, x8
+VALIDATOR 0x3d84 tst x9, #0xfffffffffffffff
+VALIDATOR 0x3d90 cmp x9, #0xc
+VALIDATOR 0x3da4 tst x9, x10
+VALIDATOR 0x3dbc cmp x21, x10
+VALIDATOR 0x3dd0 cmp w8, w12
+VALIDATOR 0x3de0 cmp w9, #2
+VALIDATOR 0x3de8 cmp w9, #3
+EDGE APFSStreamRestoreWrite 0x2a1a0 bl delta_validate_op recent_mov_w1 -
+DISPATCH APFSStreamRestoreWrite 0x2a2f0 0x59c64 0x27 internal+0x59c64 adrp add ldr braa
+DIAGNOSTIC com.apple.apfs.stream.create.embed.crc
+DIAGNOSTIC com.apple.apfs.stream.create.read.alignment
+DIAGNOSTIC com.apple.apfs.stream.restore.skip.snapshot
+ASR 000000010002d81c	bl	0x100046fe8 ; symbol stub for: _APFSStreamCreateFinish
+ASR 000000010002da88	bl	0x100046ff8 ; symbol stub for: _APFSStreamCreatePrepare
+ASR 000000010002dbe8	bl	0x100047008 ; symbol stub for: _APFSStreamCreateRead
+ASR 000000010002dbf8	bl	0x100046fd8 ; symbol stub for: _APFSStreamCreateEstimateProgress
+ASR 000000010002dc84	bl	0x100046fe8 ; symbol stub for: _APFSStreamCreateFinish
+ASR 000000010002ddc8	bl	0x100047028 ; symbol stub for: _APFSStreamRestorePrepare
+ASR 000000010002dde0	bl	0x100047038 ; symbol stub for: _APFSStreamRestoreWrite
+ASR 000000010002de3c	bl	0x100047018 ; symbol stub for: _APFSStreamRestoreFinish
+KARCH 0x1000007
+KEXT_UUID e8d6aa5301c238329e8c6fd5966a0d45
+KEDGE _delta_kext_io_write_finish 0xffffff800312f9fd call _delta_kext_io_write_flush
+KEDGE _delta_kext_io_read_finish 0xffffff800312fade call _delta_kext_io_read_flush
+KEDGE _delta_emit_dstream_write 0xffffff8003130d49 call _delta_kext_io_read_flush
+COMPAT 0xffffff8003132549 cmp dword ptr [rdi + 0x45], 0x1000
+COMPAT 0xffffff800313256d test rax, rax
+COMPAT 0xffffff8003132581 cmp dword ptr [rax + 0x4ec], 0x1000
+COMPAT 0xffffff8003132598 cmp rax, 0x3ff
+COMPAT 0xffffff80031325a4 test al, 9
+COMPAT 0xffffff80031325b3 and rax, 0xffffffffffffffd1
+COMPAT 0xffffff80031325c4 test byte ptr [r14 + 0x35], 1
+COMPAT 0xffffff80031325d6 xor eax, eax
+COMPAT 0xffffff80031325d8 test ecx, ecx
+COMPAT 0xffffff80031325e7 xor ecx, dword ptr [r15 + 0x38]
+COMPAT 0xffffff80031325eb test cl, 9
+COMPAT 0xffffff80031325f7 xor ecx, dword ptr [r15 + 0x28]
+COMPAT 0xffffff80031325fb test cl, 0x10
+COMPAT 0xffffff8003132600 cmp dword ptr [r14 + 8], 3
+COMPAT 0xffffff8003132632 test eax, eax
+COMPAT 0xffffff8003132636 cmp dword ptr [r14 + 8], 0
+COMPAT 0xffffff800313265c xor eax, eax
+KEDGE __ZN18AppleAPFSContainer20deltaRestoreTeardownEP19delta_restore_ctx_t 0xffffff8003153e01 call _revert_to_snapshot
+DECISION 0xffffff800315c8ea -34 jne 0xffffff800315dc8e
+DECISION 0xffffff800315c8ea -16 jne 0xffffff800315dc0a
+DECISION 0xffffff800315ca91 -33 jne 0xffffff800315ca78
+DECISION 0xffffff800315ca91 -30 imul rsi, r8
+DECISION 0xffffff800315ca91 -28 sub rdi, rdx
+DECISION 0xffffff800315ca91 -25 imul rdx, r8
+DECISION 0xffffff800315ca91 -23 sub rsi, rax
+DECISION 0xffffff800315ca91 -21 cmp rsi, rdi
+DECISION 0xffffff800315ca91 -20 jne 0xffffff800315ca78
+DECISION 0xffffff800315ca91 4 jne 0xffffff800315e018
+DECISION 0xffffff800315ca91 7 jne 0xffffff800315dc5e
+DECISION 0xffffff800315ca91 12 jne 0xffffff800315cae0
+DECISION 0xffffff800315d188 -34 jne 0xffffff800315d0f0
+DECISION 0xffffff800315d188 -26 jne 0xffffff800315d60e
+DECISION 0xffffff800315d188 -19 jne 0xffffff800315dc20
+DECISION 0xffffff800315d188 -3 jne 0xffffff800315d1c7
+DECISION 0xffffff800315d188 2 jne 0xffffff800315e0a6
+DECISION 0xffffff800315d188 8 jne 0xffffff800315d0f3
+DECISION 0xffffff800315d188 15 jne 0xffffff800315e086
+DECISION 0xffffff800315d188 17 jne 0xffffff800315e086
+DECISION 0xffffff800315dd7a -32 jne 0xffffff800315e1d0
+DECISION 0xffffff800315dd7a -26 jne 0xffffff800315dd1a
+DECISION 0xffffff800315dd7a 5 jne 0xffffff800315e201
+DECISION 0xffffff800315dd7a 8 jne 0xffffff800315e239
+KEDGE __ZN19AppleAPFSUserClient22methodDeltaCreateChunkEPS_PvP25IOExternalMethodArguments 0xffffff800315bb0b call _jfs_get_tree_in_snap
+KEDGE __ZN19AppleAPFSUserClient22methodDeltaCreateChunkEPS_PvP25IOExternalMethodArguments 0xffffff800315bc5a call _jfs_get_tree_in_snap
+KEDGE __ZN19AppleAPFSUserClient22methodDeltaCreateChunkEPS_PvP25IOExternalMethodArguments 0xffffff800315c4f9 call _bt_iterator_init_with_hint
+KEDGE __ZN19AppleAPFSUserClient22methodDeltaCreateChunkEPS_PvP25IOExternalMethodArguments 0xffffff800315c6dc call _bt_iterator_init_with_hint
+KEDGE __ZN19AppleAPFSUserClient22methodDeltaCreateChunkEPS_PvP25IOExternalMethodArguments 0xffffff800315c8ea call _delta_emit_dstream_write
+KEDGE __ZN19AppleAPFSUserClient22methodDeltaCreateChunkEPS_PvP25IOExternalMethodArguments 0xffffff800315ca91 call _delta_emit_dstream_write
+KEDGE __ZN19AppleAPFSUserClient22methodDeltaCreateChunkEPS_PvP25IOExternalMethodArguments 0xffffff800315caf9 call _bt_iterator_next
+KEDGE __ZN19AppleAPFSUserClient22methodDeltaCreateChunkEPS_PvP25IOExternalMethodArguments 0xffffff800315cdba call _bt_iterator_init_with_hint
+KEDGE __ZN19AppleAPFSUserClient22methodDeltaCreateChunkEPS_PvP25IOExternalMethodArguments 0xffffff800315d07e call _bt_iterator_init_with_hint
+KEDGE __ZN19AppleAPFSUserClient22methodDeltaCreateChunkEPS_PvP25IOExternalMethodArguments 0xffffff800315d188 call _apfs_key_compare
+KEDGE __ZN19AppleAPFSUserClient22methodDeltaCreateChunkEPS_PvP25IOExternalMethodArguments 0xffffff800315d598 call _bt_iterator_next
+KEDGE __ZN19AppleAPFSUserClient22methodDeltaCreateChunkEPS_PvP25IOExternalMethodArguments 0xffffff800315d5d3 call _bt_iterator_next
+KEDGE __ZN19AppleAPFSUserClient22methodDeltaCreateChunkEPS_PvP25IOExternalMethodArguments 0xffffff800315d9e2 call _bt_insert
+KEDGE __ZN19AppleAPFSUserClient22methodDeltaCreateChunkEPS_PvP25IOExternalMethodArguments 0xffffff800315da1f call _bt_iterator_next
+KEDGE __ZN19AppleAPFSUserClient22methodDeltaCreateChunkEPS_PvP25IOExternalMethodArguments 0xffffff800315dd7a call _delta_emit_dstream_write
+KEDGE __ZN19AppleAPFSUserClient22methodDeltaCreateChunkEPS_PvP25IOExternalMethodArguments 0xffffff800315de47 call _bt_iterator_next
+KEDGE __ZN19AppleAPFSUserClient22methodDeltaCreateChunkEPS_PvP25IOExternalMethodArguments 0xffffff800315dedb call _bt_iterator_next
+KEDGE __ZN19AppleAPFSUserClient23methodDeltaRestoreChunkEPS_PvP25IOExternalMethodArguments 0xffffff800315e80d call _jfs_get_tree_in_snap
+KEDGE __ZN19AppleAPFSUserClient23methodDeltaRestoreChunkEPS_PvP25IOExternalMethodArguments 0xffffff800315e855 call _jfs_get_tree_in_snap
+KEDGE __ZN19AppleAPFSUserClient23methodDeltaRestoreChunkEPS_PvP25IOExternalMethodArguments 0xffffff800315ecd4 call _delta_validate_op
+KEDGE __ZN19AppleAPFSUserClient23methodDeltaRestoreChunkEPS_PvP25IOExternalMethodArguments 0xffffff800315ee0d call _bt_remove_internal
+KEDGE __ZN19AppleAPFSUserClient23methodDeltaRestoreChunkEPS_PvP25IOExternalMethodArguments 0xffffff800315ee90 call _delta_restore_delete_dstream_range
+KEDGE __ZN19AppleAPFSUserClient23methodDeltaRestoreChunkEPS_PvP25IOExternalMethodArguments 0xffffff800315ef0d call _delta_kext_io_write_flush
+KEDGE __ZN19AppleAPFSUserClient23methodDeltaRestoreChunkEPS_PvP25IOExternalMethodArguments 0xffffff800315ef46 call _delta_kext_io_write_flush
+KEDGE __ZN19AppleAPFSUserClient23methodDeltaRestoreChunkEPS_PvP25IOExternalMethodArguments 0xffffff800315f009 call _delta_kext_io_write_flush
+KEDGE __ZN19AppleAPFSUserClient23methodDeltaRestoreChunkEPS_PvP25IOExternalMethodArguments 0xffffff800315f148 call _bt_insert
+KEDGE __ZN19AppleAPFSUserClient23methodDeltaRestoreChunkEPS_PvP25IOExternalMethodArguments 0xffffff800315f1b9 call _bt_insert
+KEDGE __ZN19AppleAPFSUserClient23methodDeltaRestoreChunkEPS_PvP25IOExternalMethodArguments 0xffffff800315f20c call _delta_fixup_dstream_if_needed
+KEDGE __ZN19AppleAPFSUserClient23methodDeltaRestoreChunkEPS_PvP25IOExternalMethodArguments 0xffffff800315f241 call _bt_insert
+KEDGE __ZN19AppleAPFSUserClient23methodDeltaRestoreChunkEPS_PvP25IOExternalMethodArguments 0xffffff800315f281 call _delta_kext_io_write_flush
+KEDGE __ZN19AppleAPFSUserClient23methodDeltaRestoreChunkEPS_PvP25IOExternalMethodArguments 0xffffff800315f317 call _delta_restore_delete_dstream_range
+KEDGE __ZN19AppleAPFSUserClient23methodDeltaRestoreChunkEPS_PvP25IOExternalMethodArguments 0xffffff800315f394 call _delta_restore_delete_dstream_range
+KEDGE __ZN19AppleAPFSUserClient23methodDeltaRestoreChunkEPS_PvP25IOExternalMethodArguments 0xffffff800315f3b0 call _delta_restore_clone_dstream_range
+KEDGE __ZN19AppleAPFSUserClient23methodDeltaRestoreChunkEPS_PvP25IOExternalMethodArguments 0xffffff800315f552 call _delta_restore_delete_dstream_range
+KEDGE __ZN19AppleAPFSUserClient23methodDeltaRestoreChunkEPS_PvP25IOExternalMethodArguments 0xffffff800315f5dc call _bt_insert
+KEDGE __ZN19AppleAPFSUserClient23methodDeltaRestoreChunkEPS_PvP25IOExternalMethodArguments 0xffffff800315f649 call _bt_insert
+KEDGE __ZN19AppleAPFSUserClient26methodDeltaRestoreFinalizeEPS_PvP25IOExternalMethodArguments 0xffffff8003160243 call _delta_restore_verify_compatibility
+KEDGE __ZN19AppleAPFSUserClient26methodDeltaRestoreFinalizeEPS_PvP25IOExternalMethodArguments 0xffffff80031602fd call _jfs_get_tree_in_snap
+KEDGE __ZN19AppleAPFSUserClient26methodDeltaRestoreFinalizeEPS_PvP25IOExternalMethodArguments 0xffffff80031606e3 call _clone_fs
+KEDGE __ZN18AppleAPFSContainer19deltaRestorePrepareEjPP19delta_restore_ctx_tPK16delta_op_begin_ty 0xffffff800316991e call _delta_validate_op
+KEDGE __ZN18AppleAPFSContainer19deltaRestorePrepareEjPP19delta_restore_ctx_tPK16delta_op_begin_ty 0xffffff8003169a0d call _fs_lookup_snapshot_metadata_ext_by_uuid
+KEDGE __ZN18AppleAPFSContainer19deltaRestorePrepareEjPP19delta_restore_ctx_tPK16delta_op_begin_ty 0xffffff8003169a64 call _fs_lookup_snapshot_metadata_ext_by_uuid
+KEDGE __ZN18AppleAPFSContainer19deltaRestorePrepareEjPP19delta_restore_ctx_tPK16delta_op_begin_ty 0xffffff8003169aa5 call _delta_restore_verify_compatibility
+KEDGE __ZN18AppleAPFSContainer19deltaRestorePrepareEjPP19delta_restore_ctx_tPK16delta_op_begin_ty 0xffffff8003169d08 call _revert_to_snapshot
+KEDGE __ZN18AppleAPFSContainer19deltaRestorePrepareEjPP19delta_restore_ctx_tPK16delta_op_begin_ty 0xffffff8003169d69 call _jfs_get_tree_in_snap
+KEDGE __ZN18AppleAPFSContainer19deltaRestorePrepareEjPP19delta_restore_ctx_tPK16delta_op_begin_ty 0xffffff800316a03e call _jfs_get_tree_in_snap
+KEDGE __ZN18AppleAPFSContainer18deltaCreatePrepareEjPP18delta_create_ctx_tPKhS4_ 0xffffff800316ad77 call _fs_lookup_snapshot_metadata_ext_by_uuid
+KEDGE __ZN18AppleAPFSContainer18deltaCreatePrepareEjPP18delta_create_ctx_tPKhS4_ 0xffffff800316adcf call _fs_lookup_snapshot_metadata_ext_by_uuid
+INSPECTION_DONE
