@@ -4,6 +4,8 @@ on:
     branches: [test/apfs-replication-coverage-20261227]
     paths:
       - .github/workflows/apfs-indexed-incremental.yml
+      - 'packaging/macos/replication/standalone/**'
+      - 'internal/archiver/replication_publication*.go'
       - 'packaging/macos/replication/indexed/**'
       - 'internal/archiver/indexed_replication*.go'
       - 'internal/apfs/indexed_replication*.go'
@@ -62,7 +64,7 @@ jobs:
           path: ${{ runner.temp }}/batch.txt
   incremental:
     needs: damage
-    if: github.repository == 'sclsj/restic' && github.ref == 'refs/heads/test/apfs-replication-coverage-20261227'
+    if: contains(github.event.head_commit.message, '[standalone]') == false && github.repository == 'sclsj/restic' && github.ref == 'refs/heads/test/apfs-replication-coverage-20261227'
     strategy:
       fail-fast: false
       matrix:
@@ -127,4 +129,68 @@ jobs:
           path: |
             ${{ runner.temp }}/native-results/*.txt
             ${{ runner.temp }}/native-results/*.log
-
+  standalone:
+    needs: damage
+    if: contains(github.event.head_commit.message, '[standalone]') && github.repository == 'sclsj/restic' && github.ref == 'refs/heads/test/apfs-replication-coverage-20261227'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(contains(github.event.head_commit.message, '[only-26]') && '["macos-26"]' || contains(github.event.head_commit.message, '[only-15]') && '["macos-15"]' || '["macos-15","macos-26"]') }}
+        scenario: ${{ fromJSON(contains(github.event.head_commit.message, '[recovery-only]') && '["missing","policy","absent"]' || contains(github.event.head_commit.message, '[boundary-only]') && '["boundary"]' || contains(github.event.head_commit.message, '[one-pilot]') && '["pressure"]' || '["mutation","pressure","damage"]') }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 360
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "12.0"
+      INDEX_CASE: ${{ matrix.scenario }}
+      CGO_ENABLED: "1"
+      CANDIDATE: ${{ github.sha }}
+      FIXTURES: 7c7a0a6adc796738d3608e971a39f3c2ff2c8358
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: candidate
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          path: fixtures
+          ref: ${{ env.FIXTURES }}
+          sparse-checkout: |
+            internal/archiver
+            packaging/macos
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: candidate/go.mod
+          cache-dependency-path: candidate/go.sum
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Publish and seal on an isolated repository before starting any reference archive
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/native-results"
+          lab=candidate/packaging/macos/replication
+          (cd candidate && bash packaging/macos/replication/recovery/check.sh) 2>&1 | tee "$RUNNER_TEMP/native-results/recovery.txt"
+          python3 "$lab/standalone/setup.py"
+          bash "$lab/rolling.sh" 2>&1 | tee "$RUNNER_TEMP/native-results/driver.txt"
+          log="$RUNNER_TEMP/native-results/result.log"
+          grep -q '^INDEPENDENT .* forced_started=false' "$log"
+          case "$INDEX_CASE" in
+            mutation)
+              grep -q '^COUNTS 723 applied 722 sampled_paths 0 ' "$log"
+              test "$(grep -c '^WITNESSES .*verified 71 changed 71 silent_changed 26 ' "$log")" -eq 4
+              grep -q '^INDEPENDENT phase=B .*fallback=false ' "$log" ;;
+            pressure|boundary)
+              test "$(grep -c '^INDEPENDENT .*fallback=false ' "$log")" -eq 2 ;;
+            *)
+              test "$(grep -c '^FALLBACK ' "$log")" -eq 1
+              grep -q '^INDEPENDENT phase=B .*fallback=true ' "$log"
+              grep -q '^INDEPENDENT phase=C .*fallback=false ' "$log" ;;
+          esac
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: standalone-${{ matrix.scenario }}-${{ matrix.os }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/native-results/*.txt
+            ${{ runner.temp }}/native-results/*.log

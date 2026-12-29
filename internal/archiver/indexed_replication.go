@@ -29,7 +29,7 @@ type indexedPass struct {
 	root string
 	marked map[string]bool
 	device uint64
-	started bool
+	started, rebuilding, published bool
 	directories, files, reusedDirs, reusedFiles, audited, watches, postings int
 	batchWrites, batchBytes, flushes int
 }
@@ -129,8 +129,9 @@ func prepareIndexed(ctx context.Context, tx *bolt.Tx, root string, parent *data.
 
 func (p *indexedPass) begin(o Options, targets []string, s SnapshotOptions) error {
 	if p.started || s.ParentSnapshot != p.parent || len(targets) != 1 || "/"+path.Base(targets[0]) != p.root ||
-		s.SkipIfUnchanged || s.ValidateSource == nil || !o.ForceReadFiles || o.ResumeJournal != nil ||
+		len(s.Excludes) != 0 || s.SkipIfUnchanged || s.ValidateSource == nil || !o.ForceReadFiles || o.ResumeJournal != nil ||
 		o.NativeChanged != nil || o.FSEventsDirtyIndex != nil || o.ReplicationOwners != nil ||
+		(p.rebuilding && (p.delta != nil || p.ranges != nil)) ||
 		o.BootstrapParent || o.BootstrapInvalidations != nil || o.APFSCloneCache != nil {
 		return errors.New("unsupported indexed pass or conflicting change signals")
 	}
@@ -139,7 +140,7 @@ func (p *indexedPass) begin(o Options, targets []string, s SnapshotOptions) erro
 }
 
 func (p *indexedPass) reuse(name string, n *data.Node) bool {
-	if p.parent == nil || n == nil || p.marked[name] || !indexedName(p.root, name) {
+	if p.rebuilding || p.parent == nil || n == nil || p.marked[name] || !indexedName(p.root, name) {
 		return false
 	}
 	if n.Type == data.NodeTypeDir {
@@ -274,7 +275,7 @@ func (p *indexedPass) observe(name string, fi *fs.ExtendedFileInfo, meta fs.File
 		return errors.New("stream identity unavailable")
 	}
 	sid := reader.ReplicationStream(fi.Inode)
-	if p.parent != nil {
+	if p.parent != nil && !p.rebuilding {
 		if err := p.delta.CheckIndexedStream(fi.Inode, sid); err != nil { return err }
 	}
 	return p.regular(fi.Inode, name, sid)
@@ -342,7 +343,7 @@ func (p *indexedPass) audit(ctx context.Context, r archiverRepo, previous, next 
 		return ctx.Err()
 	}
 	var old restic.ID
-	if previous != nil {
+	if previous != nil && !p.rebuilding {
 		old = *previous.Tree
 	}
 	if err := visit("", old, *next.Tree); err != nil {
