@@ -9,7 +9,7 @@ permissions:
   contents: read
 jobs:
   chain:
-    if: github.repository == 'sclsj/restic' && github.ref == 'refs/heads/test/apfs-replication-coverage-20261227'
+    if: contains(github.event.head_commit.message, '[audit-only]') == false && github.repository == 'sclsj/restic' && github.ref == 'refs/heads/test/apfs-replication-coverage-20261227'
     strategy:
       fail-fast: false
       matrix:
@@ -179,4 +179,8 @@ jobs:
         if: always()
         with:
           name: completed-${{ matrix.os }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/native-results/
+          path: |
+            ${{ runner.temp }}/native-results/rolling.log
+            ${{ runner.temp }}/native-results/recovery.txt
+            ${{ runner.temp }}/native-results/revisions.txt
+          if-no-files-found: error

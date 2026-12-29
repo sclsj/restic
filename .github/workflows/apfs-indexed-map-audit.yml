@@ -132,8 +132,13 @@ jobs:
           test "$(grep -c '^GENERATION .* verified_mapped_changes 5' "$log")" -eq 2
           test "$(grep -c '^UNPINNED ' "$log")" -eq 7
           test "$(grep -c '^MAPPING_VERIFIED ' "$log")" -eq 6
+          test "$(grep -c '^PLAN_FAULT_REJECTED .* copy_only=true' "$log")" -eq 6
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: completed-${{ matrix.os }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/native-results/
+          path: |
+            ${{ runner.temp }}/native-results/rolling.log
+            ${{ runner.temp }}/native-results/recovery.txt
+            ${{ runner.temp }}/native-results/revisions.txt
+          if-no-files-found: error

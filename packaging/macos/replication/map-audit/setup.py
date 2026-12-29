@@ -14,3 +14,13 @@ change("standalone/run.go.txt",' "crypto/rand"',' "crypto/rand"\n "encoding/bina
 change("standalone/run.go.txt",'  matrixRestore(t,fb.root,oracle,b,"forced")','  verifyFrozenMapping(t,store,r,forced,b,next,oracle,label)\n  matrixRestore(t,fb.root,oracle,b,"forced")')
 with (lab/"standalone/run.go.txt").open("a") as go:
     go.write("\n"+(lab/"map-audit/oracle.go.txt").read_text())
+
+# On the second recovered working copy only, remove one real planned watch.
+# Verify the pre-upload check rejects the damaged plan even on the quiet step.
+change("standalone/run.go.txt","   workloadOK(t,abandoned.Rollback())",'''   workloadOK(t,again.checkIndexedPlan(ctx))
+   key,_:=abandoned.Bucket(watchesBucket).Cursor().First()
+   if len(key)==0||!again.marked[string(key)]{t.Fatal("no prior watch to challenge")}
+   delete(again.marked,string(key))
+   if again.checkIndexedPlan(ctx)==nil{t.Fatal("lost real watch accepted")}
+   fmt.Println("PLAN_FAULT_REJECTED",label,"copy_only=true")
+   workloadOK(t,abandoned.Rollback())''')
