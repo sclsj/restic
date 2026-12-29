@@ -5,7 +5,7 @@ assert os.environ["RUNNER_ENVIRONMENT"]=="github-hosted" and os.environ["GITHUB_
 lab=Path("candidate/packaging/macos/replication")
 scenario=os.environ["INDEX_CASE"]
 assert scenario in ("mutation","continuity","pressure","sparse","growth","ranges")
-n=1 if scenario in ("mutation","ranges") else 2 if scenario in ("pressure","sparse") else 3 if scenario=="growth" else 6
+n=1 if scenario in ("mutation","ranges") else 2 if scenario in ("pressure","sparse") else 3 if scenario=="growth" else 24 if os.environ.get('INDEX_LONG_CHAIN')=='yes' else 6
 
 def change(file,old,new):
     p=lab/file
@@ -28,7 +28,7 @@ for name in ("indexed","forced"):
     change("rolling.sh",f"""^RESTORE {name} ' "$log")" -eq 24""",f"""^RESTORE {name} ' "$log")" -eq {n}""")
 change("rolling.sh","steps=24 restores=48",f"steps={n} restores={4*n}")
 change("rolling.py",'if letter in "ABCDEFGHIJKMQUY":','if False:')
-change("rolling.py",'labels = "ABCDEFGHIJKLMNOPQRSTUVWXY"',f'labels = "ABCDEFG"[:{n+1}]')
+change("rolling.py",'labels = "ABCDEFGHIJKLMNOPQRSTUVWXY"',f'labels = "ABCDEFGHIJKLMNOPQRSTUVWXY"[:{n+1}]')
 if scenario=="mutation":
     change("verify.py",'if os.getenv("NATIVE_PHASE")=="mutation-fuzz-9127":','if os.getenv("NATIVE_PHASE")=="chain":')
     p=lab/"rolling.py"
@@ -162,7 +162,7 @@ retire(b)
 prev=d
 '''+src[src.index("proc.stdin.close()"):src.rindex("db.close()")]
     p.write_text(src)
-else:
+elif n!=24:
     change("rolling.py","prev = snapshot()", """for i in range(128):
     quiet=root/f"untouched-{i}"
     quiet.mkdir()

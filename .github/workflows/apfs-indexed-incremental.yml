@@ -136,7 +136,7 @@ jobs:
       fail-fast: false
       matrix:
         os: ${{ fromJSON(contains(github.event.head_commit.message, '[only-26]') && '["macos-26"]' || contains(github.event.head_commit.message, '[only-15]') && '["macos-15"]' || '["macos-15","macos-26"]') }}
-        scenario: ${{ fromJSON(contains(github.event.head_commit.message, '[recovery-only]') && '["missing","policy","absent","boundary"]' || contains(github.event.head_commit.message, '[boundary-only]') && '["boundary"]' || contains(github.event.head_commit.message, '[one-pilot]') && '["pressure"]' || '["mutation","pressure","damage"]') }}
+        scenario: ${{ fromJSON(contains(github.event.head_commit.message, '[standalone-chain]') && '["continuity"]' || contains(github.event.head_commit.message, '[recovery-only]') && '["missing","policy","absent","boundary"]' || contains(github.event.head_commit.message, '[boundary-only]') && '["boundary"]' || contains(github.event.head_commit.message, '[one-pilot]') && '["pressure"]' || '["mutation","pressure","damage"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 360
     env:
@@ -180,6 +180,10 @@ jobs:
               grep -q '^COUNTS 723 applied 722 sampled_paths 0 ' "$log"
               test "$(grep -c '^WITNESSES .*verified 71 changed 71 silent_changed 26 ' "$log")" -eq 4
               grep -q '^INDEPENDENT phase=B .*fallback=false ' "$log" ;;
+            continuity)
+              test "$(grep -c '^INDEPENDENT .*fallback=false ' "$log")" -eq 24
+              test "$(grep -c '^ROLLBACK_OK .*same_plan=true old_complete=true' "$log")" -eq 24
+              test "$(grep -c '^GENERATION .* verified_mapped_changes 5' "$log")" -eq 8 ;;
             pressure|boundary)
               test "$(grep -c '^INDEPENDENT .*fallback=false ' "$log")" -eq 2 ;;
             *)

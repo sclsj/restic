@@ -81,7 +81,7 @@ func TestShadowChain(t *testing.T){
  meter.end("A","seed","including_index")
  fmt.Println("ADVANCED A")
  labels:=os.Getenv("CHAIN_LABELS")
- if labels!="B"&&labels!="BC"&&labels!="BCD"&&labels!="BCDEFG"{t.Fatal("unexpected sequence")}
+ if labels!="B"&&labels!="BC"&&labels!="BCD"&&labels!="BCDEFG"&&labels!="BCDEFGHIJKLMNOPQRSTUVWXY"{t.Fatal("unexpected sequence")}
  for _,letter:=range labels{
   label:=string(letter)
   b:=mount(label)
@@ -151,6 +151,24 @@ func TestShadowChain(t *testing.T){
     if binding!=bindingFor(t,r,previous,parent){return errors.New("lost baseline")}
    }
    return b.ValidateSource(c)
+  }
+  if scenario=="continuity" {
+   // Even with a fully assembled next tree, a separate process must
+   // still be able to recover the last seal. Re-plan from that image,
+   // abandon the transaction, and verify the previous completion marker.
+   if pass.rebuilding{t.Fatal("unexpected rebuild",label)}
+   oldPath,e:=store.Recover(binding);workloadOK(t,e)
+   copyDB,abandoned:=open(oldPath)
+   again,e:=prepareIndexed(ctx,abandoned,"/src",parent,delta);workloadOK(t,e)
+   if len(again.marked)!=len(pass.marked){t.Fatal("plan size changed")}
+   for key:=range pass.marked{if !again.marked[key]{t.Fatal("plan lost a path")}}
+   workloadOK(t,abandoned.Rollback())
+   workloadOK(t,copyDB.View(func(v *bolt.Tx)error{
+    if !bytes.Equal(v.Bucket(indexState).Get([]byte("complete")),parent.Tree[:]){return errors.New("previous completion lost")}
+    return nil
+   }))
+   workloadOK(t,copyDB.Close());workloadOK(t,os.Remove(oldPath))
+   fmt.Println("ROLLBACK_OK",label,"same_plan=true old_complete=true")
   }
   // Negative tests exercise the real publication boundary on the same tree.
   veto:=errors.New("test source loss")
