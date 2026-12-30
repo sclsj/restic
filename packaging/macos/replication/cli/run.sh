@@ -28,7 +28,10 @@ replace("indexed_backup.go","id, summary, err := pass.Archive",'''
     if os.Getenv("LAB_EXIT")=="before" { os.Exit(73) }
     ''')
 replace("indexed_backup.go",'if err := s.repo.StoreAPFSDiffBaseline', '''
-    if os.Getenv("LAB_EXIT")=="between" { os.Exit(74) }
+    if os.Getenv("LAB_EXIT")=="between" {
+        fmt.Fprintln(os.Stderr,"LAB_AMBIGUOUS",head.Parent,head.Tree,head.Name,head.UUID)
+        os.Exit(74)
+    }
     ''')
 replace("indexed_backup_darwin.go","s.policy.ForkMatches = s.sameFrozenFork",'''
     if os.Getenv("LAB_LIST")=="yes" { return nil }

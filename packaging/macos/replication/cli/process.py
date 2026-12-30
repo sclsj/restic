@@ -88,7 +88,7 @@ def backup(mode, env=None, code=0):
     out = run(*args, "--apfs-indexed-replication", src, env=env, code=code)
     print("ELAPSED", case, mode, time.monotonic()-start)
     if code:
-        return
+        return out
     assert "indexed mode="+mode+" " in out, out
     assert ("indexed fallback:" in out) == (mode == "rebuild")
     assert not (state()/"work.db").exists() and not (state()/"pending.enc").exists()
@@ -136,16 +136,19 @@ def verify(result):
     (ident, tree, name, uuid), _ = result
     counter += 1
     pin = dict(LAB_USE_SNAPSHOT=name, LAB_USE_UUID=uuid)
-    run(*args, "--force", src, repo="forced", env=pin)
+    control = run(*args, "--force", src, repo="forced", env=pin)
+    prefix = re.search(r"snapshot ([0-9a-f]+) saved",control).group(1)
+    forced, = [s["id"] for s in json.loads(run("snapshots","--json",repo="forced",silent=True))
+               if s["id"].startswith(prefix)]
     # Compare actual publications, not the plan or the in-memory result.
-    for repo, snap in [("repo",ident),("forced","latest")]:
+    for repo, snap in [("repo",ident),("forced",forced)]:
         obj = json.loads(run("cat","snapshot",snap,repo=repo,silent=True))
         assert obj["tree"] == tree, (repo,tree,obj["tree"])
     frozen = work/"frozen"
     subprocess.run(["/sbin/mount_apfs","-s",name,"-o","ro,nobrowse",volume,frozen],check=True)
     try:
         assert os.statvfs(frozen).f_flag & os.ST_RDONLY
-        for repo, snap in [("repo",ident),("forced","latest")]:
+        for repo, snap in [("repo",ident),("forced",forced)]:
             out = work/f"restore-{repo}-{counter}"
             run("restore",snap,"--target",out,"--verify",repo=repo,silent=True)
             count = compare(frozen/"src",out/str(src)[1:])
@@ -155,6 +158,7 @@ def verify(result):
 
 (src/"stable").mkdir()
 (src/"stable/keep").write_bytes(b"stable")
+(src/"stable/twin").hardlink_to(src/"stable/keep")
 (src/"acl").write_bytes(b"initial")
 subprocess.run(["chmod","+a","everyone allow read",src/"acl"],check=True)
 set_attr(src/"acl","org.restic.test",b"attribute")
@@ -214,9 +218,13 @@ elif case == "recovery":
     assert len(json.loads(run("snapshots","--json",silent=True))) == 1
     verify(backup("selective"))
     (src/"alias").write_bytes(b"published before head")
-    backup("between",dict(LAB_EXIT="between"),74)
+    interrupted = backup("between",dict(LAB_EXIT="between"),74)
     run("unlock")
     assert len(json.loads(run("snapshots","--json",silent=True))) == 3
+    receipt = re.search(r"LAB_AMBIGUOUS (\w+) (\w+) (\S+) (\S+)",interrupted)
+    assert receipt, interrupted
+    print("LOST_ACK verifying published snapshot independently")
+    verify((receipt.groups(),interrupted))
     (src/"acl").write_bytes(b"newer than interrupted")
     verify(backup("rebuild"))
     with (state()/"index.enc").open("ab") as f:
