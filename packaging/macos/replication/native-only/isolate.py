@@ -4,7 +4,7 @@ from pathlib import Path
 
 lab=Path("candidate/packaging/macos/replication")
 case=os.environ["ISOLATE"]
-assert case in ("late","extra","less","early","release","prefreeze")
+assert case in ("late","extra","less","early","release","prefreeze","repin")
 def patch(path,before,after):
     data=path.read_text()
     assert data.count(before)==1,(path,before,data.count(before))
@@ -57,7 +57,7 @@ patch(lab/"indexed/run.go.txt",'  matrixRestore(t,fb.root,oracle,b,"forced")',''
   matrixRestore(t,fb.root,oracle,b,"forced")''')
 print("CASE",case,flush=True)
 
-if case=="prefreeze":
+if case in ("prefreeze","repin"):
     # Capture all endpoints before starting the worker. Restores and
     # repository writes can no longer be interleaved with Data snapshots.
     src=driver.read_text()
@@ -73,3 +73,27 @@ print("PREFROZEN",len(pins),flush=True)
 prev=endpoints[0]
 '''+src[a:b]+'''for label,point in zip(labels[1:],endpoints[1:],strict=True):
 '''+src[d:])
+
+if case=="repin":
+    # Same seven captures up front. Release each previous source after its
+    # frozen transition checks, then remount only the pair being processed.
+    patch(driver, "    endpoints.append(point)", '''    retire(prev)
+    endpoints.append(point)''')
+    patch(driver, "assert len(pins)==len(endpoints)==len(labels)",'''retire(prev)
+assert not pins and len(endpoints)==len(labels)
+def repin(row):
+    uid=row["SnapshotUUID"]
+    assert uid in created and uid not in pins
+    assert info()["VolumeUUID"]==source_info["VolumeUUID"]
+    assert inventory()[uid]["SnapshotXID"]==row["SnapshotXID"]
+    assert inventory()[uid]["SnapshotName"]==row["SnapshotName"]
+    mount=mounts/("repin-"+uid.upper())
+    mount.mkdir(mode=0o700)
+    subprocess.run(["/sbin/mount_apfs","-s",row["SnapshotName"],"-o","ro,nobrowse",volume,mount],check=True)
+    pins[uid]=(os.open(mount,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW),mount)
+    assert os.statvfs(mount).f_flag & os.ST_RDONLY and mount.is_mount()
+    assert inventory()[uid]["SnapshotXID"]==row["SnapshotXID"]
+    print("REPIN",row["SnapshotXID"],"active",len(pins),flush=True)
+repin(endpoints[0])''')
+    patch(driver,'print("PREFROZEN",len(pins)', 'print("PREFROZEN",len(endpoints)')
+    patch(driver,"    deliver(label, point)","    repin(point)\n    assert len(pins)==2\n    deliver(label, point)")

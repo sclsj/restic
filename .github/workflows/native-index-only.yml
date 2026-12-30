@@ -1,4 +1,4 @@
-name: Check immediate restore cleanup on macOS 15
+name: Compare seven staged snapshots with only the current pair mounted
 on:
   push:
     branches: [test/native-index-only-20261229]
@@ -12,8 +12,8 @@ jobs:
       fail-fast: false
       max-parallel: 1
       matrix:
-        os: [macos-15]
-        variant: [release]
+        os: [macos-26]
+        variant: [repin]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 360
     env:
