@@ -340,6 +340,10 @@ jobs:
           test "$(grep -c '^ROLLBACK_OK .*same_plan=true old_complete=true' "$log")" -eq 24
           test "$(grep -c '^GENERATION .* verified_mapped_changes 5' "$log")" -eq 8
           test "$(grep -c '^GENERATION_RELEASED ' "$log")" -eq 24
+          test "$(awk '/^GENERATION_RELEASED / {printf "%s",$2}' "$log")" = BCDEFGHIJKLMNOPQRSTUVWXY
+          for mode in forced indexed walk native; do
+            test "$(grep -c "^RESTORE $mode .*byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 " "$log")" -eq 24
+          done
           test "$(grep -c '^UNPINNED ' "$log")" -eq 25
           test "$(grep -c '^VERIFIED_RESTORE ' "$log")" -eq 96
           test "$(grep -c '^RELEASED_RESTORE ' "$log")" -eq 96
