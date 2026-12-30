@@ -59,6 +59,7 @@ jobs:
             grep -- "--$flag" help.txt
           done
           cp ../docs/{indexed-apfs-backup,apfs-indexed-data,apfs-indexed-qualification}.md .
+          cp ../packaging/macos/replication/v3/README.md REVIEW.md
           zip -q restic-macos12-v3-review.zip restic-macos
           shasum -a 256 restic-macos restic-macos12-v3-review.zip indexed-apfs.patch stable2 >checksums
           cat checksums
