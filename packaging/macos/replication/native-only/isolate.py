@@ -4,7 +4,7 @@ from pathlib import Path
 
 lab=Path("candidate/packaging/macos/replication")
 case=os.environ["ISOLATE"]
-assert case in ("late","extra","less","early","release")
+assert case in ("late","extra","less","early","release","prefreeze")
 def patch(path,before,after):
     data=path.read_text()
     assert data.count(before)==1,(path,before,data.count(before))
@@ -56,3 +56,20 @@ patch(lab/"strategy.go.txt","src, err := filepath.Abs(\"src\")\n\tworkloadOK(t, 
 patch(lab/"indexed/run.go.txt",'  matrixRestore(t,fb.root,oracle,b,"forced")','''  fmt.Println("CHECK_REFERENCE",label)
   matrixRestore(t,fb.root,oracle,b,"forced")''')
 print("CASE",case,flush=True)
+
+if case=="prefreeze":
+    # Capture all endpoints before starting the worker. Restores and
+    # repository writes can no longer be interleaved with Data snapshots.
+    src=driver.read_text()
+    a=src.index("proc = subprocess.Popen")
+    b=src.index("assert libc.removexattr(os.fsencode(hidden)")
+    c=src.index("    assert len(pins) == 2")
+    d=src.index("    deliver(label, point)",c)
+    driver.write_text(src[:a]+'''endpoints=[prev]
+'''+src[b:c]+'''    endpoints.append(point)
+    prev=point
+assert len(pins)==len(endpoints)==len(labels)
+print("PREFROZEN",len(pins),flush=True)
+prev=endpoints[0]
+'''+src[a:b]+'''for label,point in zip(labels[1:],endpoints[1:],strict=True):
+'''+src[d:])

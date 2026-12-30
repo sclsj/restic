@@ -1,4 +1,4 @@
-name: Test early cleanup mutations and release of verified restores
+name: Separate snapshot capture from verified archive and restore work
 on:
   push:
     branches: [test/native-index-only-20261229]
@@ -13,7 +13,7 @@ jobs:
       max-parallel: 1
       matrix:
         os: [macos-26]
-        variant: [early, release]
+        variant: [prefreeze]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 360
     env:
