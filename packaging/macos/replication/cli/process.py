@@ -15,7 +15,9 @@ import sys
 import time
 
 work, case = Path(sys.argv[1]), sys.argv[2]
-data = case in ("data-users","data-private","data-root")
+transition = case == "data-transition"
+root_case = case == "data-root" or transition
+data = case in ("data-users","data-private") or root_case
 volume = Path("/System/Volumes/Data" if data else "/Volumes/DeltaLabSource")
 assert __debug__ and os.environ["GITHUB_ACTIONS"] == "true" and os.geteuid() == 0
 assert work.parent == Path("/private/tmp") and work.name.startswith("idx-cli.")
@@ -45,8 +47,8 @@ if data:
     relative = alias.relative_to("/")
     physical = volume/relative
     assert os.path.samefile(physical,alias) and os.stat(alias).st_dev == volume.stat().st_dev
-    src = physical if case == "data-root" else alias
-    target = volume if case == "data-root" else src
+    src = physical if root_case else alias
+    target = volume if root_case else src
     other = alias if src == physical else physical
     cache = alias/".cache/restic-state"
     cache.mkdir(parents=True)
@@ -67,12 +69,12 @@ args = ["backup", "--use-fs-snapshot", "--one-file-system", "--resume=false",
         "--apfs-clone-dedupe=false", "--exclude-file", str(policy), "--exclude-caches",
         "--exclude-if-present", ".marker:SKIP", "--exclude-larger-than", "64k"]
 if data:
-    args[args.index("none")] = "box"
+    args[args.index("none")] = "onedriveb" if transition else "box"
     args += ["--exclude-tm-excluded=true","--exclude-cloud-files=true","--apfs-sparse=true",
              "--use-fsevents=false","--apfs-snapshot-diff=false","--compression","auto"]
     for base in (alias,physical):
         args += ["--exclude",str(base/".cache/restic-*")]
-    if case == "data-root":
+    if root_case:
         # Only the exact child in each component is admitted. Reject
         # shorter, divergent and longer names, including new siblings.
         parent = volume
@@ -239,7 +241,7 @@ def verify(result):
         for repo, snap in [("repo",ident),("forced",forced)]:
             out = work/f"restore-{repo}-{counter}"
             run("restore",snap,"--target",out,"--verify",repo=repo,silent=True)
-            if case == "data-root":
+            if root_case:
                 cur = out/str(volume)[1:]
                 for component in relative.parts:
                     assert [node.name for node in cur.iterdir()] == [component]
@@ -327,7 +329,22 @@ elif case in ("forks","width"):
         set_attr(d/"f0",FORK,bytes([i+1])*8192)
 run("init")
 shutil.copytree("repo","forced")
-seed_result = backup("seed")
+if transition:
+    # Start with an ordinary resumable parent in the same repository.
+    legacy_args = args.copy()
+    legacy_args[legacy_args.index("--resume=false")] = "--resume=true"
+    run(*legacy_args,"--resume-journal",work/"ordinary.wal",target)
+    legacy, = json.loads(run("snapshots","--json",silent=True))
+    old = json.loads(run("cat","snapshot",legacy["id"],silent=True))
+    assert old["paths"] == [str(target)] and not list(cache.glob("restic-indexed-*"))
+    (other/"switch").write_bytes(b"first indexed generation")
+    seed_result = backup("rebuild")
+    new = json.loads(run("cat","snapshot",seed_result[0][0],silent=True))
+    assert new["parent"] == legacy["id"] and new["tree"] != old["tree"]
+    assert json.loads(run("cat","snapshot",legacy["id"],silent=True)) == old
+    print("TRANSITION ordinary parent retained, indexed rebuild verified",legacy["id"])
+else:
+    seed_result = backup("seed")
 verify(seed_result)
 if data:
     def refused(options, message):
@@ -335,9 +352,9 @@ if data:
                                  *options,"--apfs-indexed-replication",target],
                                 capture_output=True,text=True)
         assert result.returncode and message in result.stderr, (result.returncode,result.stderr[-1000:])
-        assert len(json.loads(run("snapshots","--json",silent=True))) == 1
+        assert len(json.loads(run("snapshots","--json",silent=True))) == 1 + int(transition)
         print("REFUSED",case,message)
-    if case == "data-root":
+    if root_case:
         no_physical = args.copy()
         pos = no_physical.index(str(physical/".cache/restic-*"))
         del no_physical[pos-1:pos+1]
