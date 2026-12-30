@@ -245,7 +245,13 @@ def verify(result):
                     assert [node.name for node in cur.iterdir()] == [component]
                     cur /= component
             count = compare(frozen/relative,out/str(src)[1:])
-            print("VERIFIED",case,counter,repo,"entries",count,"tree",tree,"uuid",uuid)
+            print("VERIFIED",case,counter,repo,"entries",count,"tree",tree,"uuid",uuid,flush=True)
+            # A verified restore is disposable. Keep unverified output on
+            # failure and never remove the source, repository or mount.
+            assert out.parent == work and out.name == f"restore-{repo}-{counter}"
+            assert not out.is_symlink() and not out.is_mount()
+            shutil.rmtree(out)
+            print("RELEASED",case,counter,repo,"free",shutil.disk_usage(work).free,flush=True)
     finally:
         subprocess.run(["/sbin/umount",frozen],check=True)
 
@@ -293,7 +299,8 @@ if data:
     (src/"dirty/mapped").write_bytes(b"M"*8192)
     with (src/"dirty/mapped").open("r+b") as fd:
         mapping = mmap.mmap(fd.fileno(),0,trackfd=False)
-    (src/"dirty/link").hardlink_to(src/"acl")
+    (src/"linkdir").mkdir()
+    (src/"linkdir/link").hardlink_to(src/"acl")
     (src/"cachetag").mkdir()
     (src/"cachetag/CACHEDIR.TAG").write_bytes(tag)
     (src/"cachetag/file").write_bytes(b"protected")
@@ -345,7 +352,7 @@ if data:
         nested.rmdir()
     mapping[1024:1028] = b"MMAP"
     mapping.flush()
-    (other/"dirty/link").write_bytes(b"changed via opposite namespace")
+    (other/"linkdir/link").write_bytes(b"changed via opposite namespace")
     remove_attr(other/"omit",TM)
     (other/"cachetag/CACHEDIR.TAG").unlink()
     (other/"cachetag").rename(other/"moved")

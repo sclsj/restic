@@ -142,6 +142,17 @@ func (c *indexedCatalog) observe(r []byte) error {
 			return invalid()
 		}
 		return c.note(id, k[4:])
+	case 10: // APFS_TYPE_DIR_STATS, Apple File System Reference pp. 80-81
+		// The framing reader already invalidates the key ID. The four
+		// uint64 fields are accounting data, never a content receipt.
+		if len(k) != 0 || (set && len(v) != 32) {
+			return invalid()
+		}
+		if set {
+			if parent := le.Uint64(v[16:]); parent != 0 {
+				return c.link(parent)
+			}
+		}
 	case 12: // sibling ID -> inode
 		if len(k) != 0 || (set && (len(v) != 8 || le.Uint64(v) == 0)) {
 			return invalid()

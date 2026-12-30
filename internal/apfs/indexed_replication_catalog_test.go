@@ -61,7 +61,23 @@ func TestIndexedRecordContract(t *testing.T) {
 	})
 	slices.Sort(names)
 	if err != nil || !slices.Equal(names, []string{"", "", "A", "a", "b"}) { t.Fatal(names, err) }
+	stats := make([]byte, 32)
+	le.PutUint64(stats[16:], 70)
+	changes, err := parse(item(10, 68, nil, stats), item(10, 69, nil, nil))
+	if err != nil { t.Fatal(err) }
+	var ids []uint64
+	if err := changes.VisitIndexedIDs(func(id uint64) error {
+		ids = append(ids, id)
+		return nil
+	}); err != nil || !slices.Equal(ids, []uint64{68, 69}) { t.Fatal(ids, err) }
+	if err := changes.VisitIndexedNames(func(id uint64, name string) error {
+		if name != "" { t.Fatal(name) }
+		ids = append(ids, id)
+		return nil
+	}); err != nil || !slices.Equal(ids, []uint64{68, 69, 70}) { t.Fatal(ids, err) }
 	for i, bad := range [][]byte{
+		item(10, 68, nil, stats[:31]), item(10, 68, nil, append(stats, 0)),
+		item(10, 68, number(77), nil), item(10, 68, number(77), stats),
 		doc(18,0,1,0), doc(18,1,1,3), doc(18,2,1,3), doc(18,0,0,4), doc(17,0,1,4), doc(18,0,1,1<<60),
 		attr(17,47,78), attr(17,48,0), attr(18,48,78), attr(33,48,78),
 		append([]byte{2}, make([]byte, 17)...), item(3, 42, nil, make([]byte, 16)), reg(0), reg(43),

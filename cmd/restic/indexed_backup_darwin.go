@@ -103,10 +103,16 @@ func lockIndexedDarwin(s *indexedCLI, dir string) error {
 					if id == 0 {
 						continue
 					}
+					// A live volume group can expose a synthetic inode for
+					// its Data mount. The pinned standalone snapshot must
+					// expose ROOT_DIR_INO_NUM. Never mask ordinary file IDs.
+					if name == apfs.DefaultDataVolume && id == 0x0fffffff00000002 {
+						id = 2
+					}
 					var st unix.Stat_t
 					if unix.Lstat(s.src.ResolveSnapshotPath(name), &st) != nil ||
 						uint64(st.Dev) != s.src.DeviceID() || st.Ino != id || st.Mode&unix.S_IFMT != unix.S_IFDIR {
-						return errors.New("indexed Data snapshot directory identity mismatch")
+						return fmt.Errorf("indexed Data snapshot directory identity mismatch (root=%t expected=%d frozen=%d)", name == s.root, id, st.Ino)
 					}
 				}
 			}
