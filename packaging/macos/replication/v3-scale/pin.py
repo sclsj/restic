@@ -11,7 +11,7 @@ def change(old,new):
 # This is a fresh backup, with a pinned source instead of a new capture.
 # Do not set resumeSnapName. Doing so disables the native comparison.
 change("ExistingName:    resumeSnapName,", 'ExistingName:    os.Getenv("PAIR_NAME"),')
-change("ExistingUUID:    resumeSnapUUID,", 'ExistingUUID:    os.Getenv("PAIR_UUID"),')
+change("ExistingUUID:    resumeSnapUUID,", 'ExistingUUID:    os.Getenv("PAIR_UUID"), BorrowExisting: true,')
 change("var native *nativeBackup",'''if apfsHandle == nil || apfsHandle.Name != os.Getenv("PAIR_NAME") || apfsHandle.UUID != os.Getenv("PAIR_UUID") ||
         opts.APFSIndexed || opts.Resume || resumeSnapName != "" || resumeSnapUUID != "" || opts.APFSSnapshotVolume != apfs.DefaultDataVolume {
         return fmt.Errorf("unbound benchmark control")

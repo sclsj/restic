@@ -152,8 +152,13 @@ def pin(pair):
     assert re.fullmatch(r"[0-9A-Fa-f-]{36}",uid) and name.startswith("com.apple.TimeMachine.")
     current=plistlib.loads(subprocess.check_output(["diskutil","apfs","listSnapshots","-plist",volume]))
     assert [x["SnapshotUUID"] for x in current["Snapshots"] if x["SnapshotName"]==name]==[uid]
-    m=state/uid
-    m.mkdir()
+    stamp=name.removeprefix("com.apple.TimeMachine.").removesuffix(".local")
+    assert re.fullmatch(r"[0-9-]+",stamp)
+    parent=Path("/private/var/run/restic-apfs")
+    assert parent.resolve()==parent and parent.stat().st_uid==0 and parent.stat().st_mode & 0o077==0
+    m=parent/("snap-"+stamp+"-"+uid.upper())
+    m.mkdir(mode=0o700,exist_ok=True)
+    assert not m.is_symlink() and not m.is_mount() and not any(m.iterdir())
     subprocess.run(["/sbin/mount_apfs","-s",name,"-o","ro,nobrowse",volume,m],check=True)
     assert m.is_mount() and os.statvfs(m).f_flag & os.ST_RDONLY
     pins[uid]=(os.open(m,os.O_RDONLY),m)
