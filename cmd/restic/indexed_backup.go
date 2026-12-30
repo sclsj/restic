@@ -37,6 +37,7 @@ type indexedCLI struct {
 	policy                        archiver.IndexedPolicy
 	scope, host, root, volumePath string
 	checkMounts                   func() error
+	checkTM                       archiver.RejectByNameFunc
 	log                           func(string, ...any)
 	filterErr                     error
 }
@@ -135,12 +136,12 @@ func (s *indexedCLI) load(ctx context.Context, parent *data.Snapshot, volume str
 	return apfs.CreateOrResumeSnapshot(ctx, apfs.SnapshotConfig{VolumePath: s.src.VolumePath, ExistingName: head.Name, ExistingUUID: head.UUID, BorrowExisting: true})
 }
 
-func (s *indexedCLI) install(ctx context.Context, id restic.ID, volume string) error {
+func (s *indexedCLI) install(ctx context.Context, id, tree restic.ID, volume string) error {
 	saved, err := data.LoadSnapshot(ctx, s.repo, id)
 	if err != nil {
 		return err
 	}
-	if saved.Tree == nil || saved.ID() == nil || *saved.ID() != id || saved.Hostname != s.host || len(saved.Paths) != 1 || saved.Paths[0] != s.root {
+	if saved.Tree == nil || *saved.Tree != tree || saved.ID() == nil || *saved.ID() != id || saved.Hostname != s.host || len(saved.Paths) != 1 || saved.Paths[0] != s.root {
 		return errors.New("published snapshot identity mismatch")
 	}
 	in, err := os.Open(s.file("work.db"))
@@ -311,12 +312,12 @@ func (s *indexedCLI) run(ctx context.Context, a *archiver.Archiver, targets []st
 	if err != nil {
 		return id, nil, fmt.Errorf("indexed archive (publication may have occurred, check repository before retry): %w", err)
 	}
-	stats := pass.Stats()
+	stats, tree := pass.Stats(), pass.PublishedTree()
 	archived := time.Now()
 	if err := closePass(); err != nil {
 		return id, nil, fmt.Errorf("published %s, closing index: %w", id.String(), err)
 	}
-	if err := s.install(ctx, id, volume); err != nil {
+	if err := s.install(ctx, id, tree, volume); err != nil {
 		return id, nil, fmt.Errorf("published %s but index installation failed: %w", id.String(), err)
 	}
 	s.log("indexed mode=%s %s plan=%s archive=%s install=%s\n", mode, stats, planned.Sub(start), archived.Sub(planned), time.Since(archived))

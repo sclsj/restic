@@ -66,8 +66,11 @@ func (p *indexedPass) checkMarkers(source fs.FS, name, dir string) error {
 // IndexedSession owns the current scratch transaction, including any batch
 // rollovers. Installation of the encrypted image is the caller's final step.
 type IndexedSession struct {
-	p *indexedPass
+	p    *indexedPass
+	tree restic.ID
 }
+
+func (s *IndexedSession) PublishedTree() restic.ID { return s.tree }
 
 func (s *IndexedSession) Close() {
 	if s != nil && s.p.tx != nil {
@@ -127,6 +130,7 @@ func (s *IndexedSession) Archive(ctx context.Context, a *Archiver, targets []str
 			return id, nil, err
 		}
 	}
+	s.tree = *sn.Tree
 	tx := p.tx
 	p.tx = nil
 	return id, summary, tx.Commit()

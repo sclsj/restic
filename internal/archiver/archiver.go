@@ -587,6 +587,20 @@ func (arch *Archiver) save(ctx context.Context, snPath, target string, previous 
 	}
 
 	if p := arch.Options.indexed; p != nil && !explicit && p.reuse(snPath, previous) {
+		if p.policy != nil {
+			// The replication plan covers the source. Independently check
+			// repository availability exactly as for other subtree skips.
+			switch previous.Type {
+			case data.NodeTypeDir:
+				if previous.Subtree == nil || !arch.accountSkippedSubtree(ctx, *previous.Subtree) {
+					return futureNode{}, false, fmt.Errorf("cannot certify repository subtree %q", snPath)
+				}
+			case data.NodeTypeFile:
+				if !arch.allBlobsPresent(previous) {
+					return futureNode{}, false, fmt.Errorf("cannot certify repository file %q", snPath)
+				}
+			}
+		}
 		return newFutureNodeWithResult(futureNodeResult{snPath: snPath, target: target, node: previous}), false, nil
 	}
 

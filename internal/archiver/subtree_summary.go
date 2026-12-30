@@ -106,7 +106,14 @@ func (arch *Archiver) inspectSkippedSubtree(ctx context.Context,id restic.ID)(su
 				if n.Subtree==nil||!inspect(*n.Subtree)||s.Dirs==^uint(0){return false}
 				s.Dirs++
 			case data.NodeTypeFile:
-				if n.Links!=1||!arch.allBlobsPresent(n)||s.Files==^uint(0)||n.Size>^uint64(0)-s.Bytes{return false}
+				if n.Links != 1 {
+					// Only the indexed CLI checked all aliases independently.
+					// Never promote this summary into a shared cache, including
+					// summaries for any ancestor of a multiply linked file.
+					if arch.Options.indexed == nil || arch.Options.indexed.policy == nil { return false }
+					refs = nil
+				}
+				if !arch.allBlobsPresent(n)||s.Files==^uint(0)||n.Size>^uint64(0)-s.Bytes{return false}
 				s.Files++;s.Bytes+=n.Size
 				if refs!=nil{for _,blob:=range n.Content{if !record(restic.BlobHandle{ID:blob,Type:restic.DataBlob}){return false}}}
 			}

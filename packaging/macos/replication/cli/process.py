@@ -1,4 +1,5 @@
 """Only for the isolated, synthetic GitHub-hosted source created by run.sh."""
+import ctypes
 import fcntl
 import json
 import os
@@ -34,6 +35,36 @@ args = ["backup", "--use-fs-snapshot", "--one-file-system", "--resume=false",
         "--exclude-if-present", ".marker:SKIP", "--exclude-larger-than", "64k"]
 counter = 0
 
+# Python's os.*xattr wrappers are Linux-only. Use Darwin's no-follow ABI
+# for both fixture creation and the independent comparison.
+lib = ctypes.CDLL(None, use_errno=True)
+def xcall(op, *args):
+    result = getattr(lib, op)(*args)
+    if result < 0:
+        err = ctypes.get_errno()
+        raise OSError(err, os.strerror(err), args[0])
+    return result
+
+def set_attr(p,k,v):
+    xcall("setxattr",os.fsencode(p),os.fsencode(k),v,ctypes.c_size_t(len(v)),0,1)
+
+def remove_attr(p,k):
+    xcall("removexattr",os.fsencode(p),os.fsencode(k),1)
+
+def read_attrs(p):
+    path = os.fsencode(p)
+    names = ctypes.create_string_buffer(65536)
+    size = xcall("listxattr",path,names,ctypes.c_size_t(len(names)),1)
+    out = {}
+    for k in names.raw[:size].split(b"\0"):
+        if not k:
+            continue
+        n = xcall("getxattr",path,k,None,ctypes.c_size_t(0),0,1)
+        val = ctypes.create_string_buffer(max(n,1))
+        assert xcall("getxattr",path,k,val,ctypes.c_size_t(n),0,1) == n
+        out[os.fsdecode(k)] = val.raw[:n]
+    return out
+
 def run(*argv, repo="repo", env=None, code=0, silent=False):
     cmd = [work/("instrumented" if env else "restic"), "--cache-dir", work/"cache", "-r", work/repo, *argv]
     proc = subprocess.run(cmd, env=dict(os.environ, **(env or {})), stdout=subprocess.PIPE,
@@ -65,7 +96,7 @@ def backup(mode, env=None, code=0):
 
 def attrs(p):
     st = p.lstat()
-    x = {k:os.getxattr(p,k,follow_symlinks=False) for k in os.listxattr(p, follow_symlinks=False)}
+    x = read_attrs(p)
     birth = getattr(st,"st_birthtime_ns",round(st.st_birthtime*1e9))
     return st.st_mode, st.st_uid, st.st_gid, st.st_flags, st.st_mtime_ns, birth, x
 
@@ -78,7 +109,7 @@ def compare(frozen, restored):
     negatives = policy.read_text().splitlines()
     for p in sorted(frozen.rglob("*")):
         rel = p.relative_to(frozen)
-        if rel.parent not in expected or p.name in negatives or TM in os.listxattr(p,follow_symlinks=False):
+        if rel.parent not in expected or p.name in negatives or TM in read_attrs(p):
             continue
         if p.is_file() and p.stat().st_size > 65536:
             continue
@@ -128,7 +159,7 @@ def verify(result):
 (src/"stable/keep").write_bytes(b"stable")
 (src/"acl").write_bytes(b"initial")
 subprocess.run(["chmod","+a","everyone allow read",src/"acl"],check=True)
-os.setxattr(src/"acl","org.restic.test",b"attribute")
+set_attr(src/"acl","org.restic.test",b"attribute")
 (src/"alias").hardlink_to(src/"acl")
 (src/"never").write_bytes(b"omitted")
 (src/"switch").write_bytes(b"policy")
@@ -142,14 +173,14 @@ if case == "policy":
     (volume/"outside").hardlink_to(src/"hidden/.marker")
     (src/"tag/CACHEDIR.TAG").write_bytes(tag)
     (src/"size/file").write_bytes(b"X"*70000)
-    os.setxattr(src/"tm",TM,b"excluded")
+    set_attr(src/"tm",TM,b"excluded")
 elif case == "forks":
     for i in range(128):
         d = src/f"d{i:03}"
         d.mkdir()
         for n in range(8):
             (d/f"f{n}").write_bytes(b"constant")
-        os.setxattr(d/"f0",FORK,bytes([i+1])*8192)
+        set_attr(d/"f0",FORK,bytes([i+1])*8192)
 run("init")
 shutil.copytree("repo","forced")
 verify(backup("seed"))
@@ -157,14 +188,14 @@ if case == "policy":
     (volume/"outside").write_bytes(b"SKIP")
     (src/"tag/CACHEDIR.TAG").write_bytes(b"Q"*len(tag))
     (src/"size/file").write_bytes(b"small")
-    os.removexattr(src/"tm",TM)
-    os.setxattr(src/"other/keep",TM,b"excluded")
+    remove_attr(src/"tm",TM)
+    set_attr(src/"other/keep",TM,b"excluded")
     verify(backup("selective"))
     (src/"hidden/.marker").unlink()
     (src/"tag/CACHEDIR.TAG").write_bytes(tag)
     (src/"size/file").write_bytes(b"Y"*70000)
-    os.setxattr(src/"tm",TM,b"excluded")
-    os.removexattr(src/"other/keep",TM)
+    set_attr(src/"tm",TM,b"excluded")
+    remove_attr(src/"other/keep",TM)
     verify(backup("selective"))
     policy.write_text("never\n.marker\nswitch\n")
     verify(backup("rebuild"))
@@ -193,9 +224,30 @@ elif case == "recovery":
         f.write(b"trailer")
     verify(backup("rebuild"))
 elif case == "forks":
-    verify(backup("selective"))
-    os.setxattr(src/"d003/f0",FORK,b"Z"*8192)
-    os.removexattr(src/"d004/f0",FORK)
+    # Alternate full-list and direct checks on identical repository and
+    # cache copies, with the same filesystem and spelling of all paths.
+    for folder in ["repo","cache"]:
+        shutil.copytree(folder,folder+"-seed")
+    quiet = backup("selective")
+    verify(quiet)
+    for folder in ["repo","cache"]:
+        os.rename(folder,folder+"-quiet")
+        os.rename(folder+"-seed",folder)
+    (_,tree,name,uuid), direct = quiet
+    control = backup("selective", dict(LAB_USE_SNAPSHOT=name, LAB_USE_UUID=uuid, LAB_LIST="yes"))
+    assert control[0][1:] == quiet[0][1:]
+    verify(control)
+    for folder in ["repo","cache"]:
+        os.rename(folder,folder+"-listed")
+        os.rename(folder+"-quiet",folder)
+    def metric(log, key):
+        return int(re.search(r"\b"+key+r"=(\d+)",log).group(1))
+    print("FORK_AB direct_dirs",metric(direct,"dirs"),"control_dirs",metric(control[1],"dirs"),
+          "matches",metric(direct,"fork_matches"))
+    assert metric(control[1],"dirs") >= 128 and metric(control[1],"fork_matches") == 0
+    assert metric(direct,"dirs") < 10 and metric(direct,"fork_matches") >= 120
+    set_attr(src/"d003/f0",FORK,b"Z"*8192)
+    remove_attr(src/"d004/f0",FORK)
     (src/"d005/f0").write_bytes(b"changed data, same fork")
     (src/"d006").rename(src/"moved")
     verify(backup("selective"))

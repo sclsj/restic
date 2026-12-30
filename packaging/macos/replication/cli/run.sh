@@ -21,6 +21,9 @@ replace("cmd_backup.go","apfsHandle, err = apfs.CreateOrResumeSnapshot",'''
             resumeSnapName, resumeSnapUUID = name, os.Getenv("LAB_USE_UUID")
         }
         ''')
+replace("cmd_backup.go","targetFS = view",'''
+        if os.Getenv("LAB_LIST")=="yes" { view.CollectOwners=true }
+        ''')
 replace("indexed_backup.go","id, summary, err := pass.Archive",'''
     if os.Getenv("LAB_EXIT")=="before" { os.Exit(73) }
     ''')

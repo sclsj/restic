@@ -13,6 +13,7 @@ import (
 	"github.com/restic/restic/internal/apfs"
 	"github.com/restic/restic/internal/archiver"
 	"github.com/restic/restic/internal/fs"
+	"github.com/restic/restic/internal/macos"
 	"golang.org/x/sys/unix"
 )
 
@@ -75,6 +76,27 @@ func lockIndexedDarwin(s *indexedCLI, dir string) error {
 		return errors.New("cannot lock indexed state for exclusive use")
 	}
 	s.dir = f
+	// The shared macOS filter treats an unreadable xattr as absent. Here
+	// a failed lookup cannot authorize inherited selection or publication.
+	s.checkTM = func(name string) bool {
+		if macos.IsTimeMachineExcludedByName(name) {
+			return true
+		}
+		source := apfs.NewSnapshotFS(fs.NewLocal(), s.src)
+		p, err := source.MetadataPath(name)
+		if err == nil {
+			var n int
+			n, err = unix.Lgetxattr(p, macos.TimeMachineExcludeXattr, nil)
+			if errors.Is(err, unix.ENOATTR) {
+				return false
+			}
+			if err == nil {
+				return n > 0
+			}
+		}
+		s.filterErr = err
+		return false
+	}
 	s.policy.ForkMatches = s.sameFrozenFork
 	return nil
 }

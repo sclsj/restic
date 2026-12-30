@@ -45,7 +45,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15, macos-26]
+        os: ${{ fromJSON(contains(github.event.head_commit.message, '[only-26]') && '["macos-26"]' || '["macos-15","macos-26"]') }}
         scenario: ${{ fromJSON(contains(github.event.head_commit.message, '[pilot]') && '["policy"]' || contains(github.event.head_commit.message, '[forks]') && '["forks"]' || '["policy","recovery","forks"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 360

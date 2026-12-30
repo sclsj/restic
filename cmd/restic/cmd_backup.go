@@ -671,7 +671,7 @@ func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, te
 	}
 	defer unlock()
 	if repo.Cache()!=nil {opts.cacheExclusionBase=repo.Cache().BaseDir()}
-	if runtime.GOOS == "darwin" && opts.UseFsSnapshot && (opts.APFSSnapshotDiff || opts.APFSNativeDiff || opts.APFSReplicationDiff || opts.UseFSEvents) && !opts.DryRun && !opts.DisableMetadataCache {
+	if runtime.GOOS == "darwin" && opts.UseFsSnapshot && (opts.APFSSnapshotDiff || opts.APFSNativeDiff || opts.APFSReplicationDiff || opts.APFSIndexed || opts.UseFSEvents) && !opts.DryRun && !opts.DisableMetadataCache {
 		if err := repo.EnableBackupTreeCache(); err != nil {
 			printer.E("warning: local metadata cache unavailable: %v", err)
 		}
@@ -1184,13 +1184,18 @@ func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, te
 	if indexed != nil {
 		indexed.policy.Static = archiver.CombineRejectByNames(rejectByNameFuncs)
 		filterWarning = indexed.markerWarning
+		if opts.ExcludeTMExcluded {
+			rejectByNameFuncs = append(rejectByNameFuncs, indexed.checkTM)
+		}
 	}
 	rejectFuncs, err := collectRejectFuncs(opts, targets, targetFS, filterWarning, dataCoverage)
 	if err != nil {
 		return err
 	}
 
-	rejectByNameFuncs = appendMacFilters(rejectByNameFuncs, opts, targetFS, dataCoverage)
+	if indexed == nil {
+		rejectByNameFuncs = appendMacFilters(rejectByNameFuncs, opts, targetFS, dataCoverage)
+	}
 
 	selectByNameFilter := archiver.CombineRejectByNames(rejectByNameFuncs)
 	selectFilter := archiver.CombineRejects(rejectFuncs)
