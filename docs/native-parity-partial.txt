@@ -1,0 +1,290 @@
+Job 163113792692 | selected partial web log | comparison step, displayed line and time
+35 Wed, 30 Dec 2026 07:43:33 GMT ProductVersion:		15.8.3
+36 Wed, 30 Dec 2026 07:43:33 GMT BuildVersion:		24H241
+57 Wed, 30 Dec 2026 07:44:42 GMT UPSTREAM phase=A snapshot=5205562f47121cf36b1e2cef343aeadc6e93c21192cf7bb7fe8e59f7dd0e8b87 unmodified=0 files=5128 changed_forks=0 stale_data=[] stale_forks=[]
+84 Wed, 30 Dec 2026 07:44:52 GMT DIFF phase=B raw=1 watched=1 legacy=1 raw_dirs_reused=136 watched_dirs_reused=128 watched_files=11 ids=90
+85 Wed, 30 Dec 2026 07:44:52 GMT GAP phase=B path=/src/sqlite/db-shm inode_hit=false marked=false watched_mark=false legacy_miss=true unchanged_stat=true old_fork=- raw_fork=- expected_fork=- data_same=false
+86 Wed, 30 Dec 2026 07:44:52 GMT WATCHED_GAP phase=B path=/src/sqlite/db-shm
+101 Wed, 30 Dec 2026 07:45:02 GMT RESTORE walk entries 5326 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+103 Wed, 30 Dec 2026 07:45:02 GMT DARWIN_METADATA_OK 5327 entries including root, ACLs, flags, birth_ns and mtime_ns
+109 Wed, 30 Dec 2026 07:45:05 GMT RESTORE native entries 5326 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+111 Wed, 30 Dec 2026 07:45:06 GMT DARWIN_METADATA_OK 5327 entries including root, ACLs, flags, birth_ns and mtime_ns
+113 Wed, 30 Dec 2026 07:45:06 GMT CHAIN phase=B tree=a79fd8c77f98e74a1e588d150219ecdc9abf9be2318eab1d3c604883fc6bb85c modes=4
+115 Wed, 30 Dec 2026 07:45:11 GMT UPSTREAM phase=B snapshot=0f9ce7294338601f3e799837d751d218ac8fcdfe1a5cd855716b63ff29d4d1fb unmodified=5071 files=5131 changed_forks=56 stale_data=['sqlite/db-shm'] stale_forks=[]
+145 Wed, 30 Dec 2026 07:45:32 GMT DIFF phase=C raw=6 watched=0 legacy=0 raw_dirs_reused=194 watched_dirs_reused=129 watched_files=68 ids=38
+146 Wed, 30 Dec 2026 07:45:32 GMT GAP phase=C path=/src/quiet-0/name-0 inode_hit=false marked=false watched_mark=true legacy_miss=false unchanged_stat=true old_fork=49586ad1d60fb42fb2956290fa26699325ed8892693be7706fc9eb5e56aad6f0 raw_fork=49586ad1d60fb42fb2956290fa26699325ed8892693be7706fc9eb5e56aad6f0 expected_fork=3eed74e15af484a2fd397b67ad546ec11ae818ef035a233d6d98cee8162635a0 data_same=true
+147 Wed, 30 Dec 2026 07:45:32 GMT GAP phase=C path=/src/quiet-15/name-0 inode_hit=false marked=false watched_mark=true legacy_miss=false unchanged_stat=true old_fork=ca1863cdf635bee268224ef075bf1296e0e668f173153ce839d0cac4dfb2831a raw_fork=ca1863cdf635bee268224ef075bf1296e0e668f173153ce839d0cac4dfb2831a expected_fork=415521895474261497c39af306afac8a77eb173422b42546f412a505b77ca8b2 data_same=true
+148 Wed, 30 Dec 2026 07:45:32 GMT GAP phase=C path=/src/quiet-24/name-0 inode_hit=false marked=false watched_mark=true legacy_miss=false unchanged_stat=true old_fork=ca1863cdf635bee268224ef075bf1296e0e668f173153ce839d0cac4dfb2831a raw_fork=ca1863cdf635bee268224ef075bf1296e0e668f173153ce839d0cac4dfb2831a expected_fork=415521895474261497c39af306afac8a77eb173422b42546f412a505b77ca8b2 data_same=true
+149 Wed, 30 Dec 2026 07:45:32 GMT GAP phase=C path=/src/resource-alias inode_hit=false marked=false watched_mark=true legacy_miss=false unchanged_stat=true old_fork=4ecc6cf1278dedc1768a73c5ad7a9421ae183da5bb07e3194433c7bbf70288d5 raw_fork=4ecc6cf1278dedc1768a73c5ad7a9421ae183da5bb07e3194433c7bbf70288d5 expected_fork=e27577b2cbbae5f25df90662da5f29d233fd89ab5125903853a9bd2f903a61de data_same=true
+150 Wed, 30 Dec 2026 07:45:32 GMT GAP phase=C path=/src/tree-0/fork-peer-0 inode_hit=false marked=false watched_mark=true legacy_miss=false unchanged_stat=true old_fork=ca1863cdf635bee268224ef075bf1296e0e668f173153ce839d0cac4dfb2831a raw_fork=ca1863cdf635bee268224ef075bf1296e0e668f173153ce839d0cac4dfb2831a expected_fork=415521895474261497c39af306afac8a77eb173422b42546f412a505b77ca8b2 data_same=true
+151 Wed, 30 Dec 2026 07:45:32 GMT GAP phase=C path=/src/tree-0/resource inode_hit=false marked=false watched_mark=true legacy_miss=false unchanged_stat=true old_fork=4ecc6cf1278dedc1768a73c5ad7a9421ae183da5bb07e3194433c7bbf70288d5 raw_fork=4ecc6cf1278dedc1768a73c5ad7a9421ae183da5bb07e3194433c7bbf70288d5 expected_fork=e27577b2cbbae5f25df90662da5f29d233fd89ab5125903853a9bd2f903a61de data_same=true
+152 Wed, 30 Dec 2026 07:45:34 GMT RESTORE forced entries 5326 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+154 Wed, 30 Dec 2026 07:45:35 GMT DARWIN_METADATA_OK 5327 entries including root, ACLs, flags, birth_ns and mtime_ns
+156 Wed, 30 Dec 2026 07:45:38 GMT RESTORE indexed entries 5326 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+158 Wed, 30 Dec 2026 07:45:38 GMT DARWIN_METADATA_OK 5327 entries including root, ACLs, flags, birth_ns and mtime_ns
+165 Wed, 30 Dec 2026 07:45:41 GMT RESTORE walk entries 5326 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+167 Wed, 30 Dec 2026 07:45:41 GMT DARWIN_METADATA_OK 5327 entries including root, ACLs, flags, birth_ns and mtime_ns
+173 Wed, 30 Dec 2026 07:45:44 GMT RESTORE native entries 5326 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+175 Wed, 30 Dec 2026 07:45:44 GMT DARWIN_METADATA_OK 5327 entries including root, ACLs, flags, birth_ns and mtime_ns
+177 Wed, 30 Dec 2026 07:45:45 GMT CHAIN phase=C tree=c2268fbc0f2e081f64457c9b27c10205410047659cd447fc65714bb8af231ae3 modes=4
+179 Wed, 30 Dec 2026 07:45:48 GMT STOCK_FORK phase=C path=/src/quiet-0/name-0 old=49586ad1d60fb42fb2956290fa26699325ed8892693be7706fc9eb5e56aad6f0 expected=3eed74e15af484a2fd397b67ad546ec11ae818ef035a233d6d98cee8162635a0 restored=3eed74e15af484a2fd397b67ad546ec11ae818ef035a233d6d98cee8162635a0
+180 Wed, 30 Dec 2026 07:45:48 GMT STOCK_FORK phase=C path=/src/quiet-15/name-0 old=ca1863cdf635bee268224ef075bf1296e0e668f173153ce839d0cac4dfb2831a expected=415521895474261497c39af306afac8a77eb173422b42546f412a505b77ca8b2 restored=415521895474261497c39af306afac8a77eb173422b42546f412a505b77ca8b2
+181 Wed, 30 Dec 2026 07:45:48 GMT STOCK_FORK phase=C path=/src/quiet-24/name-0 old=ca1863cdf635bee268224ef075bf1296e0e668f173153ce839d0cac4dfb2831a expected=415521895474261497c39af306afac8a77eb173422b42546f412a505b77ca8b2 restored=415521895474261497c39af306afac8a77eb173422b42546f412a505b77ca8b2
+182 Wed, 30 Dec 2026 07:45:49 GMT STOCK_FORK phase=C path=/src/resource-alias old=4ecc6cf1278dedc1768a73c5ad7a9421ae183da5bb07e3194433c7bbf70288d5 expected=e27577b2cbbae5f25df90662da5f29d233fd89ab5125903853a9bd2f903a61de restored=e27577b2cbbae5f25df90662da5f29d233fd89ab5125903853a9bd2f903a61de
+183 Wed, 30 Dec 2026 07:45:49 GMT STOCK_FORK phase=C path=/src/tree-0/fork-peer-0 old=ca1863cdf635bee268224ef075bf1296e0e668f173153ce839d0cac4dfb2831a expected=415521895474261497c39af306afac8a77eb173422b42546f412a505b77ca8b2 restored=415521895474261497c39af306afac8a77eb173422b42546f412a505b77ca8b2
+184 Wed, 30 Dec 2026 07:45:49 GMT STOCK_FORK phase=C path=/src/tree-0/resource old=4ecc6cf1278dedc1768a73c5ad7a9421ae183da5bb07e3194433c7bbf70288d5 expected=e27577b2cbbae5f25df90662da5f29d233fd89ab5125903853a9bd2f903a61de restored=e27577b2cbbae5f25df90662da5f29d233fd89ab5125903853a9bd2f903a61de
+185 Wed, 30 Dec 2026 07:45:49 GMT UPSTREAM phase=C snapshot=9daf04274138de6c95116b4a7531cabe9a7020d748515d14a3f48c696168c501 unmodified=5129 files=5131 changed_forks=6 stale_data=['sqlite/db-shm'] stale_forks=[]
+215 Wed, 30 Dec 2026 07:46:05 GMT DIFF phase=D raw=0 watched=0 legacy=0 raw_dirs_reused=194 watched_dirs_reused=129 watched_files=68 ids=41
+216 Wed, 30 Dec 2026 07:46:08 GMT RESTORE forced entries 5328 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+218 Wed, 30 Dec 2026 07:46:08 GMT DARWIN_METADATA_OK 5329 entries including root, ACLs, flags, birth_ns and mtime_ns
+220 Wed, 30 Dec 2026 07:46:11 GMT RESTORE indexed entries 5328 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+222 Wed, 30 Dec 2026 07:46:12 GMT DARWIN_METADATA_OK 5329 entries including root, ACLs, flags, birth_ns and mtime_ns
+229 Wed, 30 Dec 2026 07:46:14 GMT RESTORE walk entries 5328 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+231 Wed, 30 Dec 2026 07:46:15 GMT DARWIN_METADATA_OK 5329 entries including root, ACLs, flags, birth_ns and mtime_ns
+237 Wed, 30 Dec 2026 07:46:18 GMT RESTORE native entries 5328 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+239 Wed, 30 Dec 2026 07:46:19 GMT DARWIN_METADATA_OK 5329 entries including root, ACLs, flags, birth_ns and mtime_ns
+241 Wed, 30 Dec 2026 07:46:19 GMT CHAIN phase=D tree=065b26e817e05e09ba80aae5a0059cc0cbf88184b952b28517ae787b0fb39366 modes=4
+243 Wed, 30 Dec 2026 07:46:23 GMT UPSTREAM phase=D snapshot=43f220c6571df3d8056065b32290a911cb8528e037eb6657a4cf46a8e47d4e96 unmodified=5125 files=5133 changed_forks=0 stale_data=['sqlite/db-shm'] stale_forks=[]
+273 Wed, 30 Dec 2026 07:46:39 GMT DIFF phase=E raw=3 watched=0 legacy=0 raw_dirs_reused=194 watched_dirs_reused=129 watched_files=71 ids=38
+274 Wed, 30 Dec 2026 07:46:39 GMT GAP phase=E path=/src/quiet-32/name-0 inode_hit=false marked=false watched_mark=true legacy_miss=false unchanged_stat=true old_fork=ca1863cdf635bee268224ef075bf1296e0e668f173153ce839d0cac4dfb2831a raw_fork=ca1863cdf635bee268224ef075bf1296e0e668f173153ce839d0cac4dfb2831a expected_fork=eaf42ca22b0a92b498c72d8f6785ba7f15aa6045e59b4c6ad1521d2d457b2c63 data_same=true
+275 Wed, 30 Dec 2026 07:46:39 GMT GAP phase=E path=/src/resource-alias inode_hit=false marked=false watched_mark=true legacy_miss=false unchanged_stat=true old_fork=e27577b2cbbae5f25df90662da5f29d233fd89ab5125903853a9bd2f903a61de raw_fork=e27577b2cbbae5f25df90662da5f29d233fd89ab5125903853a9bd2f903a61de expected_fork=7157137db95d54fdbc719f925568358463ff21445fdb94d49d7dd613ac36c710 data_same=true
+276 Wed, 30 Dec 2026 07:46:39 GMT GAP phase=E path=/src/tree-1/resource inode_hit=false marked=false watched_mark=true legacy_miss=false unchanged_stat=true old_fork=e27577b2cbbae5f25df90662da5f29d233fd89ab5125903853a9bd2f903a61de raw_fork=e27577b2cbbae5f25df90662da5f29d233fd89ab5125903853a9bd2f903a61de expected_fork=7157137db95d54fdbc719f925568358463ff21445fdb94d49d7dd613ac36c710 data_same=true
+277 Wed, 30 Dec 2026 07:46:41 GMT RESTORE forced entries 5328 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+279 Wed, 30 Dec 2026 07:46:42 GMT DARWIN_METADATA_OK 5329 entries including root, ACLs, flags, birth_ns and mtime_ns
+281 Wed, 30 Dec 2026 07:46:44 GMT RESTORE indexed entries 5328 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+283 Wed, 30 Dec 2026 07:46:45 GMT DARWIN_METADATA_OK 5329 entries including root, ACLs, flags, birth_ns and mtime_ns
+290 Wed, 30 Dec 2026 07:46:48 GMT RESTORE walk entries 5328 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+292 Wed, 30 Dec 2026 07:46:49 GMT DARWIN_METADATA_OK 5329 entries including root, ACLs, flags, birth_ns and mtime_ns
+298 Wed, 30 Dec 2026 07:46:53 GMT RESTORE native entries 5328 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+300 Wed, 30 Dec 2026 07:46:53 GMT DARWIN_METADATA_OK 5329 entries including root, ACLs, flags, birth_ns and mtime_ns
+302 Wed, 30 Dec 2026 07:46:54 GMT CHAIN phase=E tree=d5f2b5068ff8fa95b3b7b33630a19e42f0cee2fccd695d2277d17b48955aa10c modes=4
+304 Wed, 30 Dec 2026 07:46:59 GMT STOCK_FORK phase=E path=/src/quiet-32/name-0 old=ca1863cdf635bee268224ef075bf1296e0e668f173153ce839d0cac4dfb2831a expected=eaf42ca22b0a92b498c72d8f6785ba7f15aa6045e59b4c6ad1521d2d457b2c63 restored=eaf42ca22b0a92b498c72d8f6785ba7f15aa6045e59b4c6ad1521d2d457b2c63
+305 Wed, 30 Dec 2026 07:46:59 GMT STOCK_FORK phase=E path=/src/resource-alias old=e27577b2cbbae5f25df90662da5f29d233fd89ab5125903853a9bd2f903a61de expected=7157137db95d54fdbc719f925568358463ff21445fdb94d49d7dd613ac36c710 restored=7157137db95d54fdbc719f925568358463ff21445fdb94d49d7dd613ac36c710
+306 Wed, 30 Dec 2026 07:46:59 GMT STOCK_FORK phase=E path=/src/tree-1/resource old=e27577b2cbbae5f25df90662da5f29d233fd89ab5125903853a9bd2f903a61de expected=7157137db95d54fdbc719f925568358463ff21445fdb94d49d7dd613ac36c710 restored=7157137db95d54fdbc719f925568358463ff21445fdb94d49d7dd613ac36c710
+307 Wed, 30 Dec 2026 07:46:59 GMT UPSTREAM phase=E snapshot=dc046b107f622914108a8ec60dab00893ed96d4c07fdbe4c4efcb19f9d4397c2 unmodified=5128 files=5133 changed_forks=3 stale_data=['sqlite/db-shm'] stale_forks=[]
+337 Wed, 30 Dec 2026 07:47:25 GMT DIFF phase=F raw=1 watched=1 legacy=1 raw_dirs_reused=192 watched_dirs_reused=128 watched_files=71 ids=45
+338 Wed, 30 Dec 2026 07:47:26 GMT GAP phase=F path=/src/sqlite/db-shm inode_hit=false marked=false watched_mark=false legacy_miss=true unchanged_stat=true old_fork=- raw_fork=- expected_fork=- data_same=false
+339 Wed, 30 Dec 2026 07:47:26 GMT WATCHED_GAP phase=F path=/src/sqlite/db-shm
+
+Job 163113792118 | selected partial web log | comparison step, displayed line and time
+57 Wed, 30 Dec 2026 07:45:14 GMT UPSTREAM phase=A snapshot=3e1dcf14d974b7f252db1a8becedb71c0f1366535b9d9e8a19e7167f65fcc66c unmodified=0 files=5128 changed_forks=0 stale_data=[] stale_forks=[]
+84 Wed, 30 Dec 2026 07:45:39 GMT DIFF phase=B raw=1 watched=1 legacy=1 raw_dirs_reused=136 watched_dirs_reused=128 watched_files=11 ids=107
+85 Wed, 30 Dec 2026 07:45:40 GMT GAP phase=B path=/src/sqlite/db-shm inode_hit=false marked=false watched_mark=false legacy_miss=true unchanged_stat=true old_fork=- raw_fork=- expected_fork=- data_same=false
+86 Wed, 30 Dec 2026 07:45:40 GMT WATCHED_GAP phase=B path=/src/sqlite/db-shm
+88 Wed, 30 Dec 2026 07:45:43 GMT RESTORE forced entries 5326 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+90 Wed, 30 Dec 2026 07:45:43 GMT DARWIN_METADATA_OK 5327 entries including root, ACLs, flags, birth_ns and mtime_ns
+92 Wed, 30 Dec 2026 07:45:47 GMT RESTORE indexed entries 5326 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+94 Wed, 30 Dec 2026 07:45:47 GMT DARWIN_METADATA_OK 5327 entries including root, ACLs, flags, birth_ns and mtime_ns
+101 Wed, 30 Dec 2026 07:45:51 GMT RESTORE walk entries 5326 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+103 Wed, 30 Dec 2026 07:45:52 GMT DARWIN_METADATA_OK 5327 entries including root, ACLs, flags, birth_ns and mtime_ns
+109 Wed, 30 Dec 2026 07:45:55 GMT RESTORE native entries 5326 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+111 Wed, 30 Dec 2026 07:45:55 GMT DARWIN_METADATA_OK 5327 entries including root, ACLs, flags, birth_ns and mtime_ns
+113 Wed, 30 Dec 2026 07:45:56 GMT CHAIN phase=B tree=46a224199caae6b82cce44bfbaf148e3ac5a4d23df35e728a24ca6bb4583939f modes=4
+115 Wed, 30 Dec 2026 07:46:01 GMT UPSTREAM phase=B snapshot=a2e8ff64376655a75dd2cb2f1edf5f60b82ab09b2fad23bb8acd34d740b49078 unmodified=5071 files=5131 changed_forks=56 stale_data=['sqlite/db-shm'] stale_forks=[]
+145 Wed, 30 Dec 2026 07:46:13 GMT DIFF phase=C raw=6 watched=0 legacy=0 raw_dirs_reused=194 watched_dirs_reused=129 watched_files=68 ids=35
+146 Wed, 30 Dec 2026 07:46:14 GMT GAP phase=C path=/src/quiet-0/name-0 inode_hit=false marked=false watched_mark=true legacy_miss=false unchanged_stat=true old_fork=49586ad1d60fb42fb2956290fa26699325ed8892693be7706fc9eb5e56aad6f0 raw_fork=49586ad1d60fb42fb2956290fa26699325ed8892693be7706fc9eb5e56aad6f0 expected_fork=3eed74e15af484a2fd397b67ad546ec11ae818ef035a233d6d98cee8162635a0 data_same=true
+147 Wed, 30 Dec 2026 07:46:14 GMT GAP phase=C path=/src/quiet-15/name-0 inode_hit=false marked=false watched_mark=true legacy_miss=false unchanged_stat=true old_fork=ca1863cdf635bee268224ef075bf1296e0e668f173153ce839d0cac4dfb2831a raw_fork=ca1863cdf635bee268224ef075bf1296e0e668f173153ce839d0cac4dfb2831a expected_fork=415521895474261497c39af306afac8a77eb173422b42546f412a505b77ca8b2 data_same=true
+148 Wed, 30 Dec 2026 07:46:14 GMT GAP phase=C path=/src/quiet-24/name-0 inode_hit=false marked=false watched_mark=true legacy_miss=false unchanged_stat=true old_fork=ca1863cdf635bee268224ef075bf1296e0e668f173153ce839d0cac4dfb2831a raw_fork=ca1863cdf635bee268224ef075bf1296e0e668f173153ce839d0cac4dfb2831a expected_fork=415521895474261497c39af306afac8a77eb173422b42546f412a505b77ca8b2 data_same=true
+149 Wed, 30 Dec 2026 07:46:14 GMT GAP phase=C path=/src/resource-alias inode_hit=false marked=false watched_mark=true legacy_miss=false unchanged_stat=true old_fork=4ecc6cf1278dedc1768a73c5ad7a9421ae183da5bb07e3194433c7bbf70288d5 raw_fork=4ecc6cf1278dedc1768a73c5ad7a9421ae183da5bb07e3194433c7bbf70288d5 expected_fork=e27577b2cbbae5f25df90662da5f29d233fd89ab5125903853a9bd2f903a61de data_same=true
+150 Wed, 30 Dec 2026 07:46:14 GMT GAP phase=C path=/src/tree-0/fork-peer-0 inode_hit=false marked=false watched_mark=true legacy_miss=false unchanged_stat=true old_fork=ca1863cdf635bee268224ef075bf1296e0e668f173153ce839d0cac4dfb2831a raw_fork=ca1863cdf635bee268224ef075bf1296e0e668f173153ce839d0cac4dfb2831a expected_fork=415521895474261497c39af306afac8a77eb173422b42546f412a505b77ca8b2 data_same=true
+151 Wed, 30 Dec 2026 07:46:14 GMT GAP phase=C path=/src/tree-0/resource inode_hit=false marked=false watched_mark=true legacy_miss=false unchanged_stat=true old_fork=4ecc6cf1278dedc1768a73c5ad7a9421ae183da5bb07e3194433c7bbf70288d5 raw_fork=4ecc6cf1278dedc1768a73c5ad7a9421ae183da5bb07e3194433c7bbf70288d5 expected_fork=e27577b2cbbae5f25df90662da5f29d233fd89ab5125903853a9bd2f903a61de data_same=true
+152 Wed, 30 Dec 2026 07:46:18 GMT RESTORE forced entries 5326 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+154 Wed, 30 Dec 2026 07:46:18 GMT DARWIN_METADATA_OK 5327 entries including root, ACLs, flags, birth_ns and mtime_ns
+156 Wed, 30 Dec 2026 07:46:22 GMT RESTORE indexed entries 5326 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+158 Wed, 30 Dec 2026 07:46:23 GMT DARWIN_METADATA_OK 5327 entries including root, ACLs, flags, birth_ns and mtime_ns
+165 Wed, 30 Dec 2026 07:46:28 GMT RESTORE walk entries 5326 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+167 Wed, 30 Dec 2026 07:46:28 GMT DARWIN_METADATA_OK 5327 entries including root, ACLs, flags, birth_ns and mtime_ns
+173 Wed, 30 Dec 2026 07:46:33 GMT RESTORE native entries 5326 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+175 Wed, 30 Dec 2026 07:46:34 GMT DARWIN_METADATA_OK 5327 entries including root, ACLs, flags, birth_ns and mtime_ns
+177 Wed, 30 Dec 2026 07:46:35 GMT CHAIN phase=C tree=280ff431063b18c04caad53e86b5837b282e9b5d961b65bf6387484ee88aa675 modes=4
+179 Wed, 30 Dec 2026 07:46:39 GMT STOCK_FORK phase=C path=/src/quiet-0/name-0 old=49586ad1d60fb42fb2956290fa26699325ed8892693be7706fc9eb5e56aad6f0 expected=3eed74e15af484a2fd397b67ad546ec11ae818ef035a233d6d98cee8162635a0 restored=3eed74e15af484a2fd397b67ad546ec11ae818ef035a233d6d98cee8162635a0
+180 Wed, 30 Dec 2026 07:46:39 GMT STOCK_FORK phase=C path=/src/quiet-15/name-0 old=ca1863cdf635bee268224ef075bf1296e0e668f173153ce839d0cac4dfb2831a expected=415521895474261497c39af306afac8a77eb173422b42546f412a505b77ca8b2 restored=415521895474261497c39af306afac8a77eb173422b42546f412a505b77ca8b2
+181 Wed, 30 Dec 2026 07:46:39 GMT STOCK_FORK phase=C path=/src/quiet-24/name-0 old=ca1863cdf635bee268224ef075bf1296e0e668f173153ce839d0cac4dfb2831a expected=415521895474261497c39af306afac8a77eb173422b42546f412a505b77ca8b2 restored=415521895474261497c39af306afac8a77eb173422b42546f412a505b77ca8b2
+182 Wed, 30 Dec 2026 07:46:39 GMT STOCK_FORK phase=C path=/src/resource-alias old=4ecc6cf1278dedc1768a73c5ad7a9421ae183da5bb07e3194433c7bbf70288d5 expected=e27577b2cbbae5f25df90662da5f29d233fd89ab5125903853a9bd2f903a61de restored=e27577b2cbbae5f25df90662da5f29d233fd89ab5125903853a9bd2f903a61de
+183 Wed, 30 Dec 2026 07:46:39 GMT STOCK_FORK phase=C path=/src/tree-0/fork-peer-0 old=ca1863cdf635bee268224ef075bf1296e0e668f173153ce839d0cac4dfb2831a expected=415521895474261497c39af306afac8a77eb173422b42546f412a505b77ca8b2 restored=415521895474261497c39af306afac8a77eb173422b42546f412a505b77ca8b2
+184 Wed, 30 Dec 2026 07:46:39 GMT STOCK_FORK phase=C path=/src/tree-0/resource old=4ecc6cf1278dedc1768a73c5ad7a9421ae183da5bb07e3194433c7bbf70288d5 expected=e27577b2cbbae5f25df90662da5f29d233fd89ab5125903853a9bd2f903a61de restored=e27577b2cbbae5f25df90662da5f29d233fd89ab5125903853a9bd2f903a61de
+185 Wed, 30 Dec 2026 07:46:40 GMT UPSTREAM phase=C snapshot=4311adc278094885ad459153b0137515c41bd1c9b8f39fd0bac95d549eebcb20 unmodified=5129 files=5131 changed_forks=6 stale_data=['sqlite/db-shm'] stale_forks=[]
+215 Wed, 30 Dec 2026 07:46:50 GMT DIFF phase=D raw=0 watched=0 legacy=0 raw_dirs_reused=194 watched_dirs_reused=129 watched_files=68 ids=42
+216 Wed, 30 Dec 2026 07:46:53 GMT RESTORE forced entries 5328 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+218 Wed, 30 Dec 2026 07:46:53 GMT DARWIN_METADATA_OK 5329 entries including root, ACLs, flags, birth_ns and mtime_ns
+220 Wed, 30 Dec 2026 07:46:56 GMT RESTORE indexed entries 5328 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+222 Wed, 30 Dec 2026 07:46:57 GMT DARWIN_METADATA_OK 5329 entries including root, ACLs, flags, birth_ns and mtime_ns
+229 Wed, 30 Dec 2026 07:47:01 GMT RESTORE walk entries 5328 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+231 Wed, 30 Dec 2026 07:47:02 GMT DARWIN_METADATA_OK 5329 entries including root, ACLs, flags, birth_ns and mtime_ns
+237 Wed, 30 Dec 2026 07:47:06 GMT RESTORE native entries 5328 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+239 Wed, 30 Dec 2026 07:47:06 GMT DARWIN_METADATA_OK 5329 entries including root, ACLs, flags, birth_ns and mtime_ns
+241 Wed, 30 Dec 2026 07:47:07 GMT CHAIN phase=D tree=4c5f9af06223004c6b9d7c52bf3a27db50fdef102965eb0ab54529812bd4cc3b modes=4
+243 Wed, 30 Dec 2026 07:47:12 GMT UPSTREAM phase=D snapshot=d2f727cf9f43468e7e13e49e7adf77d707f0faaf2c0533a299783ac57d6a99ee unmodified=5125 files=5133 changed_forks=0 stale_data=['sqlite/db-shm'] stale_forks=[]
+273 Wed, 30 Dec 2026 07:47:31 GMT DIFF phase=E raw=3 watched=0 legacy=0 raw_dirs_reused=194 watched_dirs_reused=129 watched_files=71 ids=39
+274 Wed, 30 Dec 2026 07:47:32 GMT GAP phase=E path=/src/quiet-32/name-0 inode_hit=false marked=false watched_mark=true legacy_miss=false unchanged_stat=true old_fork=ca1863cdf635bee268224ef075bf1296e0e668f173153ce839d0cac4dfb2831a raw_fork=ca1863cdf635bee268224ef075bf1296e0e668f173153ce839d0cac4dfb2831a expected_fork=eaf42ca22b0a92b498c72d8f6785ba7f15aa6045e59b4c6ad1521d2d457b2c63 data_same=true
+275 Wed, 30 Dec 2026 07:47:32 GMT GAP phase=E path=/src/resource-alias inode_hit=false marked=false watched_mark=true legacy_miss=false unchanged_stat=true old_fork=e27577b2cbbae5f25df90662da5f29d233fd89ab5125903853a9bd2f903a61de raw_fork=e27577b2cbbae5f25df90662da5f29d233fd89ab5125903853a9bd2f903a61de expected_fork=7157137db95d54fdbc719f925568358463ff21445fdb94d49d7dd613ac36c710 data_same=true
+276 Wed, 30 Dec 2026 07:47:32 GMT GAP phase=E path=/src/tree-1/resource inode_hit=false marked=false watched_mark=true legacy_miss=false unchanged_stat=true old_fork=e27577b2cbbae5f25df90662da5f29d233fd89ab5125903853a9bd2f903a61de raw_fork=e27577b2cbbae5f25df90662da5f29d233fd89ab5125903853a9bd2f903a61de expected_fork=7157137db95d54fdbc719f925568358463ff21445fdb94d49d7dd613ac36c710 data_same=true
+277 Wed, 30 Dec 2026 07:47:35 GMT RESTORE forced entries 5328 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+279 Wed, 30 Dec 2026 07:47:35 GMT DARWIN_METADATA_OK 5329 entries including root, ACLs, flags, birth_ns and mtime_ns
+281 Wed, 30 Dec 2026 07:47:39 GMT RESTORE indexed entries 5328 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+283 Wed, 30 Dec 2026 07:47:39 GMT DARWIN_METADATA_OK 5329 entries including root, ACLs, flags, birth_ns and mtime_ns
+290 Wed, 30 Dec 2026 07:47:43 GMT RESTORE walk entries 5328 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+292 Wed, 30 Dec 2026 07:47:43 GMT DARWIN_METADATA_OK 5329 entries including root, ACLs, flags, birth_ns and mtime_ns
+298 Wed, 30 Dec 2026 07:47:47 GMT RESTORE native entries 5328 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+300 Wed, 30 Dec 2026 07:47:47 GMT DARWIN_METADATA_OK 5329 entries including root, ACLs, flags, birth_ns and mtime_ns
+302 Wed, 30 Dec 2026 07:47:48 GMT CHAIN phase=E tree=7358aad2da22e552cab2666c3563d1284c942b85bd83b5b3f981c042a010baa4 modes=4
+304 Wed, 30 Dec 2026 07:47:53 GMT STOCK_FORK phase=E path=/src/quiet-32/name-0 old=ca1863cdf635bee268224ef075bf1296e0e668f173153ce839d0cac4dfb2831a expected=eaf42ca22b0a92b498c72d8f6785ba7f15aa6045e59b4c6ad1521d2d457b2c63 restored=eaf42ca22b0a92b498c72d8f6785ba7f15aa6045e59b4c6ad1521d2d457b2c63
+305 Wed, 30 Dec 2026 07:47:53 GMT STOCK_FORK phase=E path=/src/resource-alias old=e27577b2cbbae5f25df90662da5f29d233fd89ab5125903853a9bd2f903a61de expected=7157137db95d54fdbc719f925568358463ff21445fdb94d49d7dd613ac36c710 restored=7157137db95d54fdbc719f925568358463ff21445fdb94d49d7dd613ac36c710
+306 Wed, 30 Dec 2026 07:47:53 GMT STOCK_FORK phase=E path=/src/tree-1/resource old=e27577b2cbbae5f25df90662da5f29d233fd89ab5125903853a9bd2f903a61de expected=7157137db95d54fdbc719f925568358463ff21445fdb94d49d7dd613ac36c710 restored=7157137db95d54fdbc719f925568358463ff21445fdb94d49d7dd613ac36c710
+307 Wed, 30 Dec 2026 07:47:53 GMT UPSTREAM phase=E snapshot=81495b0380aa307a215f796f260dda41666eb494d9a6cd40da5448d42f61992b unmodified=5128 files=5133 changed_forks=3 stale_data=['sqlite/db-shm'] stale_forks=[]
+337 Wed, 30 Dec 2026 07:48:20 GMT DIFF phase=F raw=1 watched=1 legacy=1 raw_dirs_reused=192 watched_dirs_reused=128 watched_files=71 ids=47
+338 Wed, 30 Dec 2026 07:48:20 GMT GAP phase=F path=/src/sqlite/db-shm inode_hit=false marked=false watched_mark=false legacy_miss=true unchanged_stat=true old_fork=- raw_fork=- expected_fork=- data_same=false
+339 Wed, 30 Dec 2026 07:48:20 GMT WATCHED_GAP phase=F path=/src/sqlite/db-shm
+
+Job 163122090006 | selected partial web log | comparison step, displayed line and time
+37 Wed, 30 Dec 2026 08:03:42 GMT ProductVersion:		15.8.3
+38 Wed, 30 Dec 2026 08:03:42 GMT BuildVersion:		24H241
+59 Wed, 30 Dec 2026 08:04:33 GMT UPSTREAM phase=A snapshot=a63438c1410fd6874485d76503206ca1ed1319dc763765be41e2e2af06bf67eb unmodified=0 files=5128 changed_forks=0 stale_data=[] stale_forks=[]
+86 Wed, 30 Dec 2026 08:04:52 GMT DIFF phase=B raw=1 watched=1 legacy=1 raw_dirs_reused=136 watched_dirs_reused=128 watched_files=11 ids=123
+87 Wed, 30 Dec 2026 08:04:52 GMT GAP phase=B path=/src/sqlite/db-shm inode_hit=false marked=false watched_mark=false legacy_miss=true unchanged_stat=true old_fork=- raw_fork=- expected_fork=- data_same=false
+89 Wed, 30 Dec 2026 08:04:52 GMT WATCHED_GAP phase=B path=/src/sqlite/db-shm
+91 Wed, 30 Dec 2026 08:04:54 GMT RESTORE forced entries 5326 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+93 Wed, 30 Dec 2026 08:04:54 GMT DARWIN_METADATA_OK 5327 entries including root, ACLs, flags, birth_ns and mtime_ns
+95 Wed, 30 Dec 2026 08:04:57 GMT RESTORE indexed entries 5326 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+97 Wed, 30 Dec 2026 08:04:57 GMT DARWIN_METADATA_OK 5327 entries including root, ACLs, flags, birth_ns and mtime_ns
+104 Wed, 30 Dec 2026 08:05:00 GMT RESTORE walk entries 5326 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+106 Wed, 30 Dec 2026 08:05:00 GMT DARWIN_METADATA_OK 5327 entries including root, ACLs, flags, birth_ns and mtime_ns
+112 Wed, 30 Dec 2026 08:05:06 GMT RESTORE native entries 5326 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+114 Wed, 30 Dec 2026 08:05:06 GMT DARWIN_METADATA_OK 5327 entries including root, ACLs, flags, birth_ns and mtime_ns
+116 Wed, 30 Dec 2026 08:05:06 GMT CHAIN phase=B tree=0fca640330d6cea837b9ea475a457c77024d1e22e3e0a937bd96c77e506f4931 modes=4
+118 Wed, 30 Dec 2026 08:05:11 GMT UPSTREAM phase=B snapshot=2f791812aad7beddffb9388d6a89e961a233de71ccd961c7e30b6d49216b55ff unmodified=5071 files=5131 changed_forks=56 stale_data=['sqlite/db-shm'] stale_forks=[]
+119 Wed, 30 Dec 2026 08:05:11 GMT RELEASE_ONLY 7558
+147 Wed, 30 Dec 2026 08:05:15 GMT DIFF phase=C raw=6 watched=0 legacy=0 raw_dirs_reused=194 watched_dirs_reused=129 watched_files=70 ids=1
+148 Wed, 30 Dec 2026 08:05:15 GMT GAP phase=C path=/src/quiet-0/name-0 inode_hit=false marked=false watched_mark=true legacy_miss=false unchanged_stat=true old_fork=49586ad1d60fb42fb2956290fa26699325ed8892693be7706fc9eb5e56aad6f0 raw_fork=49586ad1d60fb42fb2956290fa26699325ed8892693be7706fc9eb5e56aad6f0 expected_fork=3eed74e15af484a2fd397b67ad546ec11ae818ef035a233d6d98cee8162635a0 data_same=true
+149 Wed, 30 Dec 2026 08:05:15 GMT GAP phase=C path=/src/quiet-15/name-0 inode_hit=false marked=false watched_mark=true legacy_miss=false unchanged_stat=true old_fork=ca1863cdf635bee268224ef075bf1296e0e668f173153ce839d0cac4dfb2831a raw_fork=ca1863cdf635bee268224ef075bf1296e0e668f173153ce839d0cac4dfb2831a expected_fork=415521895474261497c39af306afac8a77eb173422b42546f412a505b77ca8b2 data_same=true
+150 Wed, 30 Dec 2026 08:05:15 GMT GAP phase=C path=/src/quiet-24/name-0 inode_hit=false marked=false watched_mark=true legacy_miss=false unchanged_stat=true old_fork=ca1863cdf635bee268224ef075bf1296e0e668f173153ce839d0cac4dfb2831a raw_fork=ca1863cdf635bee268224ef075bf1296e0e668f173153ce839d0cac4dfb2831a expected_fork=415521895474261497c39af306afac8a77eb173422b42546f412a505b77ca8b2 data_same=true
+151 Wed, 30 Dec 2026 08:05:15 GMT GAP phase=C path=/src/resource-alias inode_hit=false marked=false watched_mark=true legacy_miss=false unchanged_stat=true old_fork=4ecc6cf1278dedc1768a73c5ad7a9421ae183da5bb07e3194433c7bbf70288d5 raw_fork=4ecc6cf1278dedc1768a73c5ad7a9421ae183da5bb07e3194433c7bbf70288d5 expected_fork=e27577b2cbbae5f25df90662da5f29d233fd89ab5125903853a9bd2f903a61de data_same=true
+152 Wed, 30 Dec 2026 08:05:15 GMT GAP phase=C path=/src/tree-0/fork-peer-0 inode_hit=false marked=false watched_mark=true legacy_miss=false unchanged_stat=true old_fork=ca1863cdf635bee268224ef075bf1296e0e668f173153ce839d0cac4dfb2831a raw_fork=ca1863cdf635bee268224ef075bf1296e0e668f173153ce839d0cac4dfb2831a expected_fork=415521895474261497c39af306afac8a77eb173422b42546f412a505b77ca8b2 data_same=true
+153 Wed, 30 Dec 2026 08:05:15 GMT GAP phase=C path=/src/tree-0/resource inode_hit=false marked=false watched_mark=true legacy_miss=false unchanged_stat=true old_fork=4ecc6cf1278dedc1768a73c5ad7a9421ae183da5bb07e3194433c7bbf70288d5 raw_fork=4ecc6cf1278dedc1768a73c5ad7a9421ae183da5bb07e3194433c7bbf70288d5 expected_fork=e27577b2cbbae5f25df90662da5f29d233fd89ab5125903853a9bd2f903a61de data_same=true
+155 Wed, 30 Dec 2026 08:05:18 GMT RESTORE forced entries 5326 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+157 Wed, 30 Dec 2026 08:05:18 GMT DARWIN_METADATA_OK 5327 entries including root, ACLs, flags, birth_ns and mtime_ns
+159 Wed, 30 Dec 2026 08:05:21 GMT RESTORE indexed entries 5326 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+161 Wed, 30 Dec 2026 08:05:21 GMT DARWIN_METADATA_OK 5327 entries including root, ACLs, flags, birth_ns and mtime_ns
+168 Wed, 30 Dec 2026 08:05:24 GMT RESTORE walk entries 5326 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+170 Wed, 30 Dec 2026 08:05:24 GMT DARWIN_METADATA_OK 5327 entries including root, ACLs, flags, birth_ns and mtime_ns
+176 Wed, 30 Dec 2026 08:05:28 GMT RESTORE native entries 5326 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+178 Wed, 30 Dec 2026 08:05:28 GMT DARWIN_METADATA_OK 5327 entries including root, ACLs, flags, birth_ns and mtime_ns
+180 Wed, 30 Dec 2026 08:05:28 GMT CHAIN phase=C tree=3cac76b654128e1eb09472346fdb5ddf33845f5b18cfb964993edbd3a323262c modes=4
+182 Wed, 30 Dec 2026 08:05:32 GMT STOCK_FORK phase=C path=/src/quiet-0/name-0 old=49586ad1d60fb42fb2956290fa26699325ed8892693be7706fc9eb5e56aad6f0 expected=3eed74e15af484a2fd397b67ad546ec11ae818ef035a233d6d98cee8162635a0 restored=3eed74e15af484a2fd397b67ad546ec11ae818ef035a233d6d98cee8162635a0
+183 Wed, 30 Dec 2026 08:05:32 GMT STOCK_FORK phase=C path=/src/quiet-15/name-0 old=ca1863cdf635bee268224ef075bf1296e0e668f173153ce839d0cac4dfb2831a expected=415521895474261497c39af306afac8a77eb173422b42546f412a505b77ca8b2 restored=415521895474261497c39af306afac8a77eb173422b42546f412a505b77ca8b2
+184 Wed, 30 Dec 2026 08:05:32 GMT STOCK_FORK phase=C path=/src/quiet-24/name-0 old=ca1863cdf635bee268224ef075bf1296e0e668f173153ce839d0cac4dfb2831a expected=415521895474261497c39af306afac8a77eb173422b42546f412a505b77ca8b2 restored=415521895474261497c39af306afac8a77eb173422b42546f412a505b77ca8b2
+185 Wed, 30 Dec 2026 08:05:32 GMT STOCK_FORK phase=C path=/src/resource-alias old=4ecc6cf1278dedc1768a73c5ad7a9421ae183da5bb07e3194433c7bbf70288d5 expected=e27577b2cbbae5f25df90662da5f29d233fd89ab5125903853a9bd2f903a61de restored=e27577b2cbbae5f25df90662da5f29d233fd89ab5125903853a9bd2f903a61de
+186 Wed, 30 Dec 2026 08:05:32 GMT STOCK_FORK phase=C path=/src/tree-0/fork-peer-0 old=ca1863cdf635bee268224ef075bf1296e0e668f173153ce839d0cac4dfb2831a expected=415521895474261497c39af306afac8a77eb173422b42546f412a505b77ca8b2 restored=415521895474261497c39af306afac8a77eb173422b42546f412a505b77ca8b2
+187 Wed, 30 Dec 2026 08:05:32 GMT STOCK_FORK phase=C path=/src/tree-0/resource old=4ecc6cf1278dedc1768a73c5ad7a9421ae183da5bb07e3194433c7bbf70288d5 expected=e27577b2cbbae5f25df90662da5f29d233fd89ab5125903853a9bd2f903a61de restored=e27577b2cbbae5f25df90662da5f29d233fd89ab5125903853a9bd2f903a61de
+188 Wed, 30 Dec 2026 08:05:32 GMT UPSTREAM phase=C snapshot=1e8183feee7fc03aa3e64c06977e685cb5ae3a5fb176b9f388d064877a7a2a10 unmodified=5129 files=5131 changed_forks=6 stale_data=['sqlite/db-shm'] stale_forks=[]
+189 Wed, 30 Dec 2026 08:05:32 GMT RELEASE_ONLY 7644
+217 Wed, 30 Dec 2026 08:05:37 GMT DIFF phase=D raw=0 watched=0 legacy=0 raw_dirs_reused=194 watched_dirs_reused=129 watched_files=70 ids=39
+219 Wed, 30 Dec 2026 08:05:40 GMT RESTORE forced entries 5328 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+221 Wed, 30 Dec 2026 08:05:40 GMT DARWIN_METADATA_OK 5329 entries including root, ACLs, flags, birth_ns and mtime_ns
+223 Wed, 30 Dec 2026 08:05:43 GMT RESTORE indexed entries 5328 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+225 Wed, 30 Dec 2026 08:05:43 GMT DARWIN_METADATA_OK 5329 entries including root, ACLs, flags, birth_ns and mtime_ns
+232 Wed, 30 Dec 2026 08:05:46 GMT RESTORE walk entries 5328 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+234 Wed, 30 Dec 2026 08:05:46 GMT DARWIN_METADATA_OK 5329 entries including root, ACLs, flags, birth_ns and mtime_ns
+240 Wed, 30 Dec 2026 08:05:49 GMT RESTORE native entries 5328 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+242 Wed, 30 Dec 2026 08:05:50 GMT DARWIN_METADATA_OK 5329 entries including root, ACLs, flags, birth_ns and mtime_ns
+244 Wed, 30 Dec 2026 08:05:50 GMT CHAIN phase=D tree=a96beb2297d4a936f87a85ca05ea60adbc122118a0feb93197a9b7ae73c487ff modes=4
+246 Wed, 30 Dec 2026 08:05:54 GMT UPSTREAM phase=D snapshot=e3fcae70056300c5bb9feadca9ce6258fe686d8527246623e838d409fc9f5e3a unmodified=5125 files=5133 changed_forks=0 stale_data=['sqlite/db-shm'] stale_forks=[]
+247 Wed, 30 Dec 2026 08:05:54 GMT RELEASE_ONLY 7740
+275 Wed, 30 Dec 2026 08:06:05 GMT DIFF phase=E raw=3 watched=0 legacy=0 raw_dirs_reused=194 watched_dirs_reused=129 watched_files=74 ids=37
+276 Wed, 30 Dec 2026 08:06:06 GMT GAP phase=E path=/src/quiet-32/name-0 inode_hit=false marked=false watched_mark=true legacy_miss=false unchanged_stat=true old_fork=ca1863cdf635bee268224ef075bf1296e0e668f173153ce839d0cac4dfb2831a raw_fork=ca1863cdf635bee268224ef075bf1296e0e668f173153ce839d0cac4dfb2831a expected_fork=eaf42ca22b0a92b498c72d8f6785ba7f15aa6045e59b4c6ad1521d2d457b2c63 data_same=true
+277 Wed, 30 Dec 2026 08:06:06 GMT GAP phase=E path=/src/resource-alias inode_hit=false marked=false watched_mark=true legacy_miss=false unchanged_stat=true old_fork=e27577b2cbbae5f25df90662da5f29d233fd89ab5125903853a9bd2f903a61de raw_fork=e27577b2cbbae5f25df90662da5f29d233fd89ab5125903853a9bd2f903a61de expected_fork=7157137db95d54fdbc719f925568358463ff21445fdb94d49d7dd613ac36c710 data_same=true
+278 Wed, 30 Dec 2026 08:06:06 GMT GAP phase=E path=/src/tree-1/resource inode_hit=false marked=false watched_mark=true legacy_miss=false unchanged_stat=true old_fork=e27577b2cbbae5f25df90662da5f29d233fd89ab5125903853a9bd2f903a61de raw_fork=e27577b2cbbae5f25df90662da5f29d233fd89ab5125903853a9bd2f903a61de expected_fork=7157137db95d54fdbc719f925568358463ff21445fdb94d49d7dd613ac36c710 data_same=true
+280 Wed, 30 Dec 2026 08:06:08 GMT RESTORE forced entries 5328 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+282 Wed, 30 Dec 2026 08:06:08 GMT DARWIN_METADATA_OK 5329 entries including root, ACLs, flags, birth_ns and mtime_ns
+284 Wed, 30 Dec 2026 08:06:11 GMT RESTORE indexed entries 5328 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+286 Wed, 30 Dec 2026 08:06:11 GMT DARWIN_METADATA_OK 5329 entries including root, ACLs, flags, birth_ns and mtime_ns
+293 Wed, 30 Dec 2026 08:06:13 GMT RESTORE walk entries 5328 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+295 Wed, 30 Dec 2026 08:06:14 GMT DARWIN_METADATA_OK 5329 entries including root, ACLs, flags, birth_ns and mtime_ns
+301 Wed, 30 Dec 2026 08:06:17 GMT RESTORE native entries 5328 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+303 Wed, 30 Dec 2026 08:06:17 GMT DARWIN_METADATA_OK 5329 entries including root, ACLs, flags, birth_ns and mtime_ns
+305 Wed, 30 Dec 2026 08:06:18 GMT CHAIN phase=E tree=a7da0f1286a282efbec342540720f1f3546ca96c8c8dbced44f706cd3913c4e6 modes=4
+307 Wed, 30 Dec 2026 08:06:21 GMT STOCK_FORK phase=E path=/src/quiet-32/name-0 old=ca1863cdf635bee268224ef075bf1296e0e668f173153ce839d0cac4dfb2831a expected=eaf42ca22b0a92b498c72d8f6785ba7f15aa6045e59b4c6ad1521d2d457b2c63 restored=eaf42ca22b0a92b498c72d8f6785ba7f15aa6045e59b4c6ad1521d2d457b2c63
+308 Wed, 30 Dec 2026 08:06:22 GMT STOCK_FORK phase=E path=/src/resource-alias old=e27577b2cbbae5f25df90662da5f29d233fd89ab5125903853a9bd2f903a61de expected=7157137db95d54fdbc719f925568358463ff21445fdb94d49d7dd613ac36c710 restored=7157137db95d54fdbc719f925568358463ff21445fdb94d49d7dd613ac36c710
+309 Wed, 30 Dec 2026 08:06:22 GMT STOCK_FORK phase=E path=/src/tree-1/resource old=e27577b2cbbae5f25df90662da5f29d233fd89ab5125903853a9bd2f903a61de expected=7157137db95d54fdbc719f925568358463ff21445fdb94d49d7dd613ac36c710 restored=7157137db95d54fdbc719f925568358463ff21445fdb94d49d7dd613ac36c710
+310 Wed, 30 Dec 2026 08:06:22 GMT UPSTREAM phase=E snapshot=0a69ea070e87efb548aa6582cf8228938a73a9037ad6a99a4f99aad37dd7e79e unmodified=5128 files=5133 changed_forks=3 stale_data=['sqlite/db-shm'] stale_forks=[]
+311 Wed, 30 Dec 2026 08:06:22 GMT RELEASE_ONLY 7852
+339 Wed, 30 Dec 2026 08:06:44 GMT DIFF phase=F raw=1 watched=1 legacy=1 raw_dirs_reused=192 watched_dirs_reused=128 watched_files=74 ids=45
+340 Wed, 30 Dec 2026 08:06:45 GMT GAP phase=F path=/src/sqlite/db-shm inode_hit=false marked=false watched_mark=false legacy_miss=true unchanged_stat=true old_fork=- raw_fork=- expected_fork=- data_same=false
+342 Wed, 30 Dec 2026 08:06:45 GMT WATCHED_GAP phase=F path=/src/sqlite/db-shm
+344 Wed, 30 Dec 2026 08:06:47 GMT RESTORE forced entries 5324 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+346 Wed, 30 Dec 2026 08:06:47 GMT DARWIN_METADATA_OK 5325 entries including root, ACLs, flags, birth_ns and mtime_ns
+347 Wed, 30 Dec 2026 08:06:47 GMT RESOURCE phase=F mode=indexed step=publication ms=15.910 cpu_ms=3.011 read_B=0 write_B=4096 rss_B=718143488 driver_read_B=32768 driver_write_B=3334144
+
+Job 163122090409 | selected partial web log | comparison step, displayed line and time
+59 Wed, 30 Dec 2026 08:05:33 GMT UPSTREAM phase=A snapshot=84a5a515f24597755d3eb34a54a91b10d0a723ac359997856d2ba8bc25b79477 unmodified=0 files=5128 changed_forks=0 stale_data=[] stale_forks=[]
+86 Wed, 30 Dec 2026 08:05:46 GMT DIFF phase=B raw=1 watched=1 legacy=1 raw_dirs_reused=136 watched_dirs_reused=128 watched_files=11 ids=109
+87 Wed, 30 Dec 2026 08:05:47 GMT GAP phase=B path=/src/sqlite/db-shm inode_hit=false marked=false watched_mark=false legacy_miss=true unchanged_stat=true old_fork=- raw_fork=- expected_fork=- data_same=false
+89 Wed, 30 Dec 2026 08:05:47 GMT WATCHED_GAP phase=B path=/src/sqlite/db-shm
+91 Wed, 30 Dec 2026 08:05:49 GMT RESTORE forced entries 5326 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+93 Wed, 30 Dec 2026 08:05:50 GMT DARWIN_METADATA_OK 5327 entries including root, ACLs, flags, birth_ns and mtime_ns
+95 Wed, 30 Dec 2026 08:05:52 GMT RESTORE indexed entries 5326 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+97 Wed, 30 Dec 2026 08:05:52 GMT DARWIN_METADATA_OK 5327 entries including root, ACLs, flags, birth_ns and mtime_ns
+104 Wed, 30 Dec 2026 08:05:55 GMT RESTORE walk entries 5326 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+106 Wed, 30 Dec 2026 08:05:56 GMT DARWIN_METADATA_OK 5327 entries including root, ACLs, flags, birth_ns and mtime_ns
+112 Wed, 30 Dec 2026 08:05:59 GMT RESTORE native entries 5326 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+114 Wed, 30 Dec 2026 08:06:00 GMT DARWIN_METADATA_OK 5327 entries including root, ACLs, flags, birth_ns and mtime_ns
+116 Wed, 30 Dec 2026 08:06:00 GMT CHAIN phase=B tree=260dadac8d25f847093288ea941c2f97a882577a170f27f4ed07d64ca969bd59 modes=4
+118 Wed, 30 Dec 2026 08:06:04 GMT UPSTREAM phase=B snapshot=dda84535f709243b28d2927c5637f64c24e54bb99d5f8b34ccd7aed81670bc29 unmodified=5071 files=5131 changed_forks=56 stale_data=['sqlite/db-shm'] stale_forks=[]
+119 Wed, 30 Dec 2026 08:06:05 GMT RELEASE_ONLY 9185
+147 Wed, 30 Dec 2026 08:06:15 GMT DIFF phase=C raw=6 watched=0 legacy=0 raw_dirs_reused=194 watched_dirs_reused=129 watched_files=70 ids=35
+148 Wed, 30 Dec 2026 08:06:15 GMT GAP phase=C path=/src/quiet-0/name-0 inode_hit=false marked=false watched_mark=true legacy_miss=false unchanged_stat=true old_fork=49586ad1d60fb42fb2956290fa26699325ed8892693be7706fc9eb5e56aad6f0 raw_fork=49586ad1d60fb42fb2956290fa26699325ed8892693be7706fc9eb5e56aad6f0 expected_fork=3eed74e15af484a2fd397b67ad546ec11ae818ef035a233d6d98cee8162635a0 data_same=true
+149 Wed, 30 Dec 2026 08:06:15 GMT GAP phase=C path=/src/quiet-15/name-0 inode_hit=false marked=false watched_mark=true legacy_miss=false unchanged_stat=true old_fork=ca1863cdf635bee268224ef075bf1296e0e668f173153ce839d0cac4dfb2831a raw_fork=ca1863cdf635bee268224ef075bf1296e0e668f173153ce839d0cac4dfb2831a expected_fork=415521895474261497c39af306afac8a77eb173422b42546f412a505b77ca8b2 data_same=true
+150 Wed, 30 Dec 2026 08:06:15 GMT GAP phase=C path=/src/quiet-24/name-0 inode_hit=false marked=false watched_mark=true legacy_miss=false unchanged_stat=true old_fork=ca1863cdf635bee268224ef075bf1296e0e668f173153ce839d0cac4dfb2831a raw_fork=ca1863cdf635bee268224ef075bf1296e0e668f173153ce839d0cac4dfb2831a expected_fork=415521895474261497c39af306afac8a77eb173422b42546f412a505b77ca8b2 data_same=true
+151 Wed, 30 Dec 2026 08:06:15 GMT GAP phase=C path=/src/resource-alias inode_hit=false marked=false watched_mark=true legacy_miss=false unchanged_stat=true old_fork=4ecc6cf1278dedc1768a73c5ad7a9421ae183da5bb07e3194433c7bbf70288d5 raw_fork=4ecc6cf1278dedc1768a73c5ad7a9421ae183da5bb07e3194433c7bbf70288d5 expected_fork=e27577b2cbbae5f25df90662da5f29d233fd89ab5125903853a9bd2f903a61de data_same=true
+152 Wed, 30 Dec 2026 08:06:15 GMT GAP phase=C path=/src/tree-0/fork-peer-0 inode_hit=false marked=false watched_mark=true legacy_miss=false unchanged_stat=true old_fork=ca1863cdf635bee268224ef075bf1296e0e668f173153ce839d0cac4dfb2831a raw_fork=ca1863cdf635bee268224ef075bf1296e0e668f173153ce839d0cac4dfb2831a expected_fork=415521895474261497c39af306afac8a77eb173422b42546f412a505b77ca8b2 data_same=true
+153 Wed, 30 Dec 2026 08:06:15 GMT GAP phase=C path=/src/tree-0/resource inode_hit=false marked=false watched_mark=true legacy_miss=false unchanged_stat=true old_fork=4ecc6cf1278dedc1768a73c5ad7a9421ae183da5bb07e3194433c7bbf70288d5 raw_fork=4ecc6cf1278dedc1768a73c5ad7a9421ae183da5bb07e3194433c7bbf70288d5 expected_fork=e27577b2cbbae5f25df90662da5f29d233fd89ab5125903853a9bd2f903a61de data_same=true
+155 Wed, 30 Dec 2026 08:06:18 GMT RESTORE forced entries 5326 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+157 Wed, 30 Dec 2026 08:06:18 GMT DARWIN_METADATA_OK 5327 entries including root, ACLs, flags, birth_ns and mtime_ns
+159 Wed, 30 Dec 2026 08:06:21 GMT RESTORE indexed entries 5326 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+161 Wed, 30 Dec 2026 08:06:21 GMT DARWIN_METADATA_OK 5327 entries including root, ACLs, flags, birth_ns and mtime_ns
+168 Wed, 30 Dec 2026 08:06:25 GMT RESTORE walk entries 5326 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+170 Wed, 30 Dec 2026 08:06:25 GMT DARWIN_METADATA_OK 5327 entries including root, ACLs, flags, birth_ns and mtime_ns
+176 Wed, 30 Dec 2026 08:06:29 GMT RESTORE native entries 5326 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+178 Wed, 30 Dec 2026 08:06:29 GMT DARWIN_METADATA_OK 5327 entries including root, ACLs, flags, birth_ns and mtime_ns
+180 Wed, 30 Dec 2026 08:06:31 GMT CHAIN phase=C tree=91a8849cdeba594e2f7ee503d4a903973f56efd6a690f1ce34a05c49d0c08bc6 modes=4
+182 Wed, 30 Dec 2026 08:06:35 GMT STOCK_FORK phase=C path=/src/quiet-0/name-0 old=49586ad1d60fb42fb2956290fa26699325ed8892693be7706fc9eb5e56aad6f0 expected=3eed74e15af484a2fd397b67ad546ec11ae818ef035a233d6d98cee8162635a0 restored=3eed74e15af484a2fd397b67ad546ec11ae818ef035a233d6d98cee8162635a0
+183 Wed, 30 Dec 2026 08:06:35 GMT STOCK_FORK phase=C path=/src/quiet-15/name-0 old=ca1863cdf635bee268224ef075bf1296e0e668f173153ce839d0cac4dfb2831a expected=415521895474261497c39af306afac8a77eb173422b42546f412a505b77ca8b2 restored=415521895474261497c39af306afac8a77eb173422b42546f412a505b77ca8b2
+184 Wed, 30 Dec 2026 08:06:35 GMT STOCK_FORK phase=C path=/src/quiet-24/name-0 old=ca1863cdf635bee268224ef075bf1296e0e668f173153ce839d0cac4dfb2831a expected=415521895474261497c39af306afac8a77eb173422b42546f412a505b77ca8b2 restored=415521895474261497c39af306afac8a77eb173422b42546f412a505b77ca8b2
+185 Wed, 30 Dec 2026 08:06:35 GMT STOCK_FORK phase=C path=/src/resource-alias old=4ecc6cf1278dedc1768a73c5ad7a9421ae183da5bb07e3194433c7bbf70288d5 expected=e27577b2cbbae5f25df90662da5f29d233fd89ab5125903853a9bd2f903a61de restored=e27577b2cbbae5f25df90662da5f29d233fd89ab5125903853a9bd2f903a61de
+186 Wed, 30 Dec 2026 08:06:35 GMT STOCK_FORK phase=C path=/src/tree-0/fork-peer-0 old=ca1863cdf635bee268224ef075bf1296e0e668f173153ce839d0cac4dfb2831a expected=415521895474261497c39af306afac8a77eb173422b42546f412a505b77ca8b2 restored=415521895474261497c39af306afac8a77eb173422b42546f412a505b77ca8b2
+187 Wed, 30 Dec 2026 08:06:35 GMT STOCK_FORK phase=C path=/src/tree-0/resource old=4ecc6cf1278dedc1768a73c5ad7a9421ae183da5bb07e3194433c7bbf70288d5 expected=e27577b2cbbae5f25df90662da5f29d233fd89ab5125903853a9bd2f903a61de restored=e27577b2cbbae5f25df90662da5f29d233fd89ab5125903853a9bd2f903a61de
+188 Wed, 30 Dec 2026 08:06:35 GMT UPSTREAM phase=C snapshot=235d484acf60fb5b7af3f7c938323507b0df5cf4fb253cab1011b54e05b12dd2 unmodified=5129 files=5131 changed_forks=6 stale_data=['sqlite/db-shm'] stale_forks=[]
+189 Wed, 30 Dec 2026 08:06:35 GMT RELEASE_ONLY 9248
+217 Wed, 30 Dec 2026 08:06:52 GMT DIFF phase=D raw=0 watched=0 legacy=0 raw_dirs_reused=194 watched_dirs_reused=129 watched_files=70 ids=41
+219 Wed, 30 Dec 2026 08:06:55 GMT RESTORE forced entries 5328 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+221 Wed, 30 Dec 2026 08:06:55 GMT DARWIN_METADATA_OK 5329 entries including root, ACLs, flags, birth_ns and mtime_ns
+223 Wed, 30 Dec 2026 08:06:58 GMT RESTORE indexed entries 5328 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+225 Wed, 30 Dec 2026 08:06:59 GMT DARWIN_METADATA_OK 5329 entries including root, ACLs, flags, birth_ns and mtime_ns
+232 Wed, 30 Dec 2026 08:07:02 GMT RESTORE walk entries 5328 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+234 Wed, 30 Dec 2026 08:07:02 GMT DARWIN_METADATA_OK 5329 entries including root, ACLs, flags, birth_ns and mtime_ns
+240 Wed, 30 Dec 2026 08:07:05 GMT RESTORE native entries 5328 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+242 Wed, 30 Dec 2026 08:07:05 GMT DARWIN_METADATA_OK 5329 entries including root, ACLs, flags, birth_ns and mtime_ns
+244 Wed, 30 Dec 2026 08:07:06 GMT CHAIN phase=D tree=d6007b5630a98fa04e399dcfca53752ef684fa1963c470c5d4745d33abb84322 modes=4
+246 Wed, 30 Dec 2026 08:07:12 GMT UPSTREAM phase=D snapshot=0118863e6c7f52ebd4953dadcc447a18b8f381357a00b8cd4e0bba2e807885df unmodified=5125 files=5133 changed_forks=0 stale_data=['sqlite/db-shm'] stale_forks=[]
+247 Wed, 30 Dec 2026 08:07:12 GMT RELEASE_ONLY 9376
+275 Wed, 30 Dec 2026 08:07:20 GMT DIFF phase=E raw=3 watched=0 legacy=0 raw_dirs_reused=194 watched_dirs_reused=129 watched_files=74 ids=38
+276 Wed, 30 Dec 2026 08:07:21 GMT GAP phase=E path=/src/quiet-32/name-0 inode_hit=false marked=false watched_mark=true legacy_miss=false unchanged_stat=true old_fork=ca1863cdf635bee268224ef075bf1296e0e668f173153ce839d0cac4dfb2831a raw_fork=ca1863cdf635bee268224ef075bf1296e0e668f173153ce839d0cac4dfb2831a expected_fork=eaf42ca22b0a92b498c72d8f6785ba7f15aa6045e59b4c6ad1521d2d457b2c63 data_same=true
+277 Wed, 30 Dec 2026 08:07:21 GMT GAP phase=E path=/src/resource-alias inode_hit=false marked=false watched_mark=true legacy_miss=false unchanged_stat=true old_fork=e27577b2cbbae5f25df90662da5f29d233fd89ab5125903853a9bd2f903a61de raw_fork=e27577b2cbbae5f25df90662da5f29d233fd89ab5125903853a9bd2f903a61de expected_fork=7157137db95d54fdbc719f925568358463ff21445fdb94d49d7dd613ac36c710 data_same=true
+278 Wed, 30 Dec 2026 08:07:21 GMT GAP phase=E path=/src/tree-1/resource inode_hit=false marked=false watched_mark=true legacy_miss=false unchanged_stat=true old_fork=e27577b2cbbae5f25df90662da5f29d233fd89ab5125903853a9bd2f903a61de raw_fork=e27577b2cbbae5f25df90662da5f29d233fd89ab5125903853a9bd2f903a61de expected_fork=7157137db95d54fdbc719f925568358463ff21445fdb94d49d7dd613ac36c710 data_same=true
+280 Wed, 30 Dec 2026 08:07:25 GMT RESTORE forced entries 5328 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+282 Wed, 30 Dec 2026 08:07:25 GMT DARWIN_METADATA_OK 5329 entries including root, ACLs, flags, birth_ns and mtime_ns
+284 Wed, 30 Dec 2026 08:07:29 GMT RESTORE indexed entries 5328 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+286 Wed, 30 Dec 2026 08:07:29 GMT DARWIN_METADATA_OK 5329 entries including root, ACLs, flags, birth_ns and mtime_ns
+293 Wed, 30 Dec 2026 08:07:33 GMT RESTORE walk entries 5328 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+295 Wed, 30 Dec 2026 08:07:34 GMT DARWIN_METADATA_OK 5329 entries including root, ACLs, flags, birth_ns and mtime_ns
+301 Wed, 30 Dec 2026 08:07:39 GMT RESTORE native entries 5328 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+303 Wed, 30 Dec 2026 08:07:40 GMT DARWIN_METADATA_OK 5329 entries including root, ACLs, flags, birth_ns and mtime_ns
+305 Wed, 30 Dec 2026 08:07:40 GMT CHAIN phase=E tree=ca4735efd4f55a9b9cbcce3039eb026b5778fa3525ebb546ebf38c152931d859 modes=4
+307 Wed, 30 Dec 2026 08:07:47 GMT STOCK_FORK phase=E path=/src/quiet-32/name-0 old=ca1863cdf635bee268224ef075bf1296e0e668f173153ce839d0cac4dfb2831a expected=eaf42ca22b0a92b498c72d8f6785ba7f15aa6045e59b4c6ad1521d2d457b2c63 restored=eaf42ca22b0a92b498c72d8f6785ba7f15aa6045e59b4c6ad1521d2d457b2c63
+308 Wed, 30 Dec 2026 08:07:47 GMT STOCK_FORK phase=E path=/src/resource-alias old=e27577b2cbbae5f25df90662da5f29d233fd89ab5125903853a9bd2f903a61de expected=7157137db95d54fdbc719f925568358463ff21445fdb94d49d7dd613ac36c710 restored=7157137db95d54fdbc719f925568358463ff21445fdb94d49d7dd613ac36c710
+309 Wed, 30 Dec 2026 08:07:47 GMT STOCK_FORK phase=E path=/src/tree-1/resource old=e27577b2cbbae5f25df90662da5f29d233fd89ab5125903853a9bd2f903a61de expected=7157137db95d54fdbc719f925568358463ff21445fdb94d49d7dd613ac36c710 restored=7157137db95d54fdbc719f925568358463ff21445fdb94d49d7dd613ac36c710
+310 Wed, 30 Dec 2026 08:07:47 GMT UPSTREAM phase=E snapshot=c1cc3d2b5acd1d54aedd9e54b35e3f3ac29d2b6d4bbbc90602e9d9527af04214 unmodified=5128 files=5133 changed_forks=3 stale_data=['sqlite/db-shm'] stale_forks=[]
+311 Wed, 30 Dec 2026 08:07:47 GMT RELEASE_ONLY 9541
+339 Wed, 30 Dec 2026 08:08:09 GMT DIFF phase=F raw=1 watched=1 legacy=1 raw_dirs_reused=192 watched_dirs_reused=128 watched_files=74 ids=47
+340 Wed, 30 Dec 2026 08:08:10 GMT GAP phase=F path=/src/sqlite/db-shm inode_hit=false marked=false watched_mark=false legacy_miss=true unchanged_stat=true old_fork=- raw_fork=- expected_fork=- data_same=false
+342 Wed, 30 Dec 2026 08:08:10 GMT WATCHED_GAP phase=F path=/src/sqlite/db-shm

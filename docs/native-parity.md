@@ -43,6 +43,20 @@ The [follow-up run](https://github.com/sclsj/restic/actions/runs/52706776602) at
 
 The [original six-transition trial](https://github.com/sclsj/restic/actions/runs/52705175246) did not supply completed evidence. It was cancelled after over 30 minutes to free hosted Mac slots for other work. The Actions service returned BlobNotFound for both cancelled jobs. A [second six-transition trial](https://github.com/sclsj/restic/actions/runs/52707709977) uses the expanded watches and releases the old mounts without deleting snapshots on the runner. Neither trial contributes to the counts above.
 
+GitHub's web UI did retain partial output, even for the two cancelled jobs. [Selected lines with runner timestamps](native-parity-partial.txt) capture both versions of the experiment. The four logs each show four completed transitions, B through E, followed by the fifth comparison, F. No completed F or G was visible when these excerpts were taken. The native candidates were held throughout. The counts below are consistent across both builds and both runs.
+
+| Transition | Raw differences | Watched differences | Stock-style differences | Unmodified upstream result |
+|---|---:|---:|---:|---|
+| B | 1 | 1 | 1 | Stale SQLite shared memory |
+| C | 6 | 0 | 0 | All six changed forks restored correctly |
+| D | 0 | 0 | 0 | No stale forks |
+| E | 3 | 0 | 0 | All three changed forks restored correctly |
+| F, partial | 1 | 1 | 1 | Unavailable |
+
+At C and E all nine missing resource-fork updates have matching old and raw hashes and different matching expected and upstream restore hashes. The upstream chain still had stale SQLite shared memory from B through E. The fork comparisons use a verified baseline for each transition, so an old error in the upstream chain does not automatically recur in those comparisons.
+
+In the cancelled run both logs ended just after the phase F shared-memory differences at line 340. In the revised run macOS 26 last showed the same comparison at line 343 at 08:08:10 UTC. On 15 the last visible line was 347 at 08:06:47 UTC, reporting publication of the **replication control** after the forced restore. This is a last observed message, not proof of which operation stopped or why. The fifth native-only comparison had already returned on both systems. The runs are inconclusive for six-transition continuity.
+
 ## Recommendation
 
 Keep the raw version out of the supported choices. The observed loss is relevant even to users who accept ordinary restic's limitations. The best candidate from this experiment combines native IDs with an authenticated reverse index and mandatory revisits of extended attributes, compressed files and all hard-link aliases. This still leaves silent ordinary writes, including the observed shared-memory case. The watched variant has not been shown equivalent to stock in general. A single counterexample is enough to reject raw parity. Successful fixtures only establish the tested cases.
