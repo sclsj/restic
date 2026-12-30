@@ -26,19 +26,19 @@ var indexedPlatform func(*indexedCLI, string) error
 
 type indexedHead struct {
 	Parent, Tree, Volume, Name, UUID string
-	Image [32]byte
-	Size int64
+	Image                            [32]byte
+	Size                             int64
 }
 
 type indexedCLI struct {
-	repo *repository.Repository
-	dir *os.File
-	src *apfs.SnapshotHandle
-	policy archiver.IndexedPolicy
+	repo                          *repository.Repository
+	dir                           *os.File
+	src                           *apfs.SnapshotHandle
+	policy                        archiver.IndexedPolicy
 	scope, host, root, volumePath string
-	checkMounts func() error
-	log func(string, ...any)
-	filterErr error
+	checkMounts                   func() error
+	log                           func(string, ...any)
+	filterErr                     error
 }
 
 func checkIndexedOptions(o BackupOptions, args []string) error {
@@ -54,13 +54,13 @@ func checkIndexedOptions(o BackupOptions, args []string) error {
 	return nil
 }
 
-func openIndexedCLI(r *repository.Repository, opts BackupOptions, targets []string, log func(string,...any)) (*indexedCLI, error) {
+func openIndexedCLI(r *repository.Repository, opts BackupOptions, targets []string, log func(string, ...any)) (*indexedCLI, error) {
 	if r.Cache() == nil || opts.Host == "" || indexedPlatform == nil {
 		return nil, errors.New("indexed replication requires persistent private cache and host identity")
 	}
 	key := computeBackupSelectionFingerprint(opts, canonicalizeFSEventsTargets(targets), targets...)
-	s := &indexedCLI{repo:r, root:targets[0], volumePath:opts.APFSSnapshotVolume, host:opts.Host, log:log,
-		scope:"indexed-cli-v1:"+opts.Host+":"+key}
+	s := &indexedCLI{repo: r, root: targets[0], volumePath: opts.APFSSnapshotVolume, host: opts.Host, log: log,
+		scope: "indexed-cli-v1:" + opts.Host + ":" + key}
 	s.policy.Markers = append([]string(nil), opts.ExcludeIfPresent...)
 	if opts.ExcludeCaches {
 		s.policy.Markers = append(s.policy.Markers, "CACHEDIR.TAG:Signature: 8a477f597d28d172789f06886806bc55")
@@ -116,45 +116,81 @@ func (s *indexedCLI) load(ctx context.Context, parent *data.Snapshot, volume str
 		return nil, errors.New("missing or nonregular indexed image")
 	}
 	in, err := os.Open(s.file("index.enc"))
-	if err != nil { return nil, err }
+	if err != nil {
+		return nil, err
+	}
 	defer in.Close()
 	out, err := os.OpenFile(s.file("work.db"), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
-	if err != nil { return nil, err }
+	if err != nil {
+		return nil, err
+	}
 	err = copyIndexedImage(ctx, s.repo.Key(), out, in, head.Image, head.Size, false)
 	closeErr := out.Close()
-	if err != nil { return nil, err }
-	if closeErr != nil { return nil, closeErr }
-	return apfs.CreateOrResumeSnapshot(ctx, apfs.SnapshotConfig{VolumePath:s.src.VolumePath, ExistingName:head.Name, ExistingUUID:head.UUID, BorrowExisting:true})
+	if err != nil {
+		return nil, err
+	}
+	if closeErr != nil {
+		return nil, closeErr
+	}
+	return apfs.CreateOrResumeSnapshot(ctx, apfs.SnapshotConfig{VolumePath: s.src.VolumePath, ExistingName: head.Name, ExistingUUID: head.UUID, BorrowExisting: true})
 }
 
 func (s *indexedCLI) install(ctx context.Context, id restic.ID, volume string) error {
 	saved, err := data.LoadSnapshot(ctx, s.repo, id)
-	if err != nil { return err }
+	if err != nil {
+		return err
+	}
 	if saved.Tree == nil || saved.ID() == nil || *saved.ID() != id || saved.Hostname != s.host || len(saved.Paths) != 1 || saved.Paths[0] != s.root {
 		return errors.New("published snapshot identity mismatch")
 	}
 	in, err := os.Open(s.file("work.db"))
-	if err != nil { return err }
+	if err != nil {
+		return err
+	}
 	defer in.Close()
 	st, err := in.Stat()
-	if err != nil { return err }
-	head := indexedHead{Parent:id.String(), Tree:saved.Tree.String(), Volume:volume, Name:s.src.Name, UUID:s.src.UUID, Size:st.Size()}
-	if _, err := rand.Read(head.Image[:]); err != nil { return err }
+	if err != nil {
+		return err
+	}
+	head := indexedHead{Parent: id.String(), Tree: saved.Tree.String(), Volume: volume, Name: s.src.Name, UUID: s.src.UUID, Size: st.Size()}
+	if _, err := rand.Read(head.Image[:]); err != nil {
+		return err
+	}
 	out, err := os.OpenFile(s.file("pending.enc"), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
-	if err != nil { return err }
+	if err != nil {
+		return err
+	}
 	defer out.Close()
-	if err := copyIndexedImage(ctx, s.repo.Key(), out, in, head.Image, head.Size, true); err != nil { return err }
-	if err := out.Sync(); err != nil { return err }
-	if err := out.Close(); err != nil { return err }
+	if err := copyIndexedImage(ctx, s.repo.Key(), out, in, head.Image, head.Size, true); err != nil {
+		return err
+	}
+	if err := out.Sync(); err != nil {
+		return err
+	}
+	if err := out.Close(); err != nil {
+		return err
+	}
 	raw, err := json.Marshal(head)
-	if err != nil { return err }
-	if err := s.src.ValidateSource(ctx); err != nil { return err }
+	if err != nil {
+		return err
+	}
+	if err := s.src.ValidateSource(ctx); err != nil {
+		return err
+	}
 	// A crash between renames leaves a mismatched pair. No combination
 	// of the two generations can pass both parent and frame checks.
-	if err := os.Rename(s.file("pending.enc"), s.file("index.enc")); err != nil { return err }
-	if err := s.dir.Sync(); err != nil { return err }
-	if err := s.repo.StoreAPFSDiffBaseline(s.file("head.enc"), s.scope, raw); err != nil { return err }
-	if err := s.dir.Sync(); err != nil { return err }
+	if err := os.Rename(s.file("pending.enc"), s.file("index.enc")); err != nil {
+		return err
+	}
+	if err := s.dir.Sync(); err != nil {
+		return err
+	}
+	if err := s.repo.StoreAPFSDiffBaseline(s.file("head.enc"), s.scope, raw); err != nil {
+		return err
+	}
+	if err := s.dir.Sync(); err != nil {
+		return err
+	}
 	s.log("indexed committed parent=%s tree=%s source=%s uuid=%s image_bytes=%d\n", head.Parent, head.Tree, head.Name, head.UUID, head.Size)
 	return nil
 }
@@ -166,35 +202,58 @@ func (s *indexedCLI) run(ctx context.Context, a *archiver.Archiver, targets []st
 	}
 	s.src = cur
 	fi, err := a.FS.Lstat(s.root)
-	if err != nil || !fi.Mode.IsDir() { return zero, nil, errors.New("indexed target is not a frozen directory") }
+	if err != nil || !fi.Mode.IsDir() {
+		return zero, nil, errors.New("indexed target is not a frozen directory")
+	}
 	var old *apfs.SnapshotHandle
 	validate := func(ctx context.Context) error {
-		if s.filterErr != nil { return s.filterErr }
-		if err := s.checkMounts(); err != nil { return err }
-		if v, err := fsevents.GetVolumeUUID(cur.VolumePath); err != nil || v != volume { return errors.New("indexed volume changed") }
+		if s.filterErr != nil {
+			return s.filterErr
+		}
+		if err := s.checkMounts(); err != nil {
+			return err
+		}
+		if v, err := fsevents.GetVolumeUUID(cur.VolumePath); err != nil || v != volume {
+			return errors.New("indexed volume changed")
+		}
 		if old != nil {
-			if err := old.ValidateSource(ctx); err != nil { return err }
+			if err := old.ValidateSource(ctx); err != nil {
+				return err
+			}
 		}
 		return cur.ValidateSource(ctx)
 	}
 	opts.ValidateSource = validate
-	if err := validate(ctx); err != nil { return zero, nil, err }
+	if err := validate(ctx); err != nil {
+		return zero, nil, err
+	}
 	var db *bolt.DB
 	var pass *archiver.IndexedSession
 	closePass := func() error {
-		if pass != nil { pass.Close(); pass = nil }
-		if db != nil { d := db; db = nil; return d.Close() }
+		if pass != nil {
+			pass.Close()
+			pass = nil
+		}
+		if db != nil {
+			d := db
+			db = nil
+			return d.Close()
+		}
 		return nil
 	}
 	defer func() {
 		_ = closePass()
 		if old != nil {
-			if err := old.Cleanup(); err != nil { s.log("indexed old snapshot cleanup: %v\n", err) }
+			if err := old.Cleanup(); err != nil {
+				s.log("indexed old snapshot cleanup: %v\n", err)
+			}
 		}
 	}()
 	prepare := func(d *apfs.ReplicationChanges) error {
-		db, err = bolt.Open(s.file("work.db"), 0600, &bolt.Options{Timeout:time.Second})
-		if err != nil { return err }
+		db, err = bolt.Open(s.file("work.db"), 0600, &bolt.Options{Timeout: time.Second})
+		if err != nil {
+			return err
+		}
 		pass, err = archiver.PrepareIndexedSession(ctx, db, s.root, opts, d, s.policy)
 		return err
 	}
@@ -203,36 +262,60 @@ func (s *indexedCLI) run(ctx context.Context, a *archiver.Archiver, targets []st
 	if opts.ParentSnapshot != nil {
 		mode = "selective"
 		old, err = s.load(ctx, opts.ParentSnapshot, volume)
-		if err == nil { err = validate(ctx) }
+		if err == nil {
+			err = validate(ctx)
+		}
 		if err == nil {
 			var changes *apfs.ReplicationChanges
 			changes, err = apfs.CompareReplication(apfs.WithIndexedReceipts(ctx), old, cur)
-			if err == nil && changes == nil { err = errors.New("missing indexed delta") }
-			if err == nil { err = validate(ctx) }
-			if err == nil { err = prepare(changes) }
-			if err == nil { s.log("indexed delta ids=%d stream_bytes=%d\n", changes.Count(), changes.Bytes) }
+			if err == nil && changes == nil {
+				err = errors.New("missing indexed delta")
+			}
+			if err == nil {
+				err = validate(ctx)
+			}
+			if err == nil {
+				err = prepare(changes)
+			}
+			if err == nil {
+				s.log("indexed delta ids=%d stream_bytes=%d\n", changes.Count(), changes.Bytes)
+			}
 		}
 		if err != nil {
 			mode = "rebuild"
 			s.log("indexed fallback: forced full rebuild (%v)\n", err)
-			if err := closePass(); err != nil { return zero, nil, err }
+			if err := closePass(); err != nil {
+				return zero, nil, err
+			}
 			if old != nil {
-				if err := old.Cleanup(); err != nil { return zero, nil, err }
+				if err := old.Cleanup(); err != nil {
+					return zero, nil, err
+				}
 				old = nil
 			}
-			if err := s.clearScratch(); err != nil { return zero, nil, err }
+			if err := s.clearScratch(); err != nil {
+				return zero, nil, err
+			}
 		}
 	}
 	if mode != "selective" {
-		if err := validate(ctx); err != nil { return zero, nil, err }
-		if err := prepare(nil); err != nil { return zero, nil, err }
+		if err := validate(ctx); err != nil {
+			return zero, nil, err
+		}
+		if err := prepare(nil); err != nil {
+			return zero, nil, err
+		}
 	}
 	planned := time.Now()
 	id, summary, err := pass.Archive(ctx, a, targets, opts)
-	if err != nil { return id, nil, fmt.Errorf("indexed archive (publication may have occurred, check repository before retry): %w", err) }
+	if err != nil {
+		return id, nil, fmt.Errorf("indexed archive (publication may have occurred, check repository before retry): %w", err)
+	}
 	stats := pass.Stats()
 	archived := time.Now()
-	if err := closePass(); err != nil { return id, nil, fmt.Errorf("published %s, closing index: %w", id.String(), err) }
+	if err := closePass(); err != nil {
+		return id, nil, fmt.Errorf("published %s, closing index: %w", id.String(), err)
+	}
 	if err := s.install(ctx, id, volume); err != nil {
 		return id, nil, fmt.Errorf("published %s but index installation failed: %w", id.String(), err)
 	}
