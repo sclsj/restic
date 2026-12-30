@@ -24,10 +24,6 @@ replace("cmd_backup.go","var success atomic.Bool",'''
         defer measure.end("cli",os.Getenv("LAB_LIST"),os.Getenv("LAB_STEP"))
     }
     ''')
-main=Path("cmd/restic/cmd_backup.go")
-signal="opts.APFSReplicationDiff) && repo.Cache()!=nil && !gopts.JSON"
-assert main.read_text().count(signal)==1
-main.write_text(main.read_text().replace(signal,"opts.APFSIndexed || "+signal))
 replace("cmd_backup.go","apfsHandle, err = apfs.CreateOrResumeSnapshot",'''
         if name:=os.Getenv("LAB_USE_SNAPSHOT"); name!="" {
             resumeSnapName, resumeSnapUUID = name, os.Getenv("LAB_USE_UUID")

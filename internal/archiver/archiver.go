@@ -599,6 +599,10 @@ func (arch *Archiver) save(ctx context.Context, snPath, target string, previous 
 				if !arch.allBlobsPresent(previous) {
 					return futureNode{}, false, fmt.Errorf("cannot certify repository file %q", snPath)
 				}
+				arch.CompleteBlob(previous.Size)
+			}
+			if previous.Type == data.NodeTypeFile || previous.Type == data.NodeTypeDir {
+				arch.trackItem(snPath, previous, previous, ItemStats{}, time.Since(start))
 			}
 		}
 		return newFutureNodeWithResult(futureNodeResult{snPath: snPath, target: target, node: previous}), false, nil
@@ -1267,7 +1271,9 @@ func (arch *Archiver) Snapshot(ctx context.Context, targets []string, opts Snaps
 			return nil, restic.ID{}, nil, err
 		}
 		if p.parent != nil {
-			sn.Summary = nil
+			if p.policy == nil {
+				sn.Summary = nil
+			}
 			return sn, restic.ID{}, arch.summary, nil
 		}
 	}

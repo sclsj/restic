@@ -92,7 +92,13 @@ def backup(mode, env=None, code=0):
     start = time.monotonic()
     out = run(*args, "--apfs-indexed-replication", src, env=env, code=code)
     print("ELAPSED", case, mode, time.monotonic()-start)
+    if "--json" in args:
+        messages = [json.loads(line) for line in out.splitlines() if line.strip()]
+        assert any(line.get("message_type") == "summary" for line in messages)
+        out = "\n".join(line["message"] for line in messages if line.get("message_type") == "apfs_indexed")
+        print("JSON_VERIFIED",mode,out)
     if code:
+        assert not (state()/"work.db").exists(), "plaintext scratch survived exit"
         return out
     assert "indexed mode="+mode+" " in out, out
     assert ("indexed fallback:" in out) == (mode == "rebuild")
@@ -164,9 +170,14 @@ def verify(result):
     forced, = [s["id"] for s in json.loads(run("snapshots","--json",repo="forced",silent=True))
                if s["id"].startswith(prefix)]
     # Compare actual publications, not the plan or the in-memory result.
+    totals = []
     for repo, snap in [("repo",ident),("forced",forced)]:
         obj = json.loads(run("cat","snapshot",snap,repo=repo,silent=True))
         assert obj["tree"] == tree, (repo,tree,obj["tree"])
+        summary = obj["summary"]
+        totals.append((summary["total_files_processed"],summary["total_bytes_processed"]))
+    assert totals[0] == totals[1], totals
+    print("SUMMARY",case,counter,*totals[0])
     frozen = work/"frozen"
     subprocess.run(["/sbin/mount_apfs","-s",name,"-o","ro,nobrowse",volume,frozen],check=True)
     try:
@@ -224,6 +235,7 @@ if case == "policy":
         (src/directory).mkdir()
         (src/directory/"keep").write_bytes(b"kept")
     (src/"hidden/.marker").write_bytes(b"KEEP")
+    (src/"size/.marker").write_bytes(b"K")
     (volume/"outside").hardlink_to(src/"hidden/.marker")
     (src/"tag/CACHEDIR.TAG").write_bytes(tag)
     (src/"size/file").write_bytes(b"X"*70000)
@@ -237,8 +249,38 @@ elif case in ("forks","width"):
         set_attr(d/"f0",FORK,bytes([i+1])*8192)
 run("init")
 shutil.copytree("repo","forced")
-verify(backup("seed"))
-if case == "policy":
+seed_result = backup("seed")
+verify(seed_result)
+if case == "lifecycle":
+    # Retire only the exact new backing snapshot on the isolated volume.
+    _, _, name, uid = seed_result[0]
+    def inventory():
+        details = plistlib.loads(subprocess.check_output(["diskutil","info","-plist",volume]))
+        assert details["VolumeUUID"] == os.environ["HOSTED_VOLUME"]
+        raw = subprocess.check_output(["diskutil","apfs","listSnapshots","-plist",volume])
+        return {v["SnapshotUUID"]:v for v in plistlib.loads(raw).get("Snapshots",[])}
+    assert re.fullmatch(r"[A-Fa-f0-9-]{36}",uid)
+    assert inventory()[uid]["SnapshotName"] == name and name.startswith("com.apple.TimeMachine.")
+    subprocess.run(["diskutil","apfs","deleteSnapshot",volume,"-uuid",uid],check=True)
+    assert uid not in inventory()
+    print("RETIRED dedicated source",uid)
+    (src/"switch").write_bytes(b"parent gone")
+    verify(backup("rebuild"))
+    old = {key:(state()/key).read_bytes() for key in ("head.enc","index.enc")}
+    (src/"switch").write_bytes(b"advance")
+    verify(backup("selective"))
+    # A valid encrypted pair for an earlier repository snapshot must fail.
+    for key,value in old.items():
+        (state()/key).write_bytes(value)
+    (src/"switch").write_bytes(b"after rollback")
+    verify(backup("rebuild"))
+    (state()/"head.enc").unlink()
+    (src/"switch").write_bytes(b"missing head")
+    args.append("--json")
+    result = backup("rebuild")
+    args.pop()
+    verify(result)
+elif case == "policy":
     (volume/"outside").write_bytes(b"SKIP")
     (src/"tag/CACHEDIR.TAG").write_bytes(b"Q"*len(tag))
     (src/"size/file").write_bytes(b"small")

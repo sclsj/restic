@@ -33,6 +33,7 @@ type indexedHead struct {
 type indexedCLI struct {
 	repo                          *repository.Repository
 	dir                           *os.File
+	scratch                       *indexedScratch
 	src                           *apfs.SnapshotHandle
 	policy                        archiver.IndexedPolicy
 	scope, host, root, volumePath string
@@ -88,7 +89,24 @@ func (s *indexedCLI) markerWarning(format string, args ...any) {
 
 func (s *indexedCLI) file(base string) string { return filepath.Join(s.dir.Name(), base) }
 
+func (s *indexedCLI) checkDirectory() error {
+	locked, err := s.dir.Stat()
+	if err != nil {
+		return err
+	}
+	current, err := os.Lstat(s.dir.Name())
+	if err != nil || !current.IsDir() || current.Mode().Perm()&0077 != 0 || !os.SameFile(locked, current) {
+		return errors.New("indexed cache directory changed during backup")
+	}
+	return nil
+}
+
 func (s *indexedCLI) clearScratch() error {
+	s.scratch.close()
+	s.scratch = nil
+	if err := s.checkDirectory(); err != nil {
+		return err
+	}
 	for _, base := range []string{"work.db", "pending.enc"} {
 		if err := os.Remove(s.file(base)); err != nil && !os.IsNotExist(err) {
 			return err
@@ -105,6 +123,9 @@ func (s *indexedCLI) close() {
 }
 
 func (s *indexedCLI) load(ctx context.Context, parent *data.Snapshot, volume string) (*apfs.SnapshotHandle, error) {
+	if st, err := os.Lstat(s.file("head.enc")); err != nil || !st.Mode().IsRegular() {
+		return nil, errors.New("missing or nonregular indexed head")
+	}
 	var head indexedHead
 	if parent == nil || parent.ID() == nil || parent.Tree == nil || parent.Hostname != s.host ||
 		len(parent.Paths) != 1 || parent.Paths[0] != s.root ||
@@ -121,22 +142,20 @@ func (s *indexedCLI) load(ctx context.Context, parent *data.Snapshot, volume str
 		return nil, err
 	}
 	defer in.Close()
-	out, err := os.OpenFile(s.file("work.db"), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	s.scratch, err = newIndexedScratch(s.dir)
 	if err != nil {
 		return nil, err
 	}
-	err = copyIndexedImage(ctx, s.repo.Key(), out, in, head.Image, head.Size, false)
-	closeErr := out.Close()
-	if err != nil {
+	if err := copyIndexedImage(ctx, s.repo.Key(), s.scratch.writer, in, head.Image, head.Size, false); err != nil {
 		return nil, err
-	}
-	if closeErr != nil {
-		return nil, closeErr
 	}
 	return apfs.CreateOrResumeSnapshot(ctx, apfs.SnapshotConfig{VolumePath: s.src.VolumePath, ExistingName: head.Name, ExistingUUID: head.UUID, BorrowExisting: true})
 }
 
 func (s *indexedCLI) install(ctx context.Context, id, tree restic.ID, volume string) error {
+	if err := s.checkDirectory(); err != nil {
+		return err
+	}
 	saved, err := data.LoadSnapshot(ctx, s.repo, id)
 	if err != nil {
 		return err
@@ -144,11 +163,7 @@ func (s *indexedCLI) install(ctx context.Context, id, tree restic.ID, volume str
 	if saved.Tree == nil || *saved.Tree != tree || saved.ID() == nil || *saved.ID() != id || saved.Hostname != s.host || len(saved.Paths) != 1 || saved.Paths[0] != s.root {
 		return errors.New("published snapshot identity mismatch")
 	}
-	in, err := os.Open(s.file("work.db"))
-	if err != nil {
-		return err
-	}
-	defer in.Close()
+	in := s.scratch.reader
 	st, err := in.Stat()
 	if err != nil {
 		return err
@@ -208,6 +223,9 @@ func (s *indexedCLI) run(ctx context.Context, a *archiver.Archiver, targets []st
 	}
 	var old *apfs.SnapshotHandle
 	validate := func(ctx context.Context) error {
+		if err := s.checkDirectory(); err != nil {
+			return err
+		}
 		if s.filterErr != nil {
 			return s.filterErr
 		}
@@ -251,7 +269,13 @@ func (s *indexedCLI) run(ctx context.Context, a *archiver.Archiver, targets []st
 		}
 	}()
 	prepare := func(d *apfs.ReplicationChanges) error {
-		db, err = bolt.Open(s.file("work.db"), 0600, &bolt.Options{Timeout: time.Second})
+		if d == nil {
+			s.scratch, err = newIndexedScratch(s.dir)
+			if err != nil {
+				return err
+			}
+		}
+		db, err = s.scratch.openDB()
 		if err != nil {
 			return err
 		}

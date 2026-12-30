@@ -184,7 +184,7 @@ func (opts *BackupOptions) AddFlags(f *pflag.FlagSet) {
 		f.BoolVar(&opts.FSEventsAutoStart, "fsevents-autostart", true, "automatically start a detached restic fseventsd background daemon if not running when --use-fsevents is enabled")
 		f.BoolVar(&opts.APFSSparse, "apfs-sparse", true, "skip APFS sparse zero holes via SEEK_DATA/SEEK_HOLE without hashing or uploading zeros")
 		f.BoolVar(&opts.APFSCloneDedupe, "apfs-clone-dedupe", true, "reuse chunk IDs for APFS clone extents after logical SHA-256 verification")
-		f.BoolVar(&opts.APFSIndexed, "apfs-indexed-replication", false, "experimental independent APFS replication with a persistent local index (private, dedicated volume, --resume=false, volume-wide reads)")
+		f.BoolVar(&opts.APFSIndexed, "apfs-indexed-replication", false, "independent indexed APFS backup (ARM64 builds 24H241/25G342 only, dedicated /Volumes mount, --resume=false, private API reads volume-wide changes)")
 		f.BoolVar(&opts.APFSReplicationDiff, "apfs-replication-diff", false, "experimental APFS stream checks during a guarded full walk, optionally with --apfs-native-diff (private, reads volume-wide changes)")
 		f.BoolVar(&opts.APFSNativeDiff, "apfs-native-diff", false, "use experimental native APFS change IDs during a full directory walk on supported macOS builds")
 		f.BoolVar(&opts.APFSSnapshotDiff,"apfs-snapshot-diff",false,"compare prior and current APFS snapshots locally when event history cannot certify changes; cache authenticated repository trees locally")
@@ -698,7 +698,19 @@ func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, te
 		if !success.Load() || len(targets) != 1 || targets[0] != args[0] {
 			return errors.Fatal("indexed replication requires one complete canonical target")
 		}
-		indexed, err = openIndexedCLI(repo, opts, targets, printer.E)
+		reportIndexed := func(format string, args ...any) {
+			if gopts.JSON {
+				term.Print(ui.ToJSONString(map[string]string{
+					"message_type": "apfs_indexed",
+					"message":      strings.TrimSpace(fmt.Sprintf(format, args...)),
+				}))
+			} else if strings.HasPrefix(format, "indexed mode=") || strings.HasPrefix(format, "indexed committed ") || strings.HasPrefix(format, "indexed delta ") {
+				printer.P(format, args...)
+			} else {
+				printer.E(format, args...)
+			}
+		}
+		indexed, err = openIndexedCLI(repo, opts, targets, reportIndexed)
 		if err != nil {
 			return err
 		}
@@ -1440,7 +1452,7 @@ func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, te
 		sh, sm := repo.BackupSummaryCacheStats()
 		printer.P("apfs summary cache: %d hits, %d misses (512 MiB combined metadata limit)\n", sh, sm)
 	}
-	if (opts.UseFSEvents || opts.APFSSnapshotDiff || opts.APFSNativeDiff || opts.APFSReplicationDiff) && repo.Cache()!=nil && !gopts.JSON {
+	if (opts.UseFSEvents || opts.APFSSnapshotDiff || opts.APFSNativeDiff || opts.APFSIndexed || opts.APFSReplicationDiff) && repo.Cache()!=nil && !gopts.JSON {
 		s:=repo.Cache().UpstreamReadStats()
 		printer.P("repository upstream reads: %d load calls, %d list calls; pack=%d index=%d snapshot=%d other=%d bytes\n",s.LoadCalls,s.ListCalls,s.PackBytes,s.IndexBytes,s.SnapshotBytes,s.OtherBytes)
 	}
