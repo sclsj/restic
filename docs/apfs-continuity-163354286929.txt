@@ -1,0 +1,293 @@
+CAPTURING 0 0 100577169408
+SNAPSHOT 9463 seconds 7.581
+ADVANCED A
+CAPTURING 1 1 100519780352
+SNAPSHOT 9559 seconds 7.706
+GENERATION B cycle 0 stage 0 verified_mapped_changes 0
+ROLLBACK_OK B same_plan=true old_complete=true
+INDEPENDENT phase=B case=continuity tree=8106b86a4014f101961bbf09938c33f5379c157a215b2f85a78b38af91a10f2b fallback=false forced_started=false
+RESTORE forced entries 1102 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+RESTORE indexed entries 1102 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+RESTORE walk entries 1102 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+RESTORE native entries 1102 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+BLIND_AUDIT phase=B native_stat_silent=1 direct_id=1 planned=1
+GENERATION_RELEASED B
+ADVANCED B
+CAPTURING 2 2 100174000128
+SNAPSHOT 9674 seconds 19.304
+GENERATION C cycle 0 stage 1 verified_mapped_changes 5
+ROLLBACK_OK C same_plan=true old_complete=true
+INDEPENDENT phase=C case=continuity tree=39e1f5effd6b1862a6e1eff8a0c9b5ee2606f85ddff24284f347669231210e3d fallback=false forced_started=false
+RESTORE forced entries 1102 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+RESTORE indexed entries 1102 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+RESTORE walk entries 1102 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+RESTORE native entries 1102 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+BLIND_AUDIT phase=C native_stat_silent=0 direct_id=0 planned=0
+GENERATION_RELEASED C
+ADVANCED C
+CAPTURING 3 3 99872804864
+SNAPSHOT 9794 seconds 13.347
+GENERATION D cycle 0 stage 2 verified_mapped_changes 0
+ROLLBACK_OK D same_plan=true old_complete=true
+INDEPENDENT phase=D case=continuity tree=2663ef24d6390fbf3115aa827911ba2a0979c3b85d92c0cb73d8f7ac0d0e0bf1 fallback=false forced_started=false
+RESTORE forced entries 1104 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+RESTORE indexed entries 1104 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+RESTORE walk entries 1104 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+RESTORE native entries 1104 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+BLIND_AUDIT phase=D native_stat_silent=0 direct_id=0 planned=0
+GENERATION_RELEASED D
+ADVANCED D
+CAPTURING 4 4 99542061056
+SNAPSHOT 9886 seconds 10.035
+GENERATION E cycle 0 stage 3 verified_mapped_changes 5
+ROLLBACK_OK E same_plan=true old_complete=true
+INDEPENDENT phase=E case=continuity tree=7fd24df692d5a25310d7b5bf244e9fcf78cd01e755d1aca7d5d01296600427f6 fallback=false forced_started=false
+RESTORE forced entries 1104 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+RESTORE indexed entries 1104 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+RESTORE walk entries 1104 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+RESTORE native entries 1104 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+BLIND_AUDIT phase=E native_stat_silent=0 direct_id=0 planned=0
+GENERATION_RELEASED E
+ADVANCED E
+CAPTURING 5 5 98897838080
+SNAPSHOT 9985 seconds 9.069
+GENERATION F cycle 0 stage 4 verified_mapped_changes 0
+ROLLBACK_OK F same_plan=true old_complete=true
+INDEPENDENT phase=F case=continuity tree=c09c42b2bf9e9b800572fc41c8a4d0c7ed53f9d855feb211acb351352ce4b921 fallback=false forced_started=false
+RESTORE forced entries 1100 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+RESTORE indexed entries 1100 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+RESTORE walk entries 1100 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+RESTORE native entries 1100 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+BLIND_AUDIT phase=F native_stat_silent=1 direct_id=1 planned=1
+GENERATION_RELEASED F
+ADVANCED F
+CAPTURING 6 6 98523148288
+SNAPSHOT 10067 seconds 0.474
+GENERATION G cycle 0 stage 5 verified_mapped_changes 0
+ROLLBACK_OK G same_plan=true old_complete=true
+INDEPENDENT phase=G case=continuity tree=c09c42b2bf9e9b800572fc41c8a4d0c7ed53f9d855feb211acb351352ce4b921 fallback=false forced_started=false
+RESTORE forced entries 1100 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+RESTORE indexed entries 1100 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+RESTORE walk entries 1100 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+RESTORE native entries 1100 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+BLIND_AUDIT phase=G native_stat_silent=0 direct_id=0 planned=0
+GENERATION_RELEASED G
+ADVANCED G
+CAPTURING 7 7 98279743488
+SNAPSHOT 10186 seconds 0.504
+GENERATION H cycle 1 stage 0 verified_mapped_changes 0
+ROLLBACK_OK H same_plan=true old_complete=true
+INDEPENDENT phase=H case=continuity tree=009926197eb90a6fdeb8e5761232b1e09757ee8cb7ed980db47c89826ffa0988 fallback=false forced_started=false
+RESTORE forced entries 1103 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+RESTORE indexed entries 1103 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+RESTORE walk entries 1103 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+RESTORE native entries 1103 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+BLIND_AUDIT phase=H native_stat_silent=1 direct_id=1 planned=1
+GENERATION_RELEASED H
+ADVANCED H
+CAPTURING 8 8 98034221056
+SNAPSHOT 10315 seconds 0.81
+GENERATION I cycle 1 stage 1 verified_mapped_changes 5
+ROLLBACK_OK I same_plan=true old_complete=true
+INDEPENDENT phase=I case=continuity tree=e1eddd13e2650e791e026cb6d889d1309ef104a0a09e34c633ebdd30caa14286 fallback=false forced_started=false
+RESTORE forced entries 1103 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+RESTORE indexed entries 1103 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+RESTORE walk entries 1103 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+RESTORE native entries 1103 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+BLIND_AUDIT phase=I native_stat_silent=0 direct_id=0 planned=0
+GENERATION_RELEASED I
+ADVANCED I
+CAPTURING 9 9 97940037632
+SNAPSHOT 10403 seconds 0.421
+GENERATION J cycle 1 stage 2 verified_mapped_changes 0
+ROLLBACK_OK J same_plan=true old_complete=true
+INDEPENDENT phase=J case=continuity tree=f5b5b76c3084549e10a05b7de92283fca3d487ab824b588ed014e230ff570243 fallback=false forced_started=false
+RESTORE forced entries 1105 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+RESTORE indexed entries 1105 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+RESTORE walk entries 1105 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+RESTORE native entries 1105 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+BLIND_AUDIT phase=J native_stat_silent=0 direct_id=0 planned=0
+GENERATION_RELEASED J
+ADVANCED J
+CAPTURING 10 10 97936375808
+SNAPSHOT 10475 seconds 0.279
+GENERATION K cycle 1 stage 3 verified_mapped_changes 5
+ROLLBACK_OK K same_plan=true old_complete=true
+INDEPENDENT phase=K case=continuity tree=43bdbe4a91fb40b90697421b4fef2b8947141e6405b7e4ea4cce17d69be6e14b fallback=false forced_started=false
+RESTORE forced entries 1105 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+RESTORE indexed entries 1105 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+RESTORE walk entries 1105 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+RESTORE native entries 1105 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+BLIND_AUDIT phase=K native_stat_silent=0 direct_id=0 planned=0
+GENERATION_RELEASED K
+ADVANCED K
+CAPTURING 11 11 97930637312
+SNAPSHOT 10571 seconds 0.478
+GENERATION L cycle 1 stage 4 verified_mapped_changes 0
+ROLLBACK_OK L same_plan=true old_complete=true
+INDEPENDENT phase=L case=continuity tree=12a862824fa691918f855f7e4c741929e8edee1f04895ed78990af8d17c3344b fallback=false forced_started=false
+RESTORE forced entries 1101 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+RESTORE indexed entries 1101 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+RESTORE walk entries 1101 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+RESTORE native entries 1101 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+BLIND_AUDIT phase=L native_stat_silent=1 direct_id=1 planned=1
+GENERATION_RELEASED L
+ADVANCED L
+CAPTURING 12 12 97927254016
+SNAPSHOT 10650 seconds 0.392
+GENERATION M cycle 1 stage 5 verified_mapped_changes 0
+ROLLBACK_OK M same_plan=true old_complete=true
+INDEPENDENT phase=M case=continuity tree=12a862824fa691918f855f7e4c741929e8edee1f04895ed78990af8d17c3344b fallback=false forced_started=false
+RESTORE forced entries 1101 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+RESTORE indexed entries 1101 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+RESTORE walk entries 1101 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+RESTORE native entries 1101 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+BLIND_AUDIT phase=M native_stat_silent=0 direct_id=0 planned=0
+GENERATION_RELEASED M
+ADVANCED M
+CAPTURING 13 13 97916354560
+SNAPSHOT 10717 seconds 0.318
+GENERATION N cycle 2 stage 0 verified_mapped_changes 0
+ROLLBACK_OK N same_plan=true old_complete=true
+INDEPENDENT phase=N case=continuity tree=8f0bf99f9b2393e13a1830328fdb59fc677dd80fc23f90eee8897ed9a2744762 fallback=false forced_started=false
+RESTORE forced entries 1104 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+RESTORE indexed entries 1104 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+RESTORE walk entries 1104 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+RESTORE native entries 1104 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+BLIND_AUDIT phase=N native_stat_silent=1 direct_id=1 planned=1
+GENERATION_RELEASED N
+ADVANCED N
+CAPTURING 14 14 97894989824
+SNAPSHOT 10797 seconds 0.283
+GENERATION O cycle 2 stage 1 verified_mapped_changes 5
+ROLLBACK_OK O same_plan=true old_complete=true
+INDEPENDENT phase=O case=continuity tree=64eeba35d32276babbcbcd7dba2f0893e7c4aad3f3378c2706c63f9a4eade020 fallback=false forced_started=false
+RESTORE forced entries 1104 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+RESTORE indexed entries 1104 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+RESTORE walk entries 1104 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+RESTORE native entries 1104 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+BLIND_AUDIT phase=O native_stat_silent=0 direct_id=0 planned=0
+GENERATION_RELEASED O
+ADVANCED O
+CAPTURING 15 15 97889722368
+SNAPSHOT 10882 seconds 0.349
+GENERATION P cycle 2 stage 2 verified_mapped_changes 0
+ROLLBACK_OK P same_plan=true old_complete=true
+INDEPENDENT phase=P case=continuity tree=fdd2ea525aa4ad2f50a9c60b7ceb00c3791c36d4d3d611dea539eeaf846c0c2d fallback=false forced_started=false
+RESTORE forced entries 1106 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+RESTORE indexed entries 1106 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+RESTORE walk entries 1106 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+RESTORE native entries 1106 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+BLIND_AUDIT phase=P native_stat_silent=0 direct_id=0 planned=0
+GENERATION_RELEASED P
+ADVANCED P
+CAPTURING 16 16 97885921280
+SNAPSHOT 10969 seconds 0.23
+GENERATION Q cycle 2 stage 3 verified_mapped_changes 5
+ROLLBACK_OK Q same_plan=true old_complete=true
+INDEPENDENT phase=Q case=continuity tree=10d3e50aaf76bf61ff182e5e3c7cbd539fc4c481fa3bf12d8fb820f0bba1df9b fallback=false forced_started=false
+RESTORE forced entries 1106 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+RESTORE indexed entries 1106 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+RESTORE walk entries 1106 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+RESTORE native entries 1106 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+BLIND_AUDIT phase=Q native_stat_silent=0 direct_id=0 planned=0
+GENERATION_RELEASED Q
+ADVANCED Q
+CAPTURING 17 17 97882046464
+SNAPSHOT 11046 seconds 0.318
+GENERATION R cycle 2 stage 4 verified_mapped_changes 0
+ROLLBACK_OK R same_plan=true old_complete=true
+INDEPENDENT phase=R case=continuity tree=0e300f0200f59a93decabc43f27be60d918334a7e7be58dcae1b5f907d08347e fallback=false forced_started=false
+RESTORE forced entries 1102 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+RESTORE indexed entries 1102 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+RESTORE walk entries 1102 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+RESTORE native entries 1102 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+BLIND_AUDIT phase=R native_stat_silent=1 direct_id=1 planned=1
+GENERATION_RELEASED R
+ADVANCED R
+CAPTURING 18 18 97877798912
+SNAPSHOT 11129 seconds 0.261
+GENERATION S cycle 2 stage 5 verified_mapped_changes 0
+ROLLBACK_OK S same_plan=true old_complete=true
+INDEPENDENT phase=S case=continuity tree=0e300f0200f59a93decabc43f27be60d918334a7e7be58dcae1b5f907d08347e fallback=false forced_started=false
+RESTORE forced entries 1102 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+RESTORE indexed entries 1102 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+RESTORE walk entries 1102 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+RESTORE native entries 1102 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+BLIND_AUDIT phase=S native_stat_silent=0 direct_id=0 planned=0
+GENERATION_RELEASED S
+ADVANCED S
+CAPTURING 19 19 97867685888
+SNAPSHOT 11183 seconds 0.2
+GENERATION T cycle 3 stage 0 verified_mapped_changes 0
+ROLLBACK_OK T same_plan=true old_complete=true
+INDEPENDENT phase=T case=continuity tree=da1f299f71c3d5d6aaf1fe0d17dcafc650a750a1e682d19c6d9b6075c58f4b6f fallback=false forced_started=false
+RESTORE forced entries 1105 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+RESTORE indexed entries 1105 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+RESTORE walk entries 1105 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+RESTORE native entries 1105 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+BLIND_AUDIT phase=T native_stat_silent=1 direct_id=1 planned=1
+GENERATION_RELEASED T
+ADVANCED T
+CAPTURING 20 20 97863868416
+SNAPSHOT 11258 seconds 0.33
+GENERATION U cycle 3 stage 1 verified_mapped_changes 5
+ROLLBACK_OK U same_plan=true old_complete=true
+INDEPENDENT phase=U case=continuity tree=f0eac17630db32c53cc45c96715384c359ad76b410429e4e292deb5dc11be2c1 fallback=false forced_started=false
+RESTORE forced entries 1105 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+RESTORE indexed entries 1105 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+RESTORE walk entries 1105 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+RESTORE native entries 1105 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+BLIND_AUDIT phase=U native_stat_silent=0 direct_id=0 planned=0
+GENERATION_RELEASED U
+ADVANCED U
+CAPTURING 21 21 97859076096
+SNAPSHOT 11338 seconds 0.279
+GENERATION V cycle 3 stage 2 verified_mapped_changes 0
+ROLLBACK_OK V same_plan=true old_complete=true
+INDEPENDENT phase=V case=continuity tree=34538b629b69a24c49b8331ddf5f24db9c5436edc80fc4f8533cac7b61d12247 fallback=false forced_started=false
+RESTORE forced entries 1107 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+RESTORE indexed entries 1107 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+RESTORE walk entries 1107 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+RESTORE native entries 1107 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+BLIND_AUDIT phase=V native_stat_silent=0 direct_id=0 planned=0
+GENERATION_RELEASED V
+ADVANCED V
+CAPTURING 22 22 97852661760
+SNAPSHOT 11423 seconds 0.276
+GENERATION W cycle 3 stage 3 verified_mapped_changes 5
+ROLLBACK_OK W same_plan=true old_complete=true
+INDEPENDENT phase=W case=continuity tree=760f3b399bb60ec844ecb79a7f26ecbb4b89f459a773ebd0076112dd53c69b96 fallback=false forced_started=false
+RESTORE forced entries 1107 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+RESTORE indexed entries 1107 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+RESTORE walk entries 1107 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+RESTORE native entries 1107 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+BLIND_AUDIT phase=W native_stat_silent=0 direct_id=0 planned=0
+GENERATION_RELEASED W
+ADVANCED W
+CAPTURING 23 23 97848623104
+SNAPSHOT 11504 seconds 0.275
+GENERATION X cycle 3 stage 4 verified_mapped_changes 0
+ROLLBACK_OK X same_plan=true old_complete=true
+INDEPENDENT phase=X case=continuity tree=c8e3cdc68a6c1e52e2bb13da3a539c2b58715b785fa2d42e5788e083f4eac028 fallback=false forced_started=false
+RESTORE forced entries 1103 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+RESTORE indexed entries 1103 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+RESTORE walk entries 1103 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+RESTORE native entries 1103 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+BLIND_AUDIT phase=X native_stat_silent=1 direct_id=1 planned=1
+GENERATION_RELEASED X
+ADVANCED X
+CAPTURING 24 24 97827209216
+SNAPSHOT 11586 seconds 0.322
+GENERATION Y cycle 3 stage 5 verified_mapped_changes 0
+ROLLBACK_OK Y same_plan=true old_complete=true
+INDEPENDENT phase=Y case=continuity tree=c8e3cdc68a6c1e52e2bb13da3a539c2b58715b785fa2d42e5788e083f4eac028 fallback=false forced_started=false
+RESTORE forced entries 1103 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+RESTORE indexed entries 1103 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+RESTORE walk entries 1103 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+RESTORE native entries 1103 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+BLIND_AUDIT phase=Y native_stat_silent=0 direct_id=0 planned=0
+GENERATION_RELEASED Y
+ADVANCED Y
+--- PASS: TestShadowChain (1441.33s)
+ROLLING_VERIFIED steps=24 restores=96 candidate=07092f9223d516779f14a78bc87ead079d53b791
