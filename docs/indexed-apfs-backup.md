@@ -7,14 +7,14 @@ Use `--apfs-indexed-replication` to select an independent incremental method on 
 | Requirement | Supported scope |
 |---|---|
 | System | ARM64 macOS 15.8.3 build 24H241 or 26.7.3 build 25G342, cgo enabled |
-| Source | One absolute canonical directory below a dedicated, locally mounted APFS volume under `/Volumes` with no nested mounts |
+| Source | A single canonical directory below a dedicated APFS mount under `/Volumes` without nested mounts. For the separate system Data pilot see below |
 | Snapshot service | macOS must be able to create and mount a fresh local snapshot of this volume and read its private replication stream |
-| State | A trusted private cache outside the source volume, with room for the current encrypted index, working database, replacement and normal repository caches |
+| State | A trusted private cache outside the dedicated volume, with room for the current encrypted index, working database, replacement and normal repository caches |
 | Selection | Ordinary patterns, resolved exclusion files, size limits, Time Machine xattrs, `--exclude-caches`, and simple basename markers with optional regular-file headers |
 
-The build gate is exact. ARM64 Monterey 12.6.7, the system Data volume, firmlinks, multiple roots, nested volumes and cloud-placeholder filtering are unqualified. Use the existing guarded method for those layouts. This method requires its own parent handling. Do not combine it with FSEvents, native diff, guarded replication, snapshot diff, resumable WALs, dry runs, `--skip-if-unchanged`, atime collection or flags that relax identity or timestamp checks.
+The build gate is exact. ARM64 Monterey 12.6.7, multiple roots and crossing nested volumes remain unsupported. Real cloud-provider placeholder transitions and unrestricted system-wide archives have not been qualified. Use the existing guarded method for production Data backups. This method requires its own parent handling. Do not combine it with FSEvents, native diff, guarded replication, snapshot diff, resumable WALs, dry runs, `--skip-if-unchanged`, atime collection or flags that relax identity or timestamp checks.
 
-This method reads a **volume-wide** private APFS stream. It can consume payloads for unrelated and excluded files on that volume. It archives only selected paths from the frozen filesystem. Choose a dedicated volume whose entire contents the operator is authorized to read. The stream is neither uploaded nor used as file content. No replica volume or second replication pass is needed.
+This method reads a **volume-wide** private APFS stream. It can consume payloads for unrelated and excluded files on that volume. It archives only selected paths from the frozen filesystem. Use this only with authority to process the entire volume, even when the selection is tiny. The stream is neither uploaded nor used as file content. No replica volume or second replication pass is needed.
 
 ## Invocation
 
@@ -28,6 +28,18 @@ restic --repo /path/to/repository --cache-dir /path/to/private-cache backup \
 ```
 
 The first invocation without a parent reads all selected content and constructs the mapping during that pass. An existing ordinary parent without a compatible mapping causes an explicit full rebuild. A successful selective backup publishes directly without running the forced verifier. Use `--force` for a fresh full seed. An ordinary forced backup outside this method can also become the selected parent and require a mapping rebuild. Keep credentials, repository storage and cache out of the selected source.
+
+## System Data pilot
+
+Keep the repository, credentials, backend, storage profile, host, compression, cache, selected path and exclusions unchanged. No repository conversion or remote rewrite is needed. Finish any ordinary resume with the original method first. For a **new** run on a qualified test build, make these changes to the backup arguments.
+
+* Add `--apfs-indexed-replication` and use `--resume=false`. Omit `--require-resume`, `--resume-journal` and `--keep-apfs-snapshot-on-error`. The indexed mode never resumes a WAL mid-archive.
+* Keep `--use-fs-snapshot --apfs-snapshot-volume /System/Volumes/Data --one-file-system --use-fsevents=false --apfs-snapshot-diff=false`. Leave native and guarded replication comparison off. Use `--no-scan --apfs-sparse=true --apfs-clone-dedupe=false`.
+* Preserve the original archive spelling. For a Data-root backup the single target is `/System/Volumes/Data`. Never add `/Users` as a second target. A subtree under `/Users` or `/private` can also be selected by itself, subject to matching physical and logical identities. Avoid symlink spellings such as `/var` or `/tmp`.
+* Use static path exclusions for nested mounts and the full cache base. An absolute pattern under `/Users` alone does not exclude its Data-root spelling. For example, with a cache under `/Users/example/.cache/restic-state`, retain both `--exclude '/Users/example/.cache/restic-*'` and `--exclude '/System/Volumes/Data/Users/example/.cache/restic-*'`. Protect other work files, logs and any local repository separately. A typical Data-root selection also excludes `Volumes`, `home`, `private/var/run`, `private/var/vm` and temporary directories under that root. Keep the existing application and user exclusions too.
+* Allow normal parent selection. A fixed historical `--parent` on every run can repeatedly invalidate the mapping. Expect a full read to establish the index when switching from an ordinary parent. Deduplication still applies to uploaded data. A failed run cannot continue from its last file.
+
+The Data pilot checks `--exclude-cloud-files=true` against frozen Darwin flags. It does not contact a provider to discover placeholder state. Remote repository storage and cloud placeholders in the backup source are separate issues. See the [Data and firmlink evidence](apfs-indexed-data.md) before considering a larger trial.
 
 ## Read the result
 
