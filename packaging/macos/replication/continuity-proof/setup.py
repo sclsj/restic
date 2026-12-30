@@ -63,3 +63,23 @@ change("rolling.py","    after=inventory()",'''    print("CAPTURE_RETURNED",roun
     after=inventory()''')
 change("checkpoint.sh",'    df -k "$RUNNER_TEMP"', '''    ps -axo pid=,ppid=,stat=,rss=,etime=,comm= | grep -Ei 'archiver|tmutil|backupd|diskutil|mount_apfs|native.test|fsck_apfs|python3|Runner.Worker' || true
     df -k "$RUNNER_TEMP"''')
+
+# Vary capture cadence without changing the mutation order, snapshot
+# lifetime, number of live mappings or the sequence of four verifiers.
+# Enforce the gap BEFORE the next mutation, not during a live write.
+gap=int(os.environ.get("CAPTURE_GAP","0"))
+assert gap in (0,60)
+if gap:
+    change("rolling.py","def snapshot():",f"""last_capture=None
+def snapshot():
+    global last_capture
+    last_capture=time.monotonic()
+    print("CAPTURE_BEGIN",round(last_capture,3),flush=True)""")
+    change("rolling.py","    cycle, stage = divmod(step - 1, 6)",f"""    assert last_capture is not None
+    wait=max(0,{gap}-(time.monotonic()-last_capture))
+    print("CAPTURE_PAUSE",label,round(wait,3),flush=True)
+    time.sleep(wait)
+    cycle, stage = divmod(step - 1, 6)""")
+    change("checkpoint.sh","next_report=$((SECONDS+30))",'''/usr/bin/vm_stat | grep -E 'Pages (free|active|wired|occupied)|Pageouts|Swapouts' || true
+    /usr/sbin/sysctl vm.swapusage || true
+    next_report=$((SECONDS+10))''')

@@ -19,6 +19,7 @@ jobs:
     env:
       MACOSX_DEPLOYMENT_TARGET: "12.0"
       INDEX_CASE: continuity
+      CAPTURE_GAP: ${{ contains(github.event.head_commit.message, '[paced]') && '60' || '0' }}
       CGO_ENABLED: "1"
       CANDIDATE: ${{ github.sha }}
       FIXTURES: 7c7a0a6adc796738d3608e971a39f3c2ff2c8358
