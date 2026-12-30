@@ -123,6 +123,7 @@ type BackupOptions struct {
 	APFSSnapshotDiff      bool
 	APFSNativeDiff        bool
 	APFSReplicationDiff   bool
+	APFSIndexed           bool
 	StorageProfile        string
 	ExcludeTMExcluded     bool
 	PreventSleep          bool
@@ -183,6 +184,7 @@ func (opts *BackupOptions) AddFlags(f *pflag.FlagSet) {
 		f.BoolVar(&opts.FSEventsAutoStart, "fsevents-autostart", true, "automatically start a detached restic fseventsd background daemon if not running when --use-fsevents is enabled")
 		f.BoolVar(&opts.APFSSparse, "apfs-sparse", true, "skip APFS sparse zero holes via SEEK_DATA/SEEK_HOLE without hashing or uploading zeros")
 		f.BoolVar(&opts.APFSCloneDedupe, "apfs-clone-dedupe", true, "reuse chunk IDs for APFS clone extents after logical SHA-256 verification")
+		f.BoolVar(&opts.APFSIndexed, "apfs-indexed-replication", false, "experimental independent APFS replication with a persistent local index (private, dedicated volume, --resume=false, volume-wide reads)")
 		f.BoolVar(&opts.APFSReplicationDiff, "apfs-replication-diff", false, "experimental APFS stream checks during a guarded full walk, optionally with --apfs-native-diff (private, reads volume-wide changes)")
 		f.BoolVar(&opts.APFSNativeDiff, "apfs-native-diff", false, "use experimental native APFS change IDs during a full directory walk on supported macOS builds")
 		f.BoolVar(&opts.APFSSnapshotDiff,"apfs-snapshot-diff",false,"compare prior and current APFS snapshots locally when event history cannot certify changes; cache authenticated repository trees locally")
@@ -361,6 +363,11 @@ func (opts BackupOptions) canResume() bool {
 
 // Check returns an error when an invalid combination of options was set.
 func (opts BackupOptions) Check(gopts global.Options, args []string) error {
+	if opts.APFSIndexed {
+		if err := checkIndexedOptions(opts, args); err != nil {
+			return err
+		}
+	}
 	if opts.APFSReplicationDiff {
 		if validateNativeOptions(opts) != nil || runtime.GOOS != "darwin" {
 			return errors.Fatal("--apfs-replication-diff requires --use-fs-snapshot --one-file-system and strict Data volume identity, optionally with --apfs-native-diff")
@@ -686,6 +693,18 @@ func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, te
 		return err
 	}
 
+	var indexed *indexedCLI
+	if opts.APFSIndexed {
+		if !success.Load() || len(targets) != 1 || targets[0] != args[0] {
+			return errors.Fatal("indexed replication requires one complete canonical target")
+		}
+		indexed, err = openIndexedCLI(repo, opts, targets, printer.E)
+		if err != nil {
+			return err
+		}
+		defer indexed.close()
+	}
+
 	var parentSnapshot *data.Snapshot
 	if !opts.Stdin {
 		parentSnapshot, err = findParentSnapshot(ctx, repo, opts, targets, timeStamp)
@@ -831,7 +850,7 @@ func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, te
 			VolumePath:      opts.APFSSnapshotVolume,
 			ExistingName:    resumeSnapName,
 			ExistingUUID:    resumeSnapUUID,
-			KeepOnInterrupt: opts.RequireResume || opts.KeepAPFSSnapshotOnErr,
+			KeepOnInterrupt: !opts.APFSIndexed && (opts.RequireResume || opts.KeepAPFSSnapshotOnErr),
 			MessageHandler: func(msg string, args ...any) {
 				if !gopts.JSON {
 					printer.P(msg, args...)
@@ -877,7 +896,7 @@ func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, te
 			}
 		}
 		view := apfs.NewSnapshotFS(targetFS, apfsHandle)
-		view.CollectOwners = opts.APFSReplicationDiff && resumeSnapName == ""
+		view.CollectOwners = (opts.APFSIndexed || opts.APFSReplicationDiff) && resumeSnapName == ""
 		targetFS = view
 	}
 	if runtime.GOOS == "windows" && opts.UseFsSnapshot {
@@ -1161,7 +1180,12 @@ func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, te
 	}
 
 	// rejectFuncs collect functions that can reject items from the backup based on path and file info
-	rejectFuncs, err := collectRejectFuncs(opts, targets, targetFS, printer.E, dataCoverage)
+	filterWarning := printer.E
+	if indexed != nil {
+		indexed.policy.Static = archiver.CombineRejectByNames(rejectByNameFuncs)
+		filterWarning = indexed.markerWarning
+	}
+	rejectFuncs, err := collectRejectFuncs(opts, targets, targetFS, filterWarning, dataCoverage)
 	if err != nil {
 		return err
 	}
@@ -1175,7 +1199,7 @@ func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, te
 	cancelCtx, cancel := context.WithCancel(wgCtx)
 	defer cancel()
 
-	if !opts.NoScan && fseventsDirtyIndex == nil && !(resumeSnapName != "" && resumeJournal.HasDirectoryCheckpoints()) {
+	if !opts.APFSIndexed && !opts.NoScan && fseventsDirtyIndex == nil && !(resumeSnapName != "" && resumeJournal.HasDirectoryCheckpoints()) {
 		sc := archiver.NewScanner(targetFS)
 		sc.SelectByName = selectByNameFilter
 		sc.Select = selectFilter
@@ -1189,7 +1213,7 @@ func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, te
 	}
 
 	var apfsCloneCache *apfs.CloneExtentCache
-	if apfsHandle != nil && opts.APFSCloneDedupe {
+	if apfsHandle != nil && opts.APFSCloneDedupe && !opts.APFSIndexed {
 		apfsCloneCache = apfs.NewCloneExtentCache()
 		apfsCloneCache.SnapshotDevice = apfsHandle.DeviceID()
 	}
@@ -1222,7 +1246,7 @@ func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, te
 		ReplicationOwners:  owners,
 		BootstrapParent:    bootstrapParent,
 		BootstrapInvalidations: bootstrapInvalidations,
-		ForceReadFiles:     forceAPFSRead(opts, nativeChanged, replication) || (!bootstrapParent && runtime.GOOS == "darwin" && (opts.UseFSEvents || (apfsHandle != nil && opts.APFSSnapshotDiff)) && fseventsDirtyIndex == nil),
+		ForceReadFiles:     opts.APFSIndexed || forceAPFSRead(opts, nativeChanged, replication) || (!bootstrapParent && runtime.GOOS == "darwin" && (opts.UseFSEvents || (apfsHandle != nil && opts.APFSSnapshotDiff)) && fseventsDirtyIndex == nil),
 	})
 	arch.SelectByName = selectByNameFilter
 	arch.Select = selectFilter
@@ -1233,7 +1257,7 @@ func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, te
 		reterr := progressReporter.Error(item, err)
 		// If we receive a fatal error during the execution of the snapshot,
 		// we abort the snapshot.
-		if reterr == nil && errors.IsFatal(err) {
+		if reterr == nil && (opts.APFSIndexed || errors.IsFatal(err)) {
 			reterr = err
 		}
 		return reterr
@@ -1270,7 +1294,13 @@ func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, te
 	if !gopts.JSON {
 		printer.V("start backup on %v", ui.QuoteSlice(targets))
 	}
-	_, id, summary, err := arch.Snapshot(ctx, targets, snapshotOpts)
+	var id restic.ID
+	var summary *archiver.Summary
+	if indexed != nil {
+		id, summary, err = indexed.run(ctx, arch, targets, snapshotOpts, apfsHandle, apfsCursorVolumeUUID)
+	} else {
+		_, id, summary, err = arch.Snapshot(ctx, targets, snapshotOpts)
+	}
 
 	// cleanly shutdown all running goroutines
 	cancel()

@@ -64,7 +64,7 @@ jobs:
           path: ${{ runner.temp }}/batch.txt
   incremental:
     needs: damage
-    if: contains(github.event.head_commit.message, '[standalone]') == false && github.repository == 'sclsj/restic' && github.ref == 'refs/heads/test/apfs-replication-coverage-20261227'
+    if: contains(github.event.head_commit.message, '[cli-only]') == false && contains(github.event.head_commit.message, '[standalone]') == false && github.repository == 'sclsj/restic' && github.ref == 'refs/heads/test/apfs-replication-coverage-20261227'
     strategy:
       fail-fast: false
       matrix:

@@ -384,6 +384,11 @@ func (arch *Archiver) saveDir(ctx context.Context, snPath string, dir string, me
 		return futureNode{}, err
 	}
 
+	if p := arch.Options.indexed; p != nil && p.policy != nil {
+		if err := p.checkMarkers(arch.FS, snPath, dir); err != nil {
+			return futureNode{}, err
+		}
+	}
 	nodes := make([]futureNode, 0, len(names))
 
 	finder := data.NewTreeFinder(previous)
@@ -573,6 +578,9 @@ func (arch *Archiver) save(ctx context.Context, snPath, target string, previous 
 	}
 	// exclude files by path before running Lstat to reduce number of lstat calls
 	if !explicit && !arch.SelectByName(abstarget) {
+		if p := arch.Options.indexed; p != nil && p.policy != nil && p.policy.Static(abstarget) {
+			return futureNode{}, true, p.watchExcluded(snPath)
+		}
 		debug.Log("%v is excluded by path", target)
 		arch.ExcludedItem(abstarget)
 		return futureNode{}, true, nil
@@ -606,6 +614,9 @@ func (arch *Archiver) save(ctx context.Context, snPath, target string, previous 
 		return filterError(filterNotExist(err))
 	}
 	if !explicit && !arch.Select(abstarget, fi, arch.FS) {
+		if p := arch.Options.indexed; p != nil && p.policy != nil && !p.blockedDirs[path.Dir(snPath)] {
+			return futureNode{}, true, p.watchExcluded(snPath)
+		}
 		debug.Log("%v is excluded", target)
 		arch.ExcludedItem(abstarget)
 		return futureNode{}, true, nil

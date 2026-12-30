@@ -3,6 +3,7 @@ package archiver
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/binary"
 	"encoding/json"
 	"errors"
@@ -22,6 +23,9 @@ import (
 // A nil parent means build the initial index alongside a normal full backup.
 // A non-nil parent always returns an UNPUBLISHED tree, even on a quiet delta.
 type indexedPass struct {
+	policy *IndexedPolicy
+	blockedDirs map[string]bool
+	checkedForks map[string][32]byte
 	tx *bolt.Tx
 	ranges *indexedRanges
 	delta *apfs.ReplicationChanges
@@ -49,10 +53,14 @@ func indexedName(root, name string) bool {
 }
 
 func prepareIndexed(ctx context.Context, tx *bolt.Tx, root string, parent *data.Snapshot, delta *apfs.ReplicationChanges) (*indexedPass, error) {
-	if tx == nil || !tx.Writable() || path.Dir(root) != "/" || root == "/" || path.Clean(root) != root {
+	return prepareWithPolicy(ctx, tx, root, parent, delta, nil)
+}
+
+func prepareWithPolicy(ctx context.Context, tx *bolt.Tx, root string, parent *data.Snapshot, delta *apfs.ReplicationChanges, policy *IndexedPolicy) (*indexedPass, error) {
+	if tx == nil || !tx.Writable() || !path.IsAbs(root) || (policy == nil && path.Dir(root) != "/") || root == "/" || path.Clean(root) != root {
 		return nil, errors.New("invalid index context")
 	}
-	p := &indexedPass{tx: tx, delta: delta, root: root, parent: parent, marked: map[string]bool{root: true}}
+	p := &indexedPass{policy: policy, blockedDirs: make(map[string]bool), checkedForks: make(map[string][32]byte), tx: tx, delta: delta, root: root, parent: parent, marked: map[string]bool{root: true}}
 	for _, b := range [][]byte{postingsBucket, watchesBucket, indexState} {
 		if parent == nil {
 			if _, err := tx.CreateBucket(b); err != nil {
@@ -119,11 +127,17 @@ func prepareIndexed(ctx context.Context, tx *bolt.Tx, root string, parent *data.
 		return nil, err
 	}
 	err = tx.Bucket(watchesBucket).ForEach(func(k, v []byte) error {
-		if !bytes.Equal(v, []byte{1}) {
+		name := string(k)
+		if !indexedName(root, name) || !validWatch(v) {
 			return errors.New("invalid watch")
 		}
 		p.watches++
-		return mark(string(k))
+		if len(v) == forkReceiptSize && !p.marked[name] && policy != nil && policy.ForkMatches != nil &&
+			len(p.checkedForks) < 1000000 && policy.ForkMatches(name, binary.BigEndian.Uint64(v[1:9]), [32]byte(v[9:])) {
+			p.checkedForks[name] = sha256.Sum256(v)
+			return ctx.Err()
+		}
+		return mark(name)
 	})
 	if err != nil {
 		return nil, err
@@ -132,8 +146,8 @@ func prepareIndexed(ctx context.Context, tx *bolt.Tx, root string, parent *data.
 }
 
 func (p *indexedPass) begin(o Options, targets []string, s SnapshotOptions) error {
-	if p.started || s.ParentSnapshot != p.parent || len(targets) != 1 || "/"+path.Base(targets[0]) != p.root ||
-		len(s.Excludes) != 0 || s.SkipIfUnchanged || s.ValidateSource == nil || !o.ForceReadFiles || o.ResumeJournal != nil ||
+	if p.started || s.ParentSnapshot != p.parent || len(targets) != 1 || (p.policy == nil && ("/"+path.Base(targets[0]) != p.root || len(s.Excludes) != 0)) ||
+		(p.policy != nil && targets[0] != p.root) || s.SkipIfUnchanged || s.ValidateSource == nil || !o.ForceReadFiles || o.ResumeJournal != nil ||
 		o.NativeChanged != nil || o.FSEventsDirtyIndex != nil || o.ReplicationOwners != nil ||
 		(p.rebuilding && (p.delta != nil || p.ranges != nil)) ||
 		o.BootstrapParent || o.BootstrapInvalidations != nil || o.APFSCloneCache != nil {
@@ -144,7 +158,7 @@ func (p *indexedPass) begin(o Options, targets []string, s SnapshotOptions) erro
 }
 
 func (p *indexedPass) reuse(name string, n *data.Node) bool {
-	if p.rebuilding || p.parent == nil || n == nil || p.marked[name] || !indexedName(p.root, name) {
+	if p.rebuilding || p.parent == nil || n == nil || p.blockedDirs[path.Dir(name)] || p.marked[name] || !indexedName(p.root, name) {
 		return false
 	}
 	if n.Type == data.NodeTypeDir {
@@ -320,6 +334,13 @@ func (p *indexedPass) audit(ctx context.Context, r archiverRepo, previous, next 
 			}
 			n := entry.Node
 			name := prefix + "/" + n.Name
+			if p.policy != nil && strings.HasPrefix(p.root, name+"/") && n.Subtree != nil {
+				// The archiver regenerates structural ancestors on every pass.
+				if err := visit(name, parents[n.Name], *n.Subtree); err != nil {
+					return err
+				}
+				continue
+			}
 			p.audited++
 			kind := byte(1)
 			if n.Subtree != nil {
@@ -334,7 +355,14 @@ func (p *indexedPass) audit(ctx context.Context, r archiverRepo, previous, next 
 				return fmt.Errorf("missing Darwin metadata %q", name)
 			}
 			if len(n.ExtendedAttributes) > 0 || *md.Flags&0x60 != 0 {
-				if err := p.put(watchesBucket, []byte(name), []byte{1}); err != nil {
+				watch := []byte{1}
+				if p.policy != nil && n.Type == data.NodeTypeFile && *md.Flags&0x60 == 0 && len(n.ExtendedAttributes) == 1 {
+					if fork := n.GetExtendedAttribute("com.apple.ResourceFork"); len(fork) > 0 && len(fork) <= MaxIndexedFork {
+						digest := sha256.Sum256(fork)
+						watch = append(binary.BigEndian.AppendUint64([]byte{2}, n.Inode), digest[:]...)
+					}
+				}
+				if err := p.put(watchesBucket, []byte(name), watch); err != nil {
 					return err
 				}
 			}

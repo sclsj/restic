@@ -1,6 +1,7 @@
 package archiver
 
 import (
+	"crypto/sha256"
 	"bytes"
 	"context"
 	"encoding/binary"
@@ -79,7 +80,8 @@ func (p *indexedPass) checkIndexedPlan(ctx context.Context) error {
 	}
 	seen := 0
 	if err := watches.ForEach(func(k, v []byte) error {
-		if !bytes.Equal(v, []byte{1}) || !p.marked[string(k)] {
+		digest, checked := p.checkedForks[string(k)]
+		if !validWatch(v) || (!p.marked[string(k)] && (!checked || len(v) != forkReceiptSize || digest != sha256.Sum256(v))) {
 			return errors.New("uncovered indexed watch")
 		}
 		seen++
