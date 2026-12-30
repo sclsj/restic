@@ -53,7 +53,7 @@ jobs:
       fail-fast: false
       matrix:
         os: ${{ fromJSON(contains(github.event.head_commit.message, '[only-26]') && '["macos-26"]' || '["macos-15","macos-26"]') }}
-        scenario: ${{ fromJSON(contains(github.event.head_commit.message, '[lifecycle]') && '["lifecycle"]' || contains(github.event.head_commit.message, '[qualify]') && '["mutations","policy","recovery","forks","lifecycle"]' || contains(github.event.head_commit.message, '[mutations]') && '["mutations"]' || contains(github.event.head_commit.message, '[width]') && '["width"]' || contains(github.event.head_commit.message, '[pilot]') && '["policy"]' || contains(github.event.head_commit.message, '[forks]') && '["forks"]' || '["policy","recovery","forks"]') }}
+        scenario: ${{ fromJSON(contains(github.event.head_commit.message, '[data-pilot]') && '["data-users"]' || contains(github.event.head_commit.message, '[data-root]') && '["data-root"]' || contains(github.event.head_commit.message, '[data]') && '["data-users","data-root","data-private"]' || contains(github.event.head_commit.message, '[lifecycle]') && '["lifecycle"]' || contains(github.event.head_commit.message, '[qualify]') && '["mutations","policy","recovery","forks","lifecycle"]' || contains(github.event.head_commit.message, '[mutations]') && '["mutations"]' || contains(github.event.head_commit.message, '[width]') && '["width"]' || contains(github.event.head_commit.message, '[pilot]') && '["policy"]' || contains(github.event.head_commit.message, '[forks]') && '["forks"]' || '["policy","recovery","forks"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 360
     env:

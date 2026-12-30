@@ -15,18 +15,36 @@ import sys
 import time
 
 work, case = Path(sys.argv[1]), sys.argv[2]
-volume = Path("/Volumes/DeltaLabSource")
+data = case in ("data-users","data-private","data-root")
+volume = Path("/System/Volumes/Data" if data else "/Volumes/DeltaLabSource")
 assert __debug__ and os.environ["GITHUB_ACTIONS"] == "true" and os.geteuid() == 0
 assert work.parent == Path("/private/tmp") and work.name.startswith("idx-cli.")
 info = plistlib.loads(subprocess.check_output(["diskutil", "info", "-plist", volume]))
 assert volume.is_mount() and info["VolumeUUID"] == os.environ["HOSTED_VOLUME"]
-assert info["MountPoint"] == str(volume) and volume.stat().st_dev != work.stat().st_dev
+assert info["MountPoint"] == str(volume) and (volume.stat().st_dev == work.stat().st_dev) == data
 darwin = runpy.run_path(str(Path(__file__).resolve().parents[2]/"check-darwin-metadata.py"))
 os.chdir(work)
-src = volume/"src"
-if case != "mutations":
+src = target = volume/"src"
+cache = work/"cache"
+relative = Path("src")
+if data:
+    import tempfile
+    parent = "/private/tmp" if case == "data-private" else "/Users/Shared"
+    alias = Path(tempfile.mkdtemp(prefix="ResticLab",dir=parent))
+    relative = alias.relative_to("/")
+    physical = volume/relative
+    assert os.path.samefile(physical,alias) and os.stat(alias).st_dev == volume.stat().st_dev
+    src = physical if case == "data-root" else alias
+    target = volume if case == "data-root" else src
+    other = alias if src == physical else physical
+    cache = alias/".cache/restic-state"
+    cache.mkdir(parents=True)
+    (alias/".cache/keep").write_bytes(b"selected sibling")
+    print("DATA",case,"physical and logical identities matched",target)
+elif case != "mutations":
     src.mkdir()
-(work/"cache").mkdir()
+if not data:
+    cache.mkdir()
 (work/"frozen").mkdir()
 TM = "com.apple.metadata:com_apple_backup_excludeItem"
 FORK = "com.apple.ResourceFork"
@@ -37,6 +55,27 @@ args = ["backup", "--use-fs-snapshot", "--one-file-system", "--resume=false",
         "--no-scan", "--storage-profile", "none", "--apfs-snapshot-volume", str(volume),
         "--apfs-clone-dedupe=false", "--exclude-file", str(policy), "--exclude-caches",
         "--exclude-if-present", ".marker:SKIP", "--exclude-larger-than", "64k"]
+if data:
+    args[args.index("none")] = "box"
+    args += ["--exclude-tm-excluded=true","--exclude-cloud-files=true","--apfs-sparse=true",
+             "--use-fsevents=false","--apfs-snapshot-diff=false","--compression","auto"]
+    for base in (alias,physical):
+        args += ["--exclude",str(base/".cache/restic-*")]
+    if case == "data-root":
+        # Only the exact child in each component is admitted. Reject
+        # shorter, divergent and longer names, including new siblings.
+        parent = volume
+        for part in relative.parts:
+            assert re.fullmatch("[A-Za-z0-9_]+",part)
+            for i,char in enumerate(part):
+                if i:
+                    args += ["--exclude",str(parent/part[:i])]
+                args += ["--exclude",str(parent/(part[:i]+"[^"+char+"]*"))]
+            args += ["--exclude",str(parent/(part+"?*"))]
+            parent /= part
+        for name in ["Volumes","home","private/var/vm","private/var/run","private/var/tmp",
+                     "private/tmp",".TemporaryItems","Users/*/Library/Caches","private/var/root/Library/Caches"]:
+            args += ["--exclude",str(volume/name)]
 if case == "mutations":
     args = args[:args.index("--exclude-file")] + ["--exclude-tm-excluded=false"]
 counter = 0
@@ -73,7 +112,7 @@ def read_attrs(p):
     return out
 
 def run(*argv, repo="repo", env=None, code=0, silent=False):
-    cmd = [work/("instrumented" if env else "restic"), "--cache-dir", work/"cache", "-r", work/repo, *argv]
+    cmd = [work/("instrumented" if env else "restic"), "--cache-dir", cache, "-r", work/repo, *argv]
     proc = subprocess.run(cmd, env=dict(os.environ, **(env or {})), stdout=subprocess.PIPE,
                           stderr=subprocess.STDOUT, text=True)
     if not silent or proc.returncode != code:
@@ -82,7 +121,7 @@ def run(*argv, repo="repo", env=None, code=0, silent=False):
     return proc.stdout
 
 def state():
-    paths = list((work/"cache").glob("restic-indexed-*"))
+    paths = list(cache.glob("restic-indexed-*"))
     assert len(paths) == 1, paths
     return paths[0]
 
@@ -90,7 +129,7 @@ def backup(mode, env=None, code=0):
     if not env or "LAB_USE_SNAPSHOT" not in env:
         time.sleep(2)
     start = time.monotonic()
-    out = run(*args, "--apfs-indexed-replication", src, env=env, code=code)
+    out = run(*args, "--apfs-indexed-replication", target, env=env, code=code)
     print("ELAPSED", case, mode, time.monotonic()-start)
     if "--json" in args:
         messages = [json.loads(line) for line in out.splitlines() if line.strip()]
@@ -121,6 +160,8 @@ def compare(frozen, restored):
         rel = p.relative_to(frozen)
         if case == "mutations":
             expected.add(rel)
+            continue
+        if data and rel.parts[:2] == (".cache","restic-state"):
             continue
         if rel.parent not in expected or p.name in negatives or TM in read_attrs(p):
             continue
@@ -165,7 +206,7 @@ def verify(result):
     (ident, tree, name, uuid), _ = result
     counter += 1
     pin = dict(LAB_USE_SNAPSHOT=name, LAB_USE_UUID=uuid)
-    control = run(*args, "--force", src, repo="forced", env=pin)
+    control = run(*args, "--force", target, repo="forced", env=pin)
     prefix = re.search(r"snapshot ([0-9a-f]+) saved",control).group(1)
     forced, = [s["id"] for s in json.loads(run("snapshots","--json",repo="forced",silent=True))
                if s["id"].startswith(prefix)]
@@ -187,7 +228,12 @@ def verify(result):
         for repo, snap in [("repo",ident),("forced",forced)]:
             out = work/f"restore-{repo}-{counter}"
             run("restore",snap,"--target",out,"--verify",repo=repo,silent=True)
-            count = compare(frozen/"src",out/str(src)[1:])
+            if case == "data-root":
+                cur = out/str(volume)[1:]
+                for component in relative.parts:
+                    assert [node.name for node in cur.iterdir()] == [component]
+                    cur /= component
+            count = compare(frozen/relative,out/str(src)[1:])
             print("VERIFIED",case,counter,repo,"entries",count,"tree",tree,"uuid",uuid)
     finally:
         subprocess.run(["/sbin/umount",frozen],check=True)
@@ -230,7 +276,21 @@ set_attr(src/"acl","org.restic.test",b"attribute")
 (src/"flags").write_bytes(b"visible")
 os.chflags(src/"flags",stat.UF_HIDDEN)
 darwin["seed_times"](src/"stable/keep")
-if case == "policy":
+if data:
+    import mmap
+    (src/"dirty").mkdir()
+    (src/"dirty/mapped").write_bytes(b"M"*8192)
+    with (src/"dirty/mapped").open("r+b") as fd:
+        mapping = mmap.mmap(fd.fileno(),0,trackfd=False)
+    (src/"dirty/link").hardlink_to(src/"acl")
+    (src/"cachetag").mkdir()
+    (src/"cachetag/CACHEDIR.TAG").write_bytes(tag)
+    (src/"cachetag/file").write_bytes(b"protected")
+    (src/"omit").mkdir()
+    (src/"omit/file").write_bytes(b"revealed later")
+    set_attr(src/"omit",TM,b"excluded")
+    set_attr(src/"dirty/mapped",FORK,b"A"*8192)
+elif case == "policy":
     for directory in ["tag","hidden","size","tm","other"]:
         (src/directory).mkdir()
         (src/directory/"keep").write_bytes(b"kept")
@@ -251,7 +311,24 @@ run("init")
 shutil.copytree("repo","forced")
 seed_result = backup("seed")
 verify(seed_result)
-if case == "lifecycle":
+if data:
+    mapping[1024:1028] = b"MMAP"
+    mapping.flush()
+    (other/"dirty/link").write_bytes(b"changed via opposite namespace")
+    remove_attr(other/"omit",TM)
+    (other/"cachetag/CACHEDIR.TAG").unlink()
+    (other/"cachetag").rename(other/"moved")
+    verify(backup("selective"))
+    mapping.close()
+    (other/"alias").unlink()
+    (other/"alias").write_bytes(b"replacement")
+    set_attr(other/"dirty/mapped",FORK,b"B"*8192)
+    set_attr(other/"omit",TM,b"excluded")
+    verify(backup("selective"))
+    quiet = backup("selective")
+    verify(quiet)
+    assert re.search(r"reused_dirs=[1-9]",quiet[1]),quiet[1]
+elif case == "lifecycle":
     # Retire only the exact new backing snapshot on the isolated volume.
     _, _, name, uid = seed_result[0]
     def inventory():

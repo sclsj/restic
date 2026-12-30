@@ -39,6 +39,7 @@ type indexedCLI struct {
 	scope, host, root, volumePath string
 	checkMounts                   func() error
 	checkTM                       archiver.RejectByNameFunc
+	excludeTM, excludeCloud       bool
 	log                           func(string, ...any)
 	filterErr                     error
 }
@@ -46,23 +47,24 @@ type indexedCLI struct {
 func checkIndexedOptions(o BackupOptions, args []string) error {
 	if indexedPlatform == nil || !o.UseFsSnapshot || !o.ExcludeOtherFS || o.Resume || o.ResumeJournalPath != "" ||
 		o.RequireResume || o.WithAtime || o.IgnoreCtime || o.IgnoreInode || o.DryRun || o.SkipIfUnchanged ||
-		o.Stdin || o.StdinCommand || o.ExcludeCloudFiles || o.APFSNativeDiff || o.APFSReplicationDiff ||
+		o.Stdin || o.StdinCommand || o.APFSNativeDiff || o.APFSReplicationDiff ||
 		o.UseFSEvents || o.FSEventsBootstrap || o.FSEventsBootstrapWAL != "" || o.APFSSnapshotDiff ||
 		len(o.FilesFrom)+len(o.FilesFromVerbatim)+len(o.FilesFromRaw) != 0 || len(args) != 1 ||
-		!strings.HasPrefix(o.APFSSnapshotVolume, "/Volumes/") || filepath.Clean(o.APFSSnapshotVolume) != o.APFSSnapshotVolume ||
-		!strings.HasPrefix(args[0], o.APFSSnapshotVolume+"/") || filepath.Clean(args[0]) != args[0] {
-		return errors.New("--apfs-indexed-replication needs a supported Mac, one absolute directory beneath a dedicated /Volumes mount, --use-fs-snapshot --one-file-system --resume=false and no conflicting strategies")
+		!indexedTarget(o.APFSSnapshotVolume, args[0]) {
+		return errors.New("--apfs-indexed-replication needs a supported Mac, one canonical Data, /Users, /private or dedicated APFS directory, --use-fs-snapshot --one-file-system --resume=false and no conflicting strategies")
 	}
 	return nil
 }
 
-func openIndexedCLI(r *repository.Repository, opts BackupOptions, targets []string, log func(string, ...any)) (*indexedCLI, error) {
+func openIndexedCLI(r *repository.Repository, opts BackupOptions, targets []string, static archiver.SelectByNameFunc, log func(string, ...any)) (*indexedCLI, error) {
 	if r.Cache() == nil || opts.Host == "" || indexedPlatform == nil {
 		return nil, errors.New("indexed replication requires persistent private cache and host identity")
 	}
 	key := computeBackupSelectionFingerprint(opts, canonicalizeFSEventsTargets(targets), targets...)
 	s := &indexedCLI{repo: r, root: targets[0], volumePath: opts.APFSSnapshotVolume, host: opts.Host, log: log,
 		scope: "indexed-cli-v1:" + opts.Host + ":" + key}
+	s.policy.Static = static
+	s.excludeTM, s.excludeCloud = opts.ExcludeTMExcluded, opts.ExcludeCloudFiles
 	s.policy.Markers = append([]string(nil), opts.ExcludeIfPresent...)
 	if opts.ExcludeCaches {
 		s.policy.Markers = append(s.policy.Markers, "CACHEDIR.TAG:Signature: 8a477f597d28d172789f06886806bc55")

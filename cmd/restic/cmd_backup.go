@@ -184,7 +184,7 @@ func (opts *BackupOptions) AddFlags(f *pflag.FlagSet) {
 		f.BoolVar(&opts.FSEventsAutoStart, "fsevents-autostart", true, "automatically start a detached restic fseventsd background daemon if not running when --use-fsevents is enabled")
 		f.BoolVar(&opts.APFSSparse, "apfs-sparse", true, "skip APFS sparse zero holes via SEEK_DATA/SEEK_HOLE without hashing or uploading zeros")
 		f.BoolVar(&opts.APFSCloneDedupe, "apfs-clone-dedupe", true, "reuse chunk IDs for APFS clone extents after logical SHA-256 verification")
-		f.BoolVar(&opts.APFSIndexed, "apfs-indexed-replication", false, "independent indexed APFS backup (ARM64 builds 24H241/25G342 only, dedicated /Volumes mount, --resume=false, private API reads volume-wide changes)")
+		f.BoolVar(&opts.APFSIndexed, "apfs-indexed-replication", false, "independent indexed APFS backup (ARM64 builds 24H241/25G342 only, dedicated mount or Data with explicit mount/cache exclusions, --resume=false, private API reads volume-wide changes)")
 		f.BoolVar(&opts.APFSReplicationDiff, "apfs-replication-diff", false, "experimental APFS stream checks during a guarded full walk, optionally with --apfs-native-diff (private, reads volume-wide changes)")
 		f.BoolVar(&opts.APFSNativeDiff, "apfs-native-diff", false, "use experimental native APFS change IDs during a full directory walk on supported macOS builds")
 		f.BoolVar(&opts.APFSSnapshotDiff,"apfs-snapshot-diff",false,"compare prior and current APFS snapshots locally when event history cannot certify changes; cache authenticated repository trees locally")
@@ -710,7 +710,7 @@ func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, te
 				printer.E(format, args...)
 			}
 		}
-		indexed, err = openIndexedCLI(repo, opts, targets, reportIndexed)
+		indexed, err = openIndexedCLI(repo, opts, targets, archiver.CombineRejectByNames(rejectByNameFuncs), reportIndexed)
 		if err != nil {
 			return err
 		}
@@ -1194,9 +1194,8 @@ func runBackup(ctx context.Context, opts BackupOptions, gopts global.Options, te
 	// rejectFuncs collect functions that can reject items from the backup based on path and file info
 	filterWarning := printer.E
 	if indexed != nil {
-		indexed.policy.Static = archiver.CombineRejectByNames(rejectByNameFuncs)
 		filterWarning = indexed.markerWarning
-		if opts.ExcludeTMExcluded {
+		if opts.ExcludeTMExcluded || opts.ExcludeCloudFiles {
 			rejectByNameFuncs = append(rejectByNameFuncs, indexed.checkTM)
 		}
 	}

@@ -46,6 +46,16 @@ replace("indexed_backup_darwin.go","s.policy.ForkMatches = s.sameFrozenFork",'''
     ''')
 PY
 go build -o "$work/instrumented" ./cmd/restic
+if [[ "$SCENARIO" == data-* ]]; then
+  volume=/System/Volumes/Data
+  uuid=$(diskutil info -plist "$volume" | plutil -extract VolumeUUID raw -)
+  [[ "$uuid" =~ ^[a-fA-F0-9-]{36}$ ]]
+  sudo -n launchctl enable system/com.apple.backupd
+  sudo -n launchctl print system/com.apple.backupd >/dev/null || sudo -n launchctl bootstrap system /System/Library/LaunchDaemons/com.apple.backupd.plist
+  sudo -n launchctl kickstart system/com.apple.backupd
+  sudo -n env RESTIC_EPHEMERAL_MAC=1 RESTIC_PASSWORD=synthetic HOSTED_VOLUME="$uuid" GITHUB_ACTIONS=true GOMEMLIMIT=3GiB GOMAXPROCS=4 "$(command -v python3)" -u packaging/macos/replication/cli/process.py "$work" "$SCENARIO"
+  exit 0
+fi
 volume=/Volumes/DeltaLabSource
 test ! -e "$volume" && test ! -L "$volume" || exit 1
 container=$(diskutil info -plist /System/Volumes/Data | plutil -extract APFSContainerReference raw -)
