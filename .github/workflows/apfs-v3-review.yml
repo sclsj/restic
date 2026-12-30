@@ -1,0 +1,198 @@
+name: Stable 3 indexed APFS release review
+on:
+  push:
+    branches: [test/apfs-replication-coverage-20261227]
+    paths:
+      - .github/workflows/apfs-v3-review.yml
+      - 'packaging/macos/replication/v3/**'
+permissions:
+  contents: read
+env:
+  BASE: 93aaf3088e1984797d4bf9e8ee6331d33bd308b5
+  SOURCE: 8d07e9444f2ada91c795afad33121f9f1b61fd16
+  MACOSX_DEPLOYMENT_TARGET: "12.0"
+  CGO_ENABLED: "1"
+  RESTIC_TEST_FUSE: "false"
+jobs:
+  build:
+    if: github.repository == 'sclsj/restic' && github.ref == 'refs/heads/test/apfs-replication-coverage-20261227'
+    runs-on: macos-15
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Rebuild Stable 2 and apply only the candidate code and tests
+        run: |
+          set -euo pipefail
+          test "$RUNNER_ENVIRONMENT/$RUNNER_ARCH" = github-hosted/ARM64
+          git merge-base --is-ancestor "$BASE" "$SOURCE"
+          git merge-base --is-ancestor "$SOURCE" HEAD
+          git diff --exit-code "$SOURCE" HEAD -- cmd internal go.mod go.sum
+          mkdir package
+          git diff --full-index --binary "$BASE" "$SOURCE" -- cmd internal go.mod go.sum >package/indexed-apfs.patch
+          git diff --stat "$BASE" "$SOURCE" -- cmd internal go.mod go.sum >package/changes.txt
+          printf 'base=%s\nsource=%s\nworkflow=%s\n' "$BASE" "$SOURCE" "$GITHUB_SHA" >package/revisions.txt
+          git worktree add --detach "$RUNNER_TEMP/source" "$BASE"
+          cd "$RUNNER_TEMP/source"
+          go build -trimpath -o "$GITHUB_WORKSPACE/package/stable2" ./cmd/restic
+          git apply --index "$GITHUB_WORKSPACE/package/indexed-apfs.patch"
+          git diff --cached --exit-code "$SOURCE" -- cmd internal go.mod go.sum
+          GOFLAGS=-buildvcs=false bash packaging/macos/build-macos12.sh
+          cp dist-macos12/restic-macos "$GITHUB_WORKSPACE/package/"
+      - name: Verify both slices and signoff inputs
+        run: |
+          set -euo pipefail
+          cd package
+          codesign --verify --strict --all-architectures --verbose=2 restic-macos
+          lipo -verify_arch arm64 x86_64 restic-macos
+          for arch in arm64 x86_64; do
+            xcrun vtool -arch "$arch" -show-build restic-macos | tee "load-$arch.txt"
+            grep -Eq 'minos +12\.0(\.0)?$' "load-$arch.txt"
+          done
+          ./restic-macos backup --help >help.txt
+          for flag in apfs-indexed-replication apfs-native-diff apfs-replication-diff resume use-fsevents; do
+            grep -- "--$flag" help.txt
+          done
+          cp ../docs/{indexed-apfs-backup,apfs-indexed-data,apfs-indexed-qualification}.md .
+          zip -q restic-macos12-v3-review.zip restic-macos
+          shasum -a 256 restic-macos restic-macos12-v3-review.zip indexed-apfs.patch stable2 >checksums
+          cat checksums
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: review-inputs
+          path: package/
+  smoke:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-15, macos-26]
+    timeout-minutes: 360
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.BASE }}
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: review-inputs
+          path: package
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Clean application, package tests, race checks, ordinary CLI
+        run: |
+          set -euo pipefail
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$(git rev-parse HEAD)" = "$BASE"
+          (cd package && shasum -a 256 -c checksums)
+          git apply --index package/indexed-apfs.patch
+          {
+            if [[ "$RUNNER_OS" = macOS ]]; then
+              sw_vers
+              unzip -q -o package/restic-macos12-v3-review.zip
+              cmp restic-macos package/restic-macos
+              bash packaging/macos/test-local-cli.sh "$PWD/restic-macos"
+            fi
+            go test -count=1 -timeout 6h ./cmd/restic ./internal/apfs ./internal/archiver ./internal/restorer ./internal/fsevents ./internal/repository
+            go test -race -count=1 -timeout 6h -run 'Test(Indexed|Replication|NativeOptions|NativeBaseline|SourceLossBlocksPublication|RepositoryCommitBoundaryFailures)' ./cmd/restic ./internal/apfs ./internal/archiver ./internal/repository
+          } 2>&1 | tee "$RUNNER_TEMP/clean.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: clean-${{ matrix.os }}
+          path: ${{ runner.temp }}/clean.log
+  process:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-26]
+        scenario: [mutations, recovery, lifecycle, policy, forks, data-transition]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 360
+    env:
+      SCENARIO: ${{ matrix.scenario }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: review-inputs
+          path: package
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - uses: actions/checkout@v4
+        if: matrix.scenario == 'mutations'
+        with:
+          ref: 7c7a0a6adc796738d3608e971a39f3c2ff2c8358
+          path: regression-fixture
+          persist-credentials: false
+          sparse-checkout: |
+            packaging/macos/mapping-probe.c
+            packaging/macos/profiles/mutations.py
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Install local rclone for the migration case
+        if: matrix.scenario == 'data-transition'
+        run: command -v rclone || brew install rclone
+      - name: Test the extracted binary, compare published snapshots and restore
+        run: |
+          set -euo pipefail
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          (cd package && shasum -a 256 -c checksums && unzip -qo restic-macos12-v3-review.zip && shasum -a 256 -c checksums)
+          python3 packaging/macos/replication/v3/prepare.py
+          bash packaging/macos/replication/cli/run.sh 2>&1 | tee "$RUNNER_TEMP/process.log"
+          grep -q "^COMPLETE $SCENARIO " "$RUNNER_TEMP/process.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: indexed-process-${{ matrix.os }}-${{ matrix.scenario }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/process.log
+  evidence:
+    needs: [build, smoke, process]
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: review-inputs
+          path: package
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: indexed-process-*
+          path: evidence
+      - name: Bind all publications and paired restores to one executable
+        run: |
+          set -euo pipefail
+          (cd package && sha256sum -c checksums)
+          digest=$(sha256sum package/restic-macos | cut -d' ' -f1)
+          python3 packaging/macos/replication/v3/verify.py evidence "$digest" | tee package/receipts.txt
+          grep '^QUALIFIED 50 ' package/receipts.txt
+          cd package
+          sha256sum restic-macos restic-macos12-v3-review.zip indexed-apfs.patch receipts.txt >SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: v3-review-verified
+          path: |
+            package/*.zip
+            package/*.patch
+            package/*.md
+            package/*.txt
+            package/SHA256SUMS
