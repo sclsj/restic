@@ -66,10 +66,21 @@ jobs:
           path: ${{ runner.temp }}/through-A.log
           if-no-files-found: error
           retention-days: 14
-      - name: Verify through C
+      - name: Verify through B
         run: |
           set -euo pipefail
           touch "$RUNNER_TEMP/release-A"
+          bash candidate/packaging/macos/replication/checkpoint.sh B
+      - uses: actions/upload-artifact@v4
+        with:
+          name: chain-${{ matrix.os }}-B-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/through-B.log
+          if-no-files-found: error
+          retention-days: 14
+      - name: Verify through C
+        run: |
+          set -euo pipefail
+          touch "$RUNNER_TEMP/release-B"
           bash candidate/packaging/macos/replication/checkpoint.sh C
       - uses: actions/upload-artifact@v4
         with:
@@ -121,10 +132,32 @@ jobs:
           path: ${{ runner.temp }}/through-G.log
           if-no-files-found: error
           retention-days: 14
-      - name: Verify through J
+      - name: Verify through H
         run: |
           set -euo pipefail
           touch "$RUNNER_TEMP/release-G"
+          bash candidate/packaging/macos/replication/checkpoint.sh H
+      - uses: actions/upload-artifact@v4
+        with:
+          name: chain-${{ matrix.os }}-H-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/through-H.log
+          if-no-files-found: error
+          retention-days: 14
+      - name: Verify through I
+        run: |
+          set -euo pipefail
+          touch "$RUNNER_TEMP/release-H"
+          bash candidate/packaging/macos/replication/checkpoint.sh I
+      - uses: actions/upload-artifact@v4
+        with:
+          name: chain-${{ matrix.os }}-I-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/through-I.log
+          if-no-files-found: error
+          retention-days: 14
+      - name: Verify through J
+        run: |
+          set -euo pipefail
+          touch "$RUNNER_TEMP/release-I"
           bash candidate/packaging/macos/replication/checkpoint.sh J
       - uses: actions/upload-artifact@v4
         with:
@@ -132,10 +165,32 @@ jobs:
           path: ${{ runner.temp }}/through-J.log
           if-no-files-found: error
           retention-days: 14
-      - name: Verify through M
+      - name: Verify through K
         run: |
           set -euo pipefail
           touch "$RUNNER_TEMP/release-J"
+          bash candidate/packaging/macos/replication/checkpoint.sh K
+      - uses: actions/upload-artifact@v4
+        with:
+          name: chain-${{ matrix.os }}-K-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/through-K.log
+          if-no-files-found: error
+          retention-days: 14
+      - name: Verify through L
+        run: |
+          set -euo pipefail
+          touch "$RUNNER_TEMP/release-K"
+          bash candidate/packaging/macos/replication/checkpoint.sh L
+      - uses: actions/upload-artifact@v4
+        with:
+          name: chain-${{ matrix.os }}-L-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/through-L.log
+          if-no-files-found: error
+          retention-days: 14
+      - name: Verify through M
+        run: |
+          set -euo pipefail
+          touch "$RUNNER_TEMP/release-L"
           bash candidate/packaging/macos/replication/checkpoint.sh M
       - uses: actions/upload-artifact@v4
         with:
@@ -143,10 +198,65 @@ jobs:
           path: ${{ runner.temp }}/through-M.log
           if-no-files-found: error
           retention-days: 14
-      - name: Verify through S
+      - name: Verify through N
         run: |
           set -euo pipefail
           touch "$RUNNER_TEMP/release-M"
+          bash candidate/packaging/macos/replication/checkpoint.sh N
+      - uses: actions/upload-artifact@v4
+        with:
+          name: chain-${{ matrix.os }}-N-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/through-N.log
+          if-no-files-found: error
+          retention-days: 14
+      - name: Verify through O
+        run: |
+          set -euo pipefail
+          touch "$RUNNER_TEMP/release-N"
+          bash candidate/packaging/macos/replication/checkpoint.sh O
+      - uses: actions/upload-artifact@v4
+        with:
+          name: chain-${{ matrix.os }}-O-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/through-O.log
+          if-no-files-found: error
+          retention-days: 14
+      - name: Verify through P
+        run: |
+          set -euo pipefail
+          touch "$RUNNER_TEMP/release-O"
+          bash candidate/packaging/macos/replication/checkpoint.sh P
+      - uses: actions/upload-artifact@v4
+        with:
+          name: chain-${{ matrix.os }}-P-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/through-P.log
+          if-no-files-found: error
+          retention-days: 14
+      - name: Verify through Q
+        run: |
+          set -euo pipefail
+          touch "$RUNNER_TEMP/release-P"
+          bash candidate/packaging/macos/replication/checkpoint.sh Q
+      - uses: actions/upload-artifact@v4
+        with:
+          name: chain-${{ matrix.os }}-Q-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/through-Q.log
+          if-no-files-found: error
+          retention-days: 14
+      - name: Verify through R
+        run: |
+          set -euo pipefail
+          touch "$RUNNER_TEMP/release-Q"
+          bash candidate/packaging/macos/replication/checkpoint.sh R
+      - uses: actions/upload-artifact@v4
+        with:
+          name: chain-${{ matrix.os }}-R-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/through-R.log
+          if-no-files-found: error
+          retention-days: 14
+      - name: Verify through S
+        run: |
+          set -euo pipefail
+          touch "$RUNNER_TEMP/release-R"
           bash candidate/packaging/macos/replication/checkpoint.sh S
       - uses: actions/upload-artifact@v4
         with:
@@ -154,10 +264,65 @@ jobs:
           path: ${{ runner.temp }}/through-S.log
           if-no-files-found: error
           retention-days: 14
-      - name: Verify through Y
+      - name: Verify through T
         run: |
           set -euo pipefail
           touch "$RUNNER_TEMP/release-S"
+          bash candidate/packaging/macos/replication/checkpoint.sh T
+      - uses: actions/upload-artifact@v4
+        with:
+          name: chain-${{ matrix.os }}-T-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/through-T.log
+          if-no-files-found: error
+          retention-days: 14
+      - name: Verify through U
+        run: |
+          set -euo pipefail
+          touch "$RUNNER_TEMP/release-T"
+          bash candidate/packaging/macos/replication/checkpoint.sh U
+      - uses: actions/upload-artifact@v4
+        with:
+          name: chain-${{ matrix.os }}-U-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/through-U.log
+          if-no-files-found: error
+          retention-days: 14
+      - name: Verify through V
+        run: |
+          set -euo pipefail
+          touch "$RUNNER_TEMP/release-U"
+          bash candidate/packaging/macos/replication/checkpoint.sh V
+      - uses: actions/upload-artifact@v4
+        with:
+          name: chain-${{ matrix.os }}-V-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/through-V.log
+          if-no-files-found: error
+          retention-days: 14
+      - name: Verify through W
+        run: |
+          set -euo pipefail
+          touch "$RUNNER_TEMP/release-V"
+          bash candidate/packaging/macos/replication/checkpoint.sh W
+      - uses: actions/upload-artifact@v4
+        with:
+          name: chain-${{ matrix.os }}-W-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/through-W.log
+          if-no-files-found: error
+          retention-days: 14
+      - name: Verify through X
+        run: |
+          set -euo pipefail
+          touch "$RUNNER_TEMP/release-W"
+          bash candidate/packaging/macos/replication/checkpoint.sh X
+      - uses: actions/upload-artifact@v4
+        with:
+          name: chain-${{ matrix.os }}-X-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/through-X.log
+          if-no-files-found: error
+          retention-days: 14
+      - name: Verify through Y
+        run: |
+          set -euo pipefail
+          touch "$RUNNER_TEMP/release-X"
           bash candidate/packaging/macos/replication/checkpoint.sh Y
       - uses: actions/upload-artifact@v4
         with:
@@ -174,6 +339,7 @@ jobs:
           test "$(grep -c '^INDEPENDENT .*fallback=false forced_started=false' "$log")" -eq 24
           test "$(grep -c '^ROLLBACK_OK .*same_plan=true old_complete=true' "$log")" -eq 24
           test "$(grep -c '^GENERATION .* verified_mapped_changes 5' "$log")" -eq 8
+          test "$(grep -c '^GENERATION_RELEASED ' "$log")" -eq 24
           test "$(grep -c '^UNPINNED ' "$log")" -eq 25
           test "$(grep -c '^VERIFIED_RESTORE ' "$log")" -eq 96
           test "$(grep -c '^RELEASED_RESTORE ' "$log")" -eq 96

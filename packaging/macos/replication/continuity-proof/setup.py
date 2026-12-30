@@ -4,7 +4,7 @@ import os
 assert os.environ["RUNNER_ENVIRONMENT"]=="github-hosted" and os.environ["INDEX_CASE"]=="continuity"
 lab=Path("candidate/packaging/macos/replication")
 exec((lab/"standalone/setup.py").read_text())
-change("rolling.py","if False:",'if letter in "ACDEFGJMSY":')
+change("rolling.py","if False:",'if letter in "ABCDEFGHIJKLMNOPQRSTUVWXY":')
 # Release only our readonly mounts. Leave old snapshots to hosted VM disposal.
 # No user files or unverified paths participate in the experiment.
 p=lab/"rolling.py"
@@ -28,8 +28,38 @@ change("strategy.go.txt", "workloadOK(t, cmp.Run())", r'''workloadOK(t, cmp.Run(
 	fmt.Println("RELEASED_RESTORE", mode, s.ID().String())''')
 change("checkpoint.sh", "  sleep 3", '''  if (( SECONDS >= ${next_report:-0} )); then
     echo "Awaiting checkpoint $1, elapsed ${SECONDS}s"
-    tail -4 "$log"
+    tail -9 "$log"
     df -k "$RUNNER_TEMP"
     next_report=$((SECONDS+30))
   fi
   sleep 3''')
+
+# Each growthFork registers its repository close and TempDir on the
+# supplied testing.T. A child owns just this transition. The real chain,
+# its mounts and seal store stay on the outer test for the entire run.
+go="standalone/run.go.txt"
+change(go,'  b:=mount(label)', '''  b:=mount(label)
+  var roots []string
+  if !t.Run("generation-"+label,func(t *testing.T){
+  fmt.Println("BEGIN_COMPARISON",label)''')
+change(go,'  native,nb:=growthFork(t,storage)', '''  native,nb:=growthFork(t,storage)
+  roots=[]string{fb.root,wb.root,nb.root}
+  fmt.Println("FORKED",label)''')
+change(go,'  fmt.Println("ADVANCED",label)', '''  }) { t.FailNow() }
+  if len(roots)!=3{t.Fatal("missing forks")}
+  for _,root:=range roots{
+   if _,err:=os.Lstat(root);!os.IsNotExist(err){t.Fatal("control fork survived",root,err)}
+  }
+  fmt.Println("GENERATION_RELEASED",label)
+  fmt.Println("ADVANCED",label)''')
+change(go,'finish:=func(label','finish:=func(t *testing.T,label')
+change(go,'finish("A",','finish(t,"A",')
+change(go,'finish(label,','finish(t,label,')
+change(go,'open:=func(file','open:=func(t *testing.T,file')
+change(go,':=open(filepath.',':=open(t,filepath.')
+change(go,'tx=open(filepath.','tx=open(t,filepath.')
+change(go,':=open(oldPath)',':=open(t,oldPath)')
+change("rolling.py","    after=inventory()",'''    print("CAPTURE_RETURNED",round(time.monotonic()-start,3),flush=True)
+    after=inventory()''')
+change("checkpoint.sh",'    df -k "$RUNNER_TEMP"', '''    ps -axo pid=,ppid=,stat=,rss=,etime=,comm= | grep -Ei 'archiver|tmutil|backupd|diskutil|mount_apfs|native.test|fsck_apfs|python3|Runner.Worker' || true
+    df -k "$RUNNER_TEMP"''')
