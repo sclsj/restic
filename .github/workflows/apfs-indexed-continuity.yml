@@ -175,6 +175,8 @@ jobs:
           test "$(grep -c '^ROLLBACK_OK .*same_plan=true old_complete=true' "$log")" -eq 24
           test "$(grep -c '^GENERATION .* verified_mapped_changes 5' "$log")" -eq 8
           test "$(grep -c '^UNPINNED ' "$log")" -eq 25
+          test "$(grep -c '^VERIFIED_RESTORE ' "$log")" -eq 96
+          test "$(grep -c '^RELEASED_RESTORE ' "$log")" -eq 96
       - uses: actions/upload-artifact@v4
         if: always()
         with:

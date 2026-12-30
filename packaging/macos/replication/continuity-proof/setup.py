@@ -19,3 +19,17 @@ s=s[:s.index("def retire(endpoint):")]+'''def retire(endpoint):
 p.write_text(s)
 change("checkpoint.sh","/evidence/rolling.log","/native-results/rolling.log")
 change("checkpoint.sh","steps=24 restores=48","steps=24 restores=96")
+
+# Preserve all four comparisons, but retire each successful restore's
+# private t.TempDir immediately. A failed comparator never reaches cleanup.
+change("strategy.go.txt", "workloadOK(t, cmp.Run())", r'''workloadOK(t, cmp.Run())
+	fmt.Println("VERIFIED_RESTORE", mode, s.ID().String())
+	workloadOK(t, os.RemoveAll(dir))
+	fmt.Println("RELEASED_RESTORE", mode, s.ID().String())''')
+change("checkpoint.sh", "  sleep 3", '''  if (( SECONDS >= ${next_report:-0} )); then
+    echo "Awaiting checkpoint $1, elapsed ${SECONDS}s"
+    tail -4 "$log"
+    df -k "$RUNNER_TEMP"
+    next_report=$((SECONDS+30))
+  fi
+  sleep 3''')
