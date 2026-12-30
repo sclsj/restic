@@ -50,7 +50,7 @@ jobs:
       fail-fast: false
       matrix:
         os: ${{ fromJSON(contains(github.event.head_commit.message, '[only-26]') && '["macos-26"]' || '["macos-15","macos-26"]') }}
-        scenario: ${{ fromJSON(contains(github.event.head_commit.message, '[width]') && '["width"]' || contains(github.event.head_commit.message, '[pilot]') && '["policy"]' || contains(github.event.head_commit.message, '[forks]') && '["forks"]' || '["policy","recovery","forks"]') }}
+        scenario: ${{ fromJSON(contains(github.event.head_commit.message, '[mutations]') && '["mutations"]' || contains(github.event.head_commit.message, '[width]') && '["width"]' || contains(github.event.head_commit.message, '[pilot]') && '["policy"]' || contains(github.event.head_commit.message, '[forks]') && '["forks"]' || '["policy","recovery","forks"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 360
     env:
@@ -62,6 +62,16 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
+      - uses: actions/checkout@v4
+        if: matrix.scenario == 'mutations'
+        with:
+          ref: 7c7a0a6adc796738d3608e971a39f3c2ff2c8358
+          path: regression-fixture
+          persist-credentials: false
+          sparse-checkout: |
+            packaging/macos/mapping-probe.c
+            packaging/macos/profiles/mutations.py
+          sparse-checkout-cone-mode: false
       - uses: actions/setup-python@v5
         with:
           python-version: '3.13'

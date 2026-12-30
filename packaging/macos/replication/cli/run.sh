@@ -65,4 +65,9 @@ sudo -n launchctl kickstart system/com.apple.backupd
 if sudo -n tmutil isexcluded "$volume" | grep -Fq '[Excluded]'; then
   sudo -n tmutil removeexclusion -v "$volume"
 fi
-sudo -n env RESTIC_PASSWORD=synthetic HOSTED_VOLUME="$uuid" GITHUB_ACTIONS=true "$(command -v python3)" -u packaging/macos/replication/cli/process.py "$work" "$SCENARIO"
+if [[ "$SCENARIO" = mutations ]]; then
+  fixture=regression-fixture/packaging/macos
+  cp "$fixture/profiles/mutations.py" "$work/mutations.py"
+  clang -O2 -dynamiclib -framework CoreServices -framework CoreFoundation "$fixture/mapping-probe.c" -o "$work/mapping.dylib"
+fi
+sudo -n env RESTIC_EPHEMERAL_MAC=1 RESTIC_PASSWORD=synthetic HOSTED_VOLUME="$uuid" GITHUB_ACTIONS=true "$(command -v python3)" -u packaging/macos/replication/cli/process.py "$work" "$SCENARIO"

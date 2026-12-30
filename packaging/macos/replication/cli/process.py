@@ -1,6 +1,7 @@
 """Only for the isolated, synthetic GitHub-hosted source created by run.sh."""
 import ctypes
 import fcntl
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -23,7 +24,8 @@ assert info["MountPoint"] == str(volume) and volume.stat().st_dev != work.stat()
 darwin = runpy.run_path(str(Path(__file__).resolve().parents[2]/"check-darwin-metadata.py"))
 os.chdir(work)
 src = volume/"src"
-src.mkdir()
+if case != "mutations":
+    src.mkdir()
 (work/"cache").mkdir()
 (work/"frozen").mkdir()
 TM = "com.apple.metadata:com_apple_backup_excludeItem"
@@ -35,7 +37,10 @@ args = ["backup", "--use-fs-snapshot", "--one-file-system", "--resume=false",
         "--no-scan", "--storage-profile", "none", "--apfs-snapshot-volume", str(volume),
         "--apfs-clone-dedupe=false", "--exclude-file", str(policy), "--exclude-caches",
         "--exclude-if-present", ".marker:SKIP", "--exclude-larger-than", "64k"]
+if case == "mutations":
+    args = args[:args.index("--exclude-file")] + ["--exclude-tm-excluded=false"]
 counter = 0
+prior = {}
 
 # Python's os.*xattr wrappers are Linux-only. Use Darwin's no-follow ABI
 # for both fixture creation and the independent comparison.
@@ -108,6 +113,9 @@ def compare(frozen, restored):
     negatives = policy.read_text().splitlines()
     for p in sorted(frozen.rglob("*")):
         rel = p.relative_to(frozen)
+        if case == "mutations":
+            expected.add(rel)
+            continue
         if rel.parent not in expected or p.name in negatives or TM in read_attrs(p):
             continue
         if p.is_file() and p.stat().st_size > 65536:
@@ -131,6 +139,21 @@ def compare(frozen, restored):
             assert links.setdefault(i,j) == j and back.setdefault(j,i) == i, rel
     return len(expected)
 
+def silent_writes(root):
+    current = {}
+    for path in root.rglob("*"):
+        st = path.lstat()
+        if stat.S_ISREG(st.st_mode):
+            current[str(path.relative_to(root))] = ((st.st_ino,st.st_size,st.st_mtime_ns,st.st_ctime_ns),
+                                                     hashlib.sha256(path.read_bytes()).digest())
+    changed = {p for p,(meta,content) in current.items() if p in prior and
+               prior[p][0] == meta and prior[p][1] != content}
+    print("FROZEN",counter,"metadata_equal_content_changed",len(changed))
+    if counter == 2:
+        assert len(changed) >= 26
+    prior.clear()
+    prior.update(current)
+
 def verify(result):
     global counter
     (ident, tree, name, uuid), _ = result
@@ -148,6 +171,8 @@ def verify(result):
     subprocess.run(["/sbin/mount_apfs","-s",name,"-o","ro,nobrowse",volume,frozen],check=True)
     try:
         assert os.statvfs(frozen).f_flag & os.ST_RDONLY
+        if case == "mutations":
+            silent_writes(frozen/"src")
         for repo, snap in [("repo",ident),("forced",forced)]:
             out = work/f"restore-{repo}-{counter}"
             run("restore",snap,"--target",out,"--verify",repo=repo,silent=True)
@@ -155,6 +180,32 @@ def verify(result):
             print("VERIFIED",case,counter,repo,"entries",count,"tree",tree,"uuid",uuid)
     finally:
         subprocess.run(["/sbin/umount",frozen],check=True)
+
+if case == "mutations":
+    run("init")
+    shutil.copytree("repo","forced")
+    probe = ctypes.CDLL(str(work/"mapping.dylib"))
+    fixture = runpy.run_path(str(work/"mutations.py"))
+    def freeze():
+        result = backup("seed" if not counter else "selective")
+        verify(result)
+        return result[0][3]
+    def observed(scenario,old,new):
+        assert old != new and counter == 2
+        results = json.loads((work/"cases.json").read_text())
+        applied = list(results.values()).count("applied")
+        print("MUTATIONS",scenario,"applied",applied,"attempted",len(results))
+        assert applied >= 722
+    os.chdir(volume)
+    fixture["run"]("mutation-fuzz-9127",freeze,observed,probe,work)
+    os.environ.pop("OBSERVED_PATHS",None)
+    os.chdir(work)
+    # Closing the original handles and SQLite can change WAL/SHM and
+    # dirty pages after the preceding endpoint. Check this edge as well.
+    freeze()
+    run("check","--read-data")
+    print("COMPLETE",case,counter,"pairs")
+    sys.exit(0)
 
 (src/"stable").mkdir()
 (src/"stable/keep").write_bytes(b"stable")
