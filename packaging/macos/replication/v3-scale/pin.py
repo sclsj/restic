@@ -13,7 +13,7 @@ def change(old,new):
 change("ExistingName:    resumeSnapName,", 'ExistingName:    os.Getenv("PAIR_NAME"),')
 change("ExistingUUID:    resumeSnapUUID,", 'ExistingUUID:    os.Getenv("PAIR_UUID"),')
 change("var native *nativeBackup",'''if apfsHandle == nil || apfsHandle.Name != os.Getenv("PAIR_NAME") || apfsHandle.UUID != os.Getenv("PAIR_UUID") ||
-        opts.APFSIndexed || opts.Resume || resumeSnapName != "" || opts.APFSSnapshotVolume != apfs.DefaultDataVolume {
+        opts.APFSIndexed || opts.Resume || resumeSnapName != "" || resumeSnapUUID != "" || opts.APFSSnapshotVolume != apfs.DefaultDataVolume {
         return fmt.Errorf("unbound benchmark control")
     }
     fmt.Println("PINNED_CONTROL", apfsHandle.Name, apfsHandle.UUID)
