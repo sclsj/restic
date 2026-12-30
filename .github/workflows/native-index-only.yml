@@ -1,4 +1,4 @@
-name: Watched native across six pinned transitions
+name: Isolate fifth backup stall
 on:
   push:
     branches: [test/native-index-only-20261229]
@@ -10,13 +10,16 @@ jobs:
     if: github.repository == 'sclsj/restic' && github.ref == 'refs/heads/test/native-index-only-20261229'
     strategy:
       fail-fast: false
+      max-parallel: 2
       matrix:
-        os: [macos-15, macos-26]
+        os: [macos-26]
+        variant: [late, extra, less]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 360
     env:
       MACOSX_DEPLOYMENT_TARGET: "12.0"
       INDEX_CASE: continuity
+      ISOLATE: ${{ matrix.variant }}
       CGO_ENABLED: "1"
       CANDIDATE: ${{ github.sha }}
       FIXTURES: 7c7a0a6adc796738d3608e971a39f3c2ff2c8358
@@ -51,23 +54,42 @@ jobs:
         run: |
           go build -o "$RUNNER_TEMP/stock-cli" ./cmd/restic
           "$RUNNER_TEMP/stock-cli" version
-      - name: Compare raw and watched native against frozen restores and upstream
+      - name: Start independent diagnostic worker
         run: |
           set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/native-results"
           lab=candidate/packaging/macos/replication
-          python3 "$lab/native-only/parity.py"
-          bash "$lab/rolling.sh" 2>&1 | tee "$RUNNER_TEMP/native-results/driver.txt"
+          python3 "$lab/native-only/isolate.py"
+          out="$RUNNER_TEMP/native-results"
+          mkdir -p "$out"
+          : >"$out/driver.txt"
+          (set +e; bash "$lab/rolling.sh"; echo "$?" >"$out/rc") </dev/null >"$out/driver.txt" 2>&1 &
+          echo "$!" >"$out/pid"
+      - name: Verify through B
+        run: bash candidate/packaging/macos/replication/native-only/checkpoint.sh B
+      - name: Verify through C
+        run: bash candidate/packaging/macos/replication/native-only/checkpoint.sh C
+      - name: Verify through D
+        run: bash candidate/packaging/macos/replication/native-only/checkpoint.sh D
+      - name: Verify through E
+        run: bash candidate/packaging/macos/replication/native-only/checkpoint.sh E
+      - name: Verify through F
+        run: bash candidate/packaging/macos/replication/native-only/checkpoint.sh F
+      - name: Verify through G
+        run: bash candidate/packaging/macos/replication/native-only/checkpoint.sh G
+      - name: Verify through final
+        run: bash candidate/packaging/macos/replication/native-only/checkpoint.sh final
+      - name: Verify complete driver
+        run: |
+          set -euo pipefail
           log="$RUNNER_TEMP/native-results/result.log"
           test "$(grep -c '^UPSTREAM ' "$log")" -eq 7
           test "$(grep -c '^DIFF ' "$log")" -eq 6
           test "$(grep -c '^LINK_POLICY ' "$log")" -eq 6
-          test "$(grep -c '^RELEASE_ONLY ' "$log")" -eq 7
-          grep -E '^(DUMP |LINK_POLICY |SHAPE |DIFF |GAP |WATCHED_GAP |LEGACY_GAP |UPSTREAM |STOCK_FORK |NAMESPACE )' "$log" >> "$GITHUB_STEP_SUMMARY"
+          grep -E '^(BEFORE_FREEZE |DIFF |BARRIER |UPSTREAM |CHAIN )' "$log" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: native-parity-${{ matrix.os }}-${{ github.run_attempt }}
+          name: isolate-${{ matrix.variant }}-${{ matrix.os }}-${{ github.run_attempt }}
           path: |
             ${{ runner.temp }}/native-results/*.txt
             ${{ runner.temp }}/native-results/*.log

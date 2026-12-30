@@ -1,0 +1,56 @@
+"""Apply one controlled change to the hosted six-transition experiment."""
+import os, runpy
+from pathlib import Path
+
+lab=Path("candidate/packaging/macos/replication")
+runpy.run_path(str(lab/"native-only/parity.py"))
+case=os.environ["ISOLATE"]
+assert case in ("late","extra","less","early","release")
+def patch(path,before,after):
+    data=path.read_text()
+    assert data.count(before)==1,(path,before,data.count(before))
+    path.write_text(data.replace(before,after))
+driver=lab/"rolling.py"
+if case=="late":
+    # Leave F quiet. Move the entire old F operation block to G.
+    patch(driver,"    mappings = []","    if stage in (4,5): stage=9-stage\n    mappings = []")
+elif case=="extra":
+    # Keep four additional genuine snapshots, with no additional archive or
+    # restore work. The sixth capture now corresponds to B, not F.
+    patch(driver,"prev = snapshot()",'''for i in range(4):
+    pad=snapshot()
+    retire(pad)
+    print("PADDING",i+1,flush=True)
+prev = snapshot()''')
+elif case=="less":
+    # Vary only the untouched population. Keep every mutated path.
+    patch(driver,"for i in range(128):\n    quiet=", "for i in range(4):\n    quiet=")
+elif case=="early":
+    # Prepare the prerequisites of F before seeding. No intermediate
+    # snapshots or backups. The original F operations now happen at B.
+    data=driver.read_text()
+    a=data.index("def detached(")
+    b=data.index("for step, label in enumerate")
+    c=data.index("    mappings = []",b)
+    d=data.index("    # Stage 5 is intentionally quiet.",c)
+    prep=data[a:b]+"for stage in range(4):\n    cycle=0\n"+data[c:d]+"    for region in mappings:region.close()\n"
+    patch(driver,"prev = snapshot()",prep+"prev = snapshot()")
+    patch(driver,"    cycle, stage = divmod(step - 1, 6)","    cycle, stage = 0, (4 if step==1 else 5)")
+elif case=="release":
+    # Only release this job's just-verified disposable restore directories.
+    patch(lab/"strategy.go.txt","dir := t.TempDir()",'''dir := t.TempDir()
+    defer func(){workloadOK(t,os.RemoveAll(dir))}()''')
+    patch(lab/"native-only/stock.py","    stock_forks=forks","    stock_forks=forks\n    assert target.parent==stock_dir and label in labels\n    shutil.rmtree(target)")
+patch(driver,"    point = snapshot()",'''    print("BEFORE_FREEZE", label, "stage",stage,"vol_snapshots",len(inventory()),"data_snapshots",len(inventory(data_root)),flush=True)
+    point = snapshot()''')
+patch(driver,"    stock_backup(label,point)",'''    stock_backup(label,point)
+    print("BARRIER",label,"checked",flush=True)''')
+patch(lab/"strategy.go.txt","dir := t.TempDir()",'''fmt.Println("RESTORE_BEGIN",mode)
+    dir := t.TempDir()''')
+patch(lab/"strategy.go.txt","src, err := filepath.Abs(\"src\")\n\tworkloadOK(t, err)\n\tcmp :=",'''fmt.Println("RESTORE_COPIED",mode)
+    src, err := filepath.Abs("src")
+    workloadOK(t, err)
+    cmp :=''')
+patch(lab/"indexed/run.go.txt",'  matrixRestore(t,fb.root,oracle,b,"forced")','''  fmt.Println("CHECK_REFERENCE",label)
+  matrixRestore(t,fb.root,oracle,b,"forced")''')
+print("CASE",case,flush=True)
