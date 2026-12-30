@@ -1,5 +1,7 @@
 # Indexed replication with the APFS producer as a trusted source
 
+**Qualification on 30 December 2026.** See the [release candidate and supported scope](apfs-indexed-qualification.md).
+
 **Follow-up on 30 December 2026.** The [persistent CLI experiment](apfs-indexed-cli.md) now covers cross-process recovery, dynamic exclusions and scattered resource forks. The results below describe the earlier standalone harness.
 
 **Decision on 29 December 2026.** Keep independent publication experimental. The candidate saves and reloads before forced verification and uses no native or FSEvents hints. Across completed hosted trials, 40 selective transitions and 12 full recoveries produced 206 matching restores across all methods. The latest plan-checking revision accounts for 20 selective transitions, two recoveries and 88 restores. Earlier revisions, repetitions and full recoveries are identified below. No completed 24-transition real APFS chain or Monterey result is claimed.

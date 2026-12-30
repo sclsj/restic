@@ -1,6 +1,8 @@
 # Indexed replication across CLI processes
 
-This is an opt-in research mode on `test/apfs-replication-coverage-20261227`. It is separate from the additive `--apfs-replication-diff` checks in the guarded walk. It does not combine FSEvents, generation samples as an unchanged-file test, native diff, or a mandatory reread of unchanged files. The ordinary full backup creates the mapping. A later backup can independently publish a selective tree. Use only disposable synthetic repositories for this experiment.
+**Current status.** The [qualified opt-in branch candidate](apfs-indexed-qualification.md) supersedes this earlier experiment. See the [operator guide](indexed-apfs-backup.md) for supported builds, source layouts and recovery. The candidate unlinks scratch before writing any mapping data and retains normal snapshot totals. The measurements and implementation details below describe the earlier revision.
+
+This was an opt-in research mode on `test/apfs-replication-coverage-20261227`. It is separate from the additive `--apfs-replication-diff` checks in the guarded walk. It does not combine FSEvents, generation samples as an unchanged-file test, native diff, or a mandatory reread of unchanged files. The ordinary full backup creates the mapping. A later backup can independently publish a selective tree. Use only disposable synthetic repositories for this experiment.
 
 ## Supported experiment
 
@@ -69,6 +71,6 @@ The phases exclude setup and teardown and their medians are independent. In this
 
 For reproduction, see the [branch-only workflow](../.github/workflows/apfs-indexed-cli.yml) and [reduced job observations](apfs-indexed-cli-evidence.txt). A push matching its path filters runs the core and small process matrix by default. The commit markers `[width] [fixtures-only]` select the two wide jobs without repeating the package jobs. For those jobs use `ELAPSED width selective` after dropping the first unpaired warm-up, paired in order with the eight `RESOURCE phase=cli` lines. The label `mode=no` means direct probing and `mode=yes` means forced listing. Treat any missing receipt, fallback, tree mismatch, restore discrepancy or failing job as a failed comparison.
 
-## Recommendation
+## Recommendation at the time of this experiment
 
 Keep this as an independent experimental third method on the qualified dedicated-volume subset. Keep the direct probe for isolated, bounded forks. A normal successful indexed invocation does not run the forced oracle. Retain full rebuild for state recovery and forced reread for verification. This is not yet a general production strategy. The persistent CLI still needs longer recovery chains, stale watch reclamation, throughput measurements with cold and large indexes, and qualification for additional mount layouts and builds. The next native qualification remains a separate single ARM64 Monterey handoff.
