@@ -174,7 +174,7 @@ def compare(frozen, restored):
         if case == "mutations":
             expected.add(rel)
             continue
-        if data and rel.parts[:2] == (".cache","restic-state"):
+        if data and len(rel.parts) >= 2 and rel.parts[0] == ".cache" and rel.parts[1].startswith("restic-"):
             continue
         if rel.parent not in expected or p.name in negatives or TM in read_attrs(p):
             continue
@@ -303,6 +303,11 @@ if data:
         mapping = mmap.mmap(fd.fileno(),0,trackfd=False)
     (src/"linkdir").mkdir()
     (src/"linkdir/link").hardlink_to(src/"acl")
+    # The only write to this directory's contents is made through an
+    # excluded hard link via the other spelling of the Data namespace.
+    (src/"linked").mkdir()
+    (src/"linked/payload").write_bytes(b"before")
+    (other/".cache/restic-log").hardlink_to(src/"linked/payload")
     (src/"cachetag").mkdir()
     (src/"cachetag/CACHEDIR.TAG").write_bytes(tag)
     (src/"cachetag/file").write_bytes(b"protected")
@@ -375,6 +380,7 @@ if data:
     (other/"cachetag").rename(other/"moved")
     verify(backup("selective"))
     mapping.close()
+    (other/".cache/restic-log").write_bytes(b"after!")
     (other/"alias").unlink()
     (other/"alias").write_bytes(b"replacement")
     set_attr(other/"dirty/mapped",FORK,b"B"*8192)
