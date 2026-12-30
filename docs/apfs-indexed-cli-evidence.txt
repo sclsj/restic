@@ -1,0 +1,381 @@
+Reduced synthetic GitHub-hosted CLI observations, UTC. No stream data.
+All durations use the units printed by the runner. In the width run mode=no disables unconditional directory listing for eligible matches. mode=yes forces the listing control.
+
+process (macos-15, recovery) success
+https://github.com/sclsj/restic/actions/runs/52707939638/job/163122814738
+ProductVersion:		15.8.3
+BuildVersion:		24H241
+indexed committed parent=1cadc8b34af056bf48d16b46ed69d0573a7f14b920d108be6b91924e94ba36e7 tree=6ab051725d94873abdab388812b9992d0ad1ec20434fe339d1d9f4687593b943 source=com.apple.TimeMachine.2026-12-30-081551.local uuid=71E3E1A7-D1EF-4ECF-8DA6-E9F1762C2353 image_bytes=131072
+indexed mode=seed dirs=2 files=6 reused_dirs=0 reused_files=0 watches=0 fork_matches=0 postings=8 plan=85.34375ms archive=116.676542ms install=76.352166ms
+ELAPSED recovery seed 7.413432416999996
+VERIFIED recovery 1 repo entries 8 tree 6ab051725d94873abdab388812b9992d0ad1ec20434fe339d1d9f4687593b943 uuid 71E3E1A7-D1EF-4ECF-8DA6-E9F1762C2353
+VERIFIED recovery 1 forced entries 8 tree 6ab051725d94873abdab388812b9992d0ad1ec20434fe339d1d9f4687593b943 uuid 71E3E1A7-D1EF-4ECF-8DA6-E9F1762C2353
+LOCK rejected
+ELAPSED recovery before 7.045165459000003
+indexed delta ids=54 stream_bytes=357152
+indexed committed parent=831c9014c3521aed4f1ffbb1252ccfd70becf81c62ffcf8a7bf09c5e76eefcf0 tree=36b2ee23bd0001ae0345d3dd33402276fd42ecfd67eb5826b417f89df9c28632 source=com.apple.TimeMachine.2026-12-30-081634.local uuid=7EC9D72D-144C-4896-9857-89ED1A31DC96 image_bytes=131072
+indexed mode=selective dirs=1 files=2 reused_dirs=1 reused_files=2 watches=2 fork_matches=0 postings=0 plan=530.951416ms archive=199.890667ms install=41.276875ms
+ELAPSED recovery selective 25.610264874999984
+VERIFIED recovery 2 repo entries 8 tree 36b2ee23bd0001ae0345d3dd33402276fd42ecfd67eb5826b417f89df9c28632 uuid 7EC9D72D-144C-4896-9857-89ED1A31DC96
+VERIFIED recovery 2 forced entries 8 tree 36b2ee23bd0001ae0345d3dd33402276fd42ecfd67eb5826b417f89df9c28632 uuid 7EC9D72D-144C-4896-9857-89ED1A31DC96
+indexed delta ids=54 stream_bytes=357177
+LAB_AMBIGUOUS 41777994007204d603ffdeae3e90ad1824305261b2afd89b3484238729cf0160 b2ec4f1b071e2a3c8b23476025dd0aab90cc2f0604599e792f05acf531978f73 com.apple.TimeMachine.2026-12-30-081644.local A0A1198E-AA70-4AA7-9C6F-B76929C8212E
+ELAPSED recovery between 4.491334791000014
+LOST_ACK verifying published snapshot independently
+VERIFIED recovery 3 repo entries 8 tree b2ec4f1b071e2a3c8b23476025dd0aab90cc2f0604599e792f05acf531978f73 uuid A0A1198E-AA70-4AA7-9C6F-B76929C8212E
+VERIFIED recovery 3 forced entries 8 tree b2ec4f1b071e2a3c8b23476025dd0aab90cc2f0604599e792f05acf531978f73 uuid A0A1198E-AA70-4AA7-9C6F-B76929C8212E
+indexed fallback: forced full rebuild (missing or incompatible authenticated parent, policy or source)
+indexed committed parent=a0bbc9e7b5d5f570ee1593fc430d73bf154e8e3edd4454fa6e5ea9abe20e5546 tree=035d2c5084cfb1c609cfc28b88c62904f3808cca2031086faa71c710cc9500a5 source=com.apple.TimeMachine.2026-12-30-081719.local uuid=3EBEEAED-17E5-4DE3-8294-3687C1FE587E image_bytes=131072
+indexed mode=rebuild dirs=2 files=6 reused_dirs=0 reused_files=0 watches=0 fork_matches=0 postings=8 plan=39.927209ms archive=128.820291ms install=43.546459ms
+ELAPSED recovery rebuild 27.828915208000012
+VERIFIED recovery 4 repo entries 8 tree 035d2c5084cfb1c609cfc28b88c62904f3808cca2031086faa71c710cc9500a5 uuid 3EBEEAED-17E5-4DE3-8294-3687C1FE587E
+VERIFIED recovery 4 forced entries 8 tree 035d2c5084cfb1c609cfc28b88c62904f3808cca2031086faa71c710cc9500a5 uuid 3EBEEAED-17E5-4DE3-8294-3687C1FE587E
+indexed fallback: forced full rebuild (unexpected indexed image trailer)
+indexed committed parent=deff8db6c5306262e162c5d1351114766499081cf6dc0835636f88606983c2b8 tree=035d2c5084cfb1c609cfc28b88c62904f3808cca2031086faa71c710cc9500a5 source=com.apple.TimeMachine.2026-12-30-081756.local uuid=3D306DD6-80E0-4A7A-9335-8C66CC1E9EFA image_bytes=131072
+indexed mode=rebuild dirs=2 files=6 reused_dirs=0 reused_files=0 watches=0 fork_matches=0 postings=8 plan=111.21775ms archive=175.537416ms install=44.0065ms
+ELAPSED recovery rebuild 31.47094870799998
+VERIFIED recovery 5 repo entries 8 tree 035d2c5084cfb1c609cfc28b88c62904f3808cca2031086faa71c710cc9500a5 uuid 3D306DD6-80E0-4A7A-9335-8C66CC1E9EFA
+VERIFIED recovery 5 forced entries 8 tree 035d2c5084cfb1c609cfc28b88c62904f3808cca2031086faa71c710cc9500a5 uuid 3D306DD6-80E0-4A7A-9335-8C66CC1E9EFA
+no errors were found
+COMPLETE recovery 5 pairs
+
+process (macos-26, recovery) success
+https://github.com/sclsj/restic/actions/runs/52707939638/job/163122814803
+ProductVersion:		26.7.3
+BuildVersion:		25G342
+indexed committed parent=f3d2ffcd3cb5f7865e885ae725559940ca735b61da66f07dc24e04022d5256eb tree=ad1d323e697dd44c0e0254ee97a2dbda5c16861e2c302cc2da5b903811a88c26 source=com.apple.TimeMachine.2026-12-30-081133.local uuid=C504E203-5A7B-4AE2-8A02-3839E05E9C9E image_bytes=131072
+indexed mode=seed dirs=2 files=6 reused_dirs=0 reused_files=0 watches=0 fork_matches=0 postings=8 plan=81.20775ms archive=126.507083ms install=87.240292ms
+ELAPSED recovery seed 10.882621999999998
+VERIFIED recovery 1 repo entries 8 tree ad1d323e697dd44c0e0254ee97a2dbda5c16861e2c302cc2da5b903811a88c26 uuid C504E203-5A7B-4AE2-8A02-3839E05E9C9E
+VERIFIED recovery 1 forced entries 8 tree ad1d323e697dd44c0e0254ee97a2dbda5c16861e2c302cc2da5b903811a88c26 uuid C504E203-5A7B-4AE2-8A02-3839E05E9C9E
+LOCK rejected
+indexed delta ids=135 stream_bytes=852620
+ELAPSED recovery before 29.801705959000003
+indexed delta ids=135 stream_bytes=852620
+indexed committed parent=4316ef7862077b6a1cec4154204cbd1ece01cc4729cf16d0aa8d0f4ff346700b tree=335ee045c494ee3647eebaab6992920b40364e3d51e373cdcdca72b8a18194e0 source=com.apple.TimeMachine.2026-12-30-081240.local uuid=59FDC3D3-F74A-4412-B7DE-15184A089F09 image_bytes=131072
+indexed mode=selective dirs=1 files=2 reused_dirs=1 reused_files=2 watches=2 fork_matches=0 postings=0 plan=824.796333ms archive=263.329834ms install=46.41675ms
+ELAPSED recovery selective 27.629648833000005
+VERIFIED recovery 2 repo entries 8 tree 335ee045c494ee3647eebaab6992920b40364e3d51e373cdcdca72b8a18194e0 uuid 59FDC3D3-F74A-4412-B7DE-15184A089F09
+VERIFIED recovery 2 forced entries 8 tree 335ee045c494ee3647eebaab6992920b40364e3d51e373cdcdca72b8a18194e0 uuid 59FDC3D3-F74A-4412-B7DE-15184A089F09
+indexed delta ids=54 stream_bytes=356625
+LAB_AMBIGUOUS aa250d4000f1b3939b9af40247cbe0eb8609fd03e5d480987048314f31258bf0 727799b8a7809a1407186b25a60338a55718ade861fb1c5932dc3f1309c0fd70 com.apple.TimeMachine.2026-12-30-081319.local 7E8AA72C-9C46-40C8-BE2D-2EFD11ADD8E3
+ELAPSED recovery between 32.21543749999998
+LOST_ACK verifying published snapshot independently
+VERIFIED recovery 3 repo entries 8 tree 727799b8a7809a1407186b25a60338a55718ade861fb1c5932dc3f1309c0fd70 uuid 7E8AA72C-9C46-40C8-BE2D-2EFD11ADD8E3
+VERIFIED recovery 3 forced entries 8 tree 727799b8a7809a1407186b25a60338a55718ade861fb1c5932dc3f1309c0fd70 uuid 7E8AA72C-9C46-40C8-BE2D-2EFD11ADD8E3
+indexed fallback: forced full rebuild (missing or incompatible authenticated parent, policy or source)
+indexed committed parent=6c74d20c9d1371c5c79e1b0df4123aa9b3fc287a214242d7f4b87320ad758c28 tree=20a4d836ec6a833ecef348fb7084f32fb9a6eb7ce0ccb0c7a08b81a7994f9119 source=com.apple.TimeMachine.2026-12-30-081329.local uuid=85BBB0AB-3F8D-43DE-A572-FBA071568924 image_bytes=131072
+indexed mode=rebuild dirs=2 files=6 reused_dirs=0 reused_files=0 watches=0 fork_matches=0 postings=8 plan=46.880709ms archive=101.715458ms install=48.307833ms
+ELAPSED recovery rebuild 2.2232694580000043
+VERIFIED recovery 4 repo entries 8 tree 20a4d836ec6a833ecef348fb7084f32fb9a6eb7ce0ccb0c7a08b81a7994f9119 uuid 85BBB0AB-3F8D-43DE-A572-FBA071568924
+VERIFIED recovery 4 forced entries 8 tree 20a4d836ec6a833ecef348fb7084f32fb9a6eb7ce0ccb0c7a08b81a7994f9119 uuid 85BBB0AB-3F8D-43DE-A572-FBA071568924
+indexed fallback: forced full rebuild (unexpected indexed image trailer)
+indexed committed parent=6db7a13acf7eb4e375111abfc8ac98d8f751267064d6281d66fa5f0ea4239cc1 tree=20a4d836ec6a833ecef348fb7084f32fb9a6eb7ce0ccb0c7a08b81a7994f9119 source=com.apple.TimeMachine.2026-12-30-081406.local uuid=722853DF-F14B-43B6-8B6A-C010FA7AB29A image_bytes=131072
+indexed mode=rebuild dirs=2 files=6 reused_dirs=0 reused_files=0 watches=0 fork_matches=0 postings=8 plan=44.748ms archive=122.911333ms install=41.550083ms
+ELAPSED recovery rebuild 31.633505208999964
+VERIFIED recovery 5 repo entries 8 tree 20a4d836ec6a833ecef348fb7084f32fb9a6eb7ce0ccb0c7a08b81a7994f9119 uuid 722853DF-F14B-43B6-8B6A-C010FA7AB29A
+VERIFIED recovery 5 forced entries 8 tree 20a4d836ec6a833ecef348fb7084f32fb9a6eb7ce0ccb0c7a08b81a7994f9119 uuid 722853DF-F14B-43B6-8B6A-C010FA7AB29A
+no errors were found
+COMPLETE recovery 5 pairs
+
+process (macos-15, forks) success
+https://github.com/sclsj/restic/actions/runs/52707939638/job/163122814838
+ProductVersion:		15.8.3
+BuildVersion:		24H241
+indexed committed parent=64c0d21a1cadf34069a297181b28b1c3f180057c2d5d79d3c42b14530fd4470d tree=c3f13c87a7e88902cf414bc845c4e2ea85402fd4b47f44db1c2007c52f1c67f5 source=com.apple.TimeMachine.2026-12-30-082126.local uuid=2722D909-88DA-4A17-9FDF-6F64F9C584C0 image_bytes=524288
+indexed mode=seed dirs=130 files=1030 reused_dirs=0 reused_files=0 watches=0 fork_matches=0 postings=1160 plan=40.448791ms archive=489.092542ms install=66.200042ms
+ELAPSED forks seed 32.12467558399999
+VERIFIED forks 1 repo entries 1160 tree c3f13c87a7e88902cf414bc845c4e2ea85402fd4b47f44db1c2007c52f1c67f5 uuid 2722D909-88DA-4A17-9FDF-6F64F9C584C0
+VERIFIED forks 1 forced entries 1160 tree c3f13c87a7e88902cf414bc845c4e2ea85402fd4b47f44db1c2007c52f1c67f5 uuid 2722D909-88DA-4A17-9FDF-6F64F9C584C0
+indexed delta ids=573 stream_bytes=3404838
+indexed committed parent=aaafec8554cb8241ed2f875ad681f9de1af4bcafa9df9319f666cbb2649709fd tree=c3f13c87a7e88902cf414bc845c4e2ea85402fd4b47f44db1c2007c52f1c67f5 source=com.apple.TimeMachine.2026-12-30-082201.local uuid=7831CD6E-451D-43E1-8921-40FDD4C493E4 image_bytes=524288
+indexed mode=selective dirs=1 files=2 reused_dirs=129 reused_files=2 watches=130 fork_matches=128 postings=0 plan=601.419792ms archive=296.347875ms install=49.617125ms
+ELAPSED forks selective 26.914093874999992
+VERIFIED forks 2 repo entries 1160 tree c3f13c87a7e88902cf414bc845c4e2ea85402fd4b47f44db1c2007c52f1c67f5 uuid 7831CD6E-451D-43E1-8921-40FDD4C493E4
+VERIFIED forks 2 forced entries 1160 tree c3f13c87a7e88902cf414bc845c4e2ea85402fd4b47f44db1c2007c52f1c67f5 uuid 7831CD6E-451D-43E1-8921-40FDD4C493E4
+indexed delta ids=573 stream_bytes=3404838
+indexed committed parent=703d580a88f34cce5b36128b4fd16785d47eee64bb8415bb13ddc98831e9dcec tree=c3f13c87a7e88902cf414bc845c4e2ea85402fd4b47f44db1c2007c52f1c67f5 source=com.apple.TimeMachine.2026-12-30-082201.local uuid=7831CD6E-451D-43E1-8921-40FDD4C493E4 image_bytes=524288
+indexed mode=selective dirs=129 files=130 reused_dirs=1 reused_files=898 watches=130 fork_matches=0 postings=0 plan=538.016417ms archive=368.168625ms install=48.540041ms
+ELAPSED forks selective 1.7372731250000015
+VERIFIED forks 3 repo entries 1160 tree c3f13c87a7e88902cf414bc845c4e2ea85402fd4b47f44db1c2007c52f1c67f5 uuid 7831CD6E-451D-43E1-8921-40FDD4C493E4
+VERIFIED forks 3 forced entries 1160 tree c3f13c87a7e88902cf414bc845c4e2ea85402fd4b47f44db1c2007c52f1c67f5 uuid 7831CD6E-451D-43E1-8921-40FDD4C493E4
+FORK_AB direct_dirs 1 control_dirs 129 matches 128
+indexed delta ids=64 stream_bytes=858395
+indexed committed parent=3cf37ef3f77b5ddf4fae5153ff0a9ecaba0fcb9129bcb579f77a0c4ae76b7cec tree=8d53f1069d4f81967ae8f39a84f5922dff93e1c697df5e9e707c802d5949b59a source=com.apple.TimeMachine.2026-12-30-082233.local uuid=09D02C5A-DE46-4F90-B667-2BCBFE91DD18 image_bytes=524288
+indexed mode=selective dirs=5 files=13 reused_dirs=125 reused_files=23 watches=130 fork_matches=124 postings=9 plan=533.112625ms archive=179.586833ms install=39.637792ms
+ELAPSED forks selective 17.705976917000015
+VERIFIED forks 4 repo entries 1160 tree 8d53f1069d4f81967ae8f39a84f5922dff93e1c697df5e9e707c802d5949b59a uuid 09D02C5A-DE46-4F90-B667-2BCBFE91DD18
+VERIFIED forks 4 forced entries 1160 tree 8d53f1069d4f81967ae8f39a84f5922dff93e1c697df5e9e707c802d5949b59a uuid 09D02C5A-DE46-4F90-B667-2BCBFE91DD18
+no errors were found
+COMPLETE forks 4 pairs
+
+process (macos-26, forks) success
+https://github.com/sclsj/restic/actions/runs/52707939638/job/163122814857
+ProductVersion:		26.7.3
+BuildVersion:		25G342
+indexed committed parent=69c9fd12435b3eb52096379f9c793c263c4fedaedc57c16da455b0ac19166e74 tree=49d889e405234f48a4803db04c8af64341dd1a75eb11d56d2f6a42041b2c1678 source=com.apple.TimeMachine.2026-12-30-082158.local uuid=269442F9-52A3-4362-81CD-C6BDC48A9A14 image_bytes=524288
+indexed mode=seed dirs=130 files=1030 reused_dirs=0 reused_files=0 watches=0 fork_matches=0 postings=1160 plan=42.873333ms archive=451.054917ms install=52.394666ms
+ELAPSED forks seed 25.74336383299999
+VERIFIED forks 1 repo entries 1160 tree 49d889e405234f48a4803db04c8af64341dd1a75eb11d56d2f6a42041b2c1678 uuid 269442F9-52A3-4362-81CD-C6BDC48A9A14
+VERIFIED forks 1 forced entries 1160 tree 49d889e405234f48a4803db04c8af64341dd1a75eb11d56d2f6a42041b2c1678 uuid 269442F9-52A3-4362-81CD-C6BDC48A9A14
+indexed delta ids=1 stream_bytes=5455
+indexed committed parent=f17a399de94a22a7464140ac7b3df96952123fb88cfbb77c2cc35f115f51c86f tree=49d889e405234f48a4803db04c8af64341dd1a75eb11d56d2f6a42041b2c1678 source=com.apple.TimeMachine.2026-12-30-082215.local uuid=713D8BBE-9471-4E42-A375-2394E36F069F image_bytes=524288
+indexed mode=selective dirs=1 files=2 reused_dirs=129 reused_files=2 watches=130 fork_matches=128 postings=0 plan=643.09425ms archive=288.759291ms install=57.703875ms
+ELAPSED forks selective 8.736534167000002
+VERIFIED forks 2 repo entries 1160 tree 49d889e405234f48a4803db04c8af64341dd1a75eb11d56d2f6a42041b2c1678 uuid 713D8BBE-9471-4E42-A375-2394E36F069F
+VERIFIED forks 2 forced entries 1160 tree 49d889e405234f48a4803db04c8af64341dd1a75eb11d56d2f6a42041b2c1678 uuid 713D8BBE-9471-4E42-A375-2394E36F069F
+indexed delta ids=1 stream_bytes=5455
+indexed committed parent=46bf2ddb05ab132c7fbd76a2db39126e4a135aa948d95f2bfbf5934f11618a25 tree=49d889e405234f48a4803db04c8af64341dd1a75eb11d56d2f6a42041b2c1678 source=com.apple.TimeMachine.2026-12-30-082215.local uuid=713D8BBE-9471-4E42-A375-2394E36F069F image_bytes=524288
+indexed mode=selective dirs=129 files=130 reused_dirs=1 reused_files=898 watches=130 fork_matches=0 postings=0 plan=556.260917ms archive=282.953042ms install=47.083375ms
+ELAPSED forks selective 1.8550584999999842
+VERIFIED forks 3 repo entries 1160 tree 49d889e405234f48a4803db04c8af64341dd1a75eb11d56d2f6a42041b2c1678 uuid 713D8BBE-9471-4E42-A375-2394E36F069F
+VERIFIED forks 3 forced entries 1160 tree 49d889e405234f48a4803db04c8af64341dd1a75eb11d56d2f6a42041b2c1678 uuid 713D8BBE-9471-4E42-A375-2394E36F069F
+FORK_AB direct_dirs 1 control_dirs 129 matches 128
+indexed delta ids=64 stream_bytes=1046777
+indexed committed parent=df976a0d9da60e09ab8b9f3f93c13f0cc9b57ca5175db44b3fbc5160963cfd22 tree=fda869e345ce57d9fc51e8fd1ccc2f40e3191b89b7669ab52623d8b8e239e839 source=com.apple.TimeMachine.2026-12-30-082244.local uuid=38B9847F-08DF-47F9-82EA-E780C4793511 image_bytes=524288
+indexed mode=selective dirs=5 files=13 reused_dirs=125 reused_files=23 watches=130 fork_matches=124 postings=9 plan=970.482125ms archive=335.820417ms install=70.756458ms
+ELAPSED forks selective 13.592212375000003
+VERIFIED forks 4 repo entries 1160 tree fda869e345ce57d9fc51e8fd1ccc2f40e3191b89b7669ab52623d8b8e239e839 uuid 38B9847F-08DF-47F9-82EA-E780C4793511
+VERIFIED forks 4 forced entries 1160 tree fda869e345ce57d9fc51e8fd1ccc2f40e3191b89b7669ab52623d8b8e239e839 uuid 38B9847F-08DF-47F9-82EA-E780C4793511
+no errors were found
+COMPLETE forks 4 pairs
+
+process (macos-15, policy) success
+https://github.com/sclsj/restic/actions/runs/52707939638/job/163122814880
+ProductVersion:		15.8.3
+BuildVersion:		24H241
+indexed committed parent=09ebb91cc80d7a7a0b0da0f0a00bcc2863322aceaca959c5bd457dd592abf4c5 tree=bc1f9f3429c1c010528262e46f757bb5700084e5b7f1f8c36ac45d7f696c2d36 source=com.apple.TimeMachine.2026-12-30-080752.local uuid=472A793D-0668-40A6-88C4-0E1382357D79 image_bytes=131072
+indexed mode=seed dirs=6 files=10 reused_dirs=0 reused_files=0 watches=0 fork_matches=0 postings=16 plan=62.396833ms archive=332.096042ms install=74.782208ms
+ELAPSED policy seed 12.099868832999988
+VERIFIED policy 1 repo entries 16 tree bc1f9f3429c1c010528262e46f757bb5700084e5b7f1f8c36ac45d7f696c2d36 uuid 472A793D-0668-40A6-88C4-0E1382357D79
+VERIFIED policy 1 forced entries 16 tree bc1f9f3429c1c010528262e46f757bb5700084e5b7f1f8c36ac45d7f696c2d36 uuid 472A793D-0668-40A6-88C4-0E1382357D79
+indexed delta ids=65 stream_bytes=379394
+indexed committed parent=168d75cb61d3d0ddd1a6c11dc63536059bb65c3f9e197634f52bcf4a1c4973f2 tree=0bc4394bc9295b9f478d34615829a20481b1f0c3d2b465660bead07d87567c02 source=com.apple.TimeMachine.2026-12-30-080820.local uuid=590F126E-E9FD-48BD-A6F9-2EC31D69A1D1 image_bytes=131072
+indexed mode=selective dirs=6 files=6 reused_dirs=1 reused_files=3 watches=6 fork_matches=0 postings=4 plan=493.208041ms archive=233.818ms install=40.813459ms
+ELAPSED policy selective 20.323115666999996
+VERIFIED policy 2 repo entries 18 tree 0bc4394bc9295b9f478d34615829a20481b1f0c3d2b465660bead07d87567c02 uuid 590F126E-E9FD-48BD-A6F9-2EC31D69A1D1
+VERIFIED policy 2 forced entries 18 tree 0bc4394bc9295b9f478d34615829a20481b1f0c3d2b465660bead07d87567c02 uuid 590F126E-E9FD-48BD-A6F9-2EC31D69A1D1
+indexed delta ids=65 stream_bytes=440206
+indexed committed parent=13d45471712bd3bd7e2bf53405e4f9dd37429725867fa6bf23c14354ad44a897 tree=9d80da927926cc84d131ca440246297f3b45486089f3aa4a654abc115d81ec32 source=com.apple.TimeMachine.2026-12-30-080858.local uuid=4FC4E6A7-006C-4EDB-A10A-15476120EF6F image_bytes=131072
+indexed mode=selective dirs=5 files=5 reused_dirs=1 reused_files=3 watches=7 fork_matches=0 postings=0 plan=793.318334ms archive=317.68525ms install=55.785958ms
+ELAPSED policy selective 32.35495508300002
+VERIFIED policy 3 repo entries 16 tree 9d80da927926cc84d131ca440246297f3b45486089f3aa4a654abc115d81ec32 uuid 4FC4E6A7-006C-4EDB-A10A-15476120EF6F
+VERIFIED policy 3 forced entries 16 tree 9d80da927926cc84d131ca440246297f3b45486089f3aa4a654abc115d81ec32 uuid 4FC4E6A7-006C-4EDB-A10A-15476120EF6F
+indexed fallback: forced full rebuild (missing or incompatible authenticated parent, policy or source)
+indexed committed parent=67281376e3cba46a23fdf1303a912e0dc637c79af62fc3b550312d08d0145d4e tree=7063d5e43df07b54a4352ba912c56161936884efb81102b90f396a7b69c9df60 source=com.apple.TimeMachine.2026-12-30-080938.local uuid=F815C7F3-CBBE-48D4-A0CA-CFAC6EF07A92 image_bytes=131072
+indexed mode=rebuild dirs=6 files=9 reused_dirs=0 reused_files=0 watches=0 fork_matches=0 postings=15 plan=49.552584ms archive=178.972916ms install=55.2075ms
+ELAPSED policy rebuild 31.972311542
+VERIFIED policy 4 repo entries 15 tree 7063d5e43df07b54a4352ba912c56161936884efb81102b90f396a7b69c9df60 uuid F815C7F3-CBBE-48D4-A0CA-CFAC6EF07A92
+VERIFIED policy 4 forced entries 15 tree 7063d5e43df07b54a4352ba912c56161936884efb81102b90f396a7b69c9df60 uuid F815C7F3-CBBE-48D4-A0CA-CFAC6EF07A92
+no errors were found
+COMPLETE policy 4 pairs
+
+process (macos-26, policy) success
+https://github.com/sclsj/restic/actions/runs/52707939638/job/163122814894
+ProductVersion:		26.7.3
+BuildVersion:		25G342
+indexed committed parent=85c7992197e0255775c0e053e808e287b733c0a112059e7c34de09470a621468 tree=10f1c815d635a3cac94ededfc3367a6cd171b560f05b5d0d79da04c480a21fc1 source=com.apple.TimeMachine.2026-12-30-082109.local uuid=66A90A74-1E5C-40F8-981B-B9A7E2EB9DFE image_bytes=131072
+indexed mode=seed dirs=6 files=10 reused_dirs=0 reused_files=0 watches=0 fork_matches=0 postings=16 plan=42.668167ms archive=82.241458ms install=59.458167ms
+ELAPSED policy seed 5.120395125000016
+VERIFIED policy 1 repo entries 16 tree 10f1c815d635a3cac94ededfc3367a6cd171b560f05b5d0d79da04c480a21fc1 uuid 66A90A74-1E5C-40F8-981B-B9A7E2EB9DFE
+VERIFIED policy 1 forced entries 16 tree 10f1c815d635a3cac94ededfc3367a6cd171b560f05b5d0d79da04c480a21fc1 uuid 66A90A74-1E5C-40F8-981B-B9A7E2EB9DFE
+indexed delta ids=151 stream_bytes=942034
+indexed committed parent=02d0ccf9df0e66639bf00ee873058988ccf7c90e46debb2efa4992c14f3ede50 tree=a6381b0fc7b56b480d2a0fa71f3cbbe341e65d7e66c5a7348609577c08f0a3f0 source=com.apple.TimeMachine.2026-12-30-082130.local uuid=0E679BE1-F4F1-48E7-BAE7-633627A94FC6 image_bytes=131072
+indexed mode=selective dirs=6 files=6 reused_dirs=1 reused_files=3 watches=6 fork_matches=0 postings=4 plan=683.1265ms archive=249.21475ms install=73.835375ms
+ELAPSED policy selective 14.412153208000007
+VERIFIED policy 2 repo entries 18 tree a6381b0fc7b56b480d2a0fa71f3cbbe341e65d7e66c5a7348609577c08f0a3f0 uuid 0E679BE1-F4F1-48E7-BAE7-633627A94FC6
+VERIFIED policy 2 forced entries 18 tree a6381b0fc7b56b480d2a0fa71f3cbbe341e65d7e66c5a7348609577c08f0a3f0 uuid 0E679BE1-F4F1-48E7-BAE7-633627A94FC6
+indexed delta ids=65 stream_bytes=453075
+indexed committed parent=f40a20f4dab985546746b837d9de3af233ba8a94b1d0077858c0c7efe643d6fe tree=af37c634fca04182d6ba005e9d6bcd9f77415aa84f61fcb92add990aae07e553 source=com.apple.TimeMachine.2026-12-30-082150.local uuid=AE552FEA-DC38-4ACE-861B-D329C0F72924 image_bytes=131072
+indexed mode=selective dirs=5 files=5 reused_dirs=1 reused_files=3 watches=7 fork_matches=0 postings=0 plan=633.80875ms archive=225.979209ms install=47.439958ms
+ELAPSED policy selective 12.358463
+VERIFIED policy 3 repo entries 16 tree af37c634fca04182d6ba005e9d6bcd9f77415aa84f61fcb92add990aae07e553 uuid AE552FEA-DC38-4ACE-861B-D329C0F72924
+VERIFIED policy 3 forced entries 16 tree af37c634fca04182d6ba005e9d6bcd9f77415aa84f61fcb92add990aae07e553 uuid AE552FEA-DC38-4ACE-861B-D329C0F72924
+indexed fallback: forced full rebuild (missing or incompatible authenticated parent, policy or source)
+indexed committed parent=34d9445af6473263ff4f674dbef0d7166bdfcf564714dcdac28ef5aa5cc247f1 tree=855746628c48223aa40df6666b83929e95104bb79d36fd9f8740cdb66581993e source=com.apple.TimeMachine.2026-12-30-082210.local uuid=8592BC66-B895-4DB8-8EA3-FF67C2213C85 image_bytes=131072
+indexed mode=rebuild dirs=6 files=9 reused_dirs=0 reused_files=0 watches=0 fork_matches=0 postings=15 plan=40.109791ms archive=123.024875ms install=48.845042ms
+ELAPSED policy rebuild 12.811231625000005
+VERIFIED policy 4 repo entries 15 tree 855746628c48223aa40df6666b83929e95104bb79d36fd9f8740cdb66581993e uuid 8592BC66-B895-4DB8-8EA3-FF67C2213C85
+VERIFIED policy 4 forced entries 15 tree 855746628c48223aa40df6666b83929e95104bb79d36fd9f8740cdb66581993e uuid 8592BC66-B895-4DB8-8EA3-FF67C2213C85
+no errors were found
+COMPLETE policy 4 pairs
+
+process (macos-15, width) success
+https://github.com/sclsj/restic/actions/runs/52711314598/job/163133980756
+ProductVersion:		15.8.3
+BuildVersion:		24H241
+indexed committed parent=efed4d73eefc9bc1cc7a54a1a29308c55047498d06aba97c3cdd6a4b7b32c4d1 tree=90582609c8ff3d576bc2b3d8568056f5759edc5498430f54ef49f4afc27db61f source=com.apple.TimeMachine.2026-12-30-082610.local uuid=339BD80A-0F9B-4A7E-8619-DE7380A0C619 image_bytes=4194304
+indexed mode=seed dirs=130 files=16390 reused_dirs=0 reused_files=0 watches=0 fork_matches=0 postings=16520 plan=55.478708ms archive=4.013746084s install=67.658375ms
+ELAPSED width seed 27.050443333000004
+VERIFIED width 1 repo entries 16520 tree 90582609c8ff3d576bc2b3d8568056f5759edc5498430f54ef49f4afc27db61f uuid 339BD80A-0F9B-4A7E-8619-DE7380A0C619
+VERIFIED width 1 forced entries 16520 tree 90582609c8ff3d576bc2b3d8568056f5759edc5498430f54ef49f4afc27db61f uuid 339BD80A-0F9B-4A7E-8619-DE7380A0C619
+indexed delta ids=2450 stream_bytes=12469407
+indexed committed parent=7275b3a9077099ba0cb656508a2efb60f5e84901a914fc73260197178a27b223 tree=90582609c8ff3d576bc2b3d8568056f5759edc5498430f54ef49f4afc27db61f source=com.apple.TimeMachine.2026-12-30-082703.local uuid=2FB77BD5-DE7D-49AD-9E08-A40881A97F56 image_bytes=4194304
+indexed mode=selective dirs=1 files=2 reused_dirs=129 reused_files=2 watches=130 fork_matches=128 postings=0 plan=652.066ms archive=369.272125ms install=41.47875ms
+ELAPSED width selective 24.638705792000025
+VERIFIED width 2 repo entries 16520 tree 90582609c8ff3d576bc2b3d8568056f5759edc5498430f54ef49f4afc27db61f uuid 2FB77BD5-DE7D-49AD-9E08-A40881A97F56
+VERIFIED width 2 forced entries 16520 tree 90582609c8ff3d576bc2b3d8568056f5759edc5498430f54ef49f4afc27db61f uuid 2FB77BD5-DE7D-49AD-9E08-A40881A97F56
+indexed delta ids=2450 stream_bytes=12469407
+indexed committed parent=2c8bdbc5da34f1ba5d204dfbd84dd434b2076d5cdbc2ed885b748b717400c302 tree=90582609c8ff3d576bc2b3d8568056f5759edc5498430f54ef49f4afc27db61f source=com.apple.TimeMachine.2026-12-30-082703.local uuid=2FB77BD5-DE7D-49AD-9E08-A40881A97F56 image_bytes=4194304
+indexed mode=selective dirs=1 files=2 reused_dirs=129 reused_files=2 watches=130 fork_matches=128 postings=0 plan=766.484167ms archive=389.991875ms install=55.851833ms
+repository upstream reads: 1 load calls, 4 list calls; pack=0 index=6148 snapshot=0 other=0 bytes
+RESOURCE phase=cli mode=no step=0 ms=2029.887 cpu_ms=823.861 read_B=14663680 write_B=12709888 rss_B=95240192 driver_read_B=18776064 driver_write_B=19116032
+ELAPSED width selective 2.136087334000024
+VERIFIED width 3 repo entries 16520 tree 90582609c8ff3d576bc2b3d8568056f5759edc5498430f54ef49f4afc27db61f uuid 2FB77BD5-DE7D-49AD-9E08-A40881A97F56
+VERIFIED width 3 forced entries 16520 tree 90582609c8ff3d576bc2b3d8568056f5759edc5498430f54ef49f4afc27db61f uuid 2FB77BD5-DE7D-49AD-9E08-A40881A97F56
+WIDTH verified 0 list no uuid 2FB77BD5-DE7D-49AD-9E08-A40881A97F56 tree 90582609c8ff3d576bc2b3d8568056f5759edc5498430f54ef49f4afc27db61f
+indexed delta ids=2450 stream_bytes=12469407
+indexed committed parent=64784a20c40c47be3a411858fb7524fbcfb8d43f4c72f719d527b74ff1039466 tree=90582609c8ff3d576bc2b3d8568056f5759edc5498430f54ef49f4afc27db61f source=com.apple.TimeMachine.2026-12-30-082703.local uuid=2FB77BD5-DE7D-49AD-9E08-A40881A97F56 image_bytes=4194304
+indexed mode=selective dirs=129 files=130 reused_dirs=1 reused_files=16258 watches=130 fork_matches=0 postings=0 plan=733.963292ms archive=1.119940667s install=54.228416ms
+repository upstream reads: 1 load calls, 4 list calls; pack=0 index=6148 snapshot=0 other=0 bytes
+RESOURCE phase=cli mode=yes step=1 ms=2805.610 cpu_ms=1660.355 read_B=15314944 write_B=8466432 rss_B=105201664 driver_read_B=33013760 driver_write_B=16871424
+ELAPSED width selective 2.923219291999999
+VERIFIED width 4 repo entries 16520 tree 90582609c8ff3d576bc2b3d8568056f5759edc5498430f54ef49f4afc27db61f uuid 2FB77BD5-DE7D-49AD-9E08-A40881A97F56
+VERIFIED width 4 forced entries 16520 tree 90582609c8ff3d576bc2b3d8568056f5759edc5498430f54ef49f4afc27db61f uuid 2FB77BD5-DE7D-49AD-9E08-A40881A97F56
+WIDTH verified 1 list yes uuid 2FB77BD5-DE7D-49AD-9E08-A40881A97F56 tree 90582609c8ff3d576bc2b3d8568056f5759edc5498430f54ef49f4afc27db61f
+indexed delta ids=2450 stream_bytes=12469407
+indexed committed parent=db8752fafaca68d46ce09164facc6f918ae943008dc13e809cf44a02679f115e tree=90582609c8ff3d576bc2b3d8568056f5759edc5498430f54ef49f4afc27db61f source=com.apple.TimeMachine.2026-12-30-082703.local uuid=2FB77BD5-DE7D-49AD-9E08-A40881A97F56 image_bytes=4194304
+indexed mode=selective dirs=129 files=130 reused_dirs=1 reused_files=16258 watches=130 fork_matches=0 postings=0 plan=662.211333ms archive=968.74825ms install=50.468ms
+repository upstream reads: 1 load calls, 4 list calls; pack=0 index=6148 snapshot=0 other=0 bytes
+RESOURCE phase=cli mode=yes step=2 ms=2539.899 cpu_ms=1418.265 read_B=16252928 write_B=8466432 rss_B=105676800 driver_read_B=21401600 driver_write_B=24195072
+ELAPSED width selective 2.6471902080000405
+VERIFIED width 5 repo entries 16520 tree 90582609c8ff3d576bc2b3d8568056f5759edc5498430f54ef49f4afc27db61f uuid 2FB77BD5-DE7D-49AD-9E08-A40881A97F56
+VERIFIED width 5 forced entries 16520 tree 90582609c8ff3d576bc2b3d8568056f5759edc5498430f54ef49f4afc27db61f uuid 2FB77BD5-DE7D-49AD-9E08-A40881A97F56
+WIDTH verified 2 list yes uuid 2FB77BD5-DE7D-49AD-9E08-A40881A97F56 tree 90582609c8ff3d576bc2b3d8568056f5759edc5498430f54ef49f4afc27db61f
+indexed delta ids=2450 stream_bytes=12469407
+indexed committed parent=9e77c99d3eab52f311dd5c7ad94210b4288ea7eb64aea62cefa4ff0f060a22b9 tree=90582609c8ff3d576bc2b3d8568056f5759edc5498430f54ef49f4afc27db61f source=com.apple.TimeMachine.2026-12-30-082703.local uuid=2FB77BD5-DE7D-49AD-9E08-A40881A97F56 image_bytes=4194304
+indexed mode=selective dirs=1 files=2 reused_dirs=129 reused_files=2 watches=130 fork_matches=128 postings=0 plan=822.638375ms archive=382.665917ms install=48.343375ms
+repository upstream reads: 1 load calls, 4 list calls; pack=0 index=6148 snapshot=0 other=0 bytes
+RESOURCE phase=cli mode=no step=3 ms=2009.294 cpu_ms=795.832 read_B=14942208 write_B=12709888 rss_B=83165184 driver_read_B=24518656 driver_write_B=36757504
+ELAPSED width selective 2.0626060000000166
+VERIFIED width 6 repo entries 16520 tree 90582609c8ff3d576bc2b3d8568056f5759edc5498430f54ef49f4afc27db61f uuid 2FB77BD5-DE7D-49AD-9E08-A40881A97F56
+VERIFIED width 6 forced entries 16520 tree 90582609c8ff3d576bc2b3d8568056f5759edc5498430f54ef49f4afc27db61f uuid 2FB77BD5-DE7D-49AD-9E08-A40881A97F56
+WIDTH verified 3 list no uuid 2FB77BD5-DE7D-49AD-9E08-A40881A97F56 tree 90582609c8ff3d576bc2b3d8568056f5759edc5498430f54ef49f4afc27db61f
+indexed delta ids=2450 stream_bytes=12469407
+indexed committed parent=a223f276c872214a1cecbc930f69cff37411e60cf2f1d4b2eed22cc5d69571bd tree=90582609c8ff3d576bc2b3d8568056f5759edc5498430f54ef49f4afc27db61f source=com.apple.TimeMachine.2026-12-30-082703.local uuid=2FB77BD5-DE7D-49AD-9E08-A40881A97F56 image_bytes=4194304
+indexed mode=selective dirs=129 files=130 reused_dirs=1 reused_files=16258 watches=130 fork_matches=0 postings=0 plan=794.662125ms archive=1.274260375s install=67.52675ms
+repository upstream reads: 1 load calls, 4 list calls; pack=0 index=6148 snapshot=0 other=0 bytes
+RESOURCE phase=cli mode=yes step=4 ms=3036.558 cpu_ms=1602.879 read_B=17240064 write_B=8466432 rss_B=103710720 driver_read_B=22437888 driver_write_B=14802944
+ELAPSED width selective 3.135993792000022
+VERIFIED width 7 repo entries 16520 tree 90582609c8ff3d576bc2b3d8568056f5759edc5498430f54ef49f4afc27db61f uuid 2FB77BD5-DE7D-49AD-9E08-A40881A97F56
+VERIFIED width 7 forced entries 16520 tree 90582609c8ff3d576bc2b3d8568056f5759edc5498430f54ef49f4afc27db61f uuid 2FB77BD5-DE7D-49AD-9E08-A40881A97F56
+WIDTH verified 4 list yes uuid 2FB77BD5-DE7D-49AD-9E08-A40881A97F56 tree 90582609c8ff3d576bc2b3d8568056f5759edc5498430f54ef49f4afc27db61f
+indexed delta ids=2450 stream_bytes=12469407
+indexed committed parent=3275d4e4731d16d2b90910d9a68650e506759c3338695a0c78e27f96942b5983 tree=90582609c8ff3d576bc2b3d8568056f5759edc5498430f54ef49f4afc27db61f source=com.apple.TimeMachine.2026-12-30-082703.local uuid=2FB77BD5-DE7D-49AD-9E08-A40881A97F56 image_bytes=4194304
+indexed mode=selective dirs=1 files=2 reused_dirs=129 reused_files=2 watches=130 fork_matches=128 postings=0 plan=970.302708ms archive=376.684875ms install=56.305959ms
+repository upstream reads: 1 load calls, 4 list calls; pack=0 index=6148 snapshot=0 other=0 bytes
+RESOURCE phase=cli mode=no step=5 ms=2209.418 cpu_ms=746.337 read_B=15003648 write_B=12709888 rss_B=91095040 driver_read_B=29182976 driver_write_B=24449024
+ELAPSED width selective 2.2965664579999725
+VERIFIED width 8 repo entries 16520 tree 90582609c8ff3d576bc2b3d8568056f5759edc5498430f54ef49f4afc27db61f uuid 2FB77BD5-DE7D-49AD-9E08-A40881A97F56
+VERIFIED width 8 forced entries 16520 tree 90582609c8ff3d576bc2b3d8568056f5759edc5498430f54ef49f4afc27db61f uuid 2FB77BD5-DE7D-49AD-9E08-A40881A97F56
+WIDTH verified 5 list no uuid 2FB77BD5-DE7D-49AD-9E08-A40881A97F56 tree 90582609c8ff3d576bc2b3d8568056f5759edc5498430f54ef49f4afc27db61f
+indexed delta ids=2450 stream_bytes=12469407
+indexed committed parent=d1bfd57891f545db99326ae72ead57f32afbeffcbe45eeeb2376a26ae0a9d9ee tree=90582609c8ff3d576bc2b3d8568056f5759edc5498430f54ef49f4afc27db61f source=com.apple.TimeMachine.2026-12-30-082703.local uuid=2FB77BD5-DE7D-49AD-9E08-A40881A97F56 image_bytes=4194304
+indexed mode=selective dirs=1 files=2 reused_dirs=129 reused_files=2 watches=130 fork_matches=128 postings=0 plan=740.070042ms archive=396.364125ms install=62.485708ms
+repository upstream reads: 1 load calls, 4 list calls; pack=0 index=6148 snapshot=0 other=0 bytes
+RESOURCE phase=cli mode=no step=6 ms=1979.338 cpu_ms=739.876 read_B=15052800 write_B=12709888 rss_B=86458368 driver_read_B=29519872 driver_write_B=30699520
+ELAPSED width selective 2.0804355000000214
+VERIFIED width 9 repo entries 16520 tree 90582609c8ff3d576bc2b3d8568056f5759edc5498430f54ef49f4afc27db61f uuid 2FB77BD5-DE7D-49AD-9E08-A40881A97F56
+VERIFIED width 9 forced entries 16520 tree 90582609c8ff3d576bc2b3d8568056f5759edc5498430f54ef49f4afc27db61f uuid 2FB77BD5-DE7D-49AD-9E08-A40881A97F56
+WIDTH verified 6 list no uuid 2FB77BD5-DE7D-49AD-9E08-A40881A97F56 tree 90582609c8ff3d576bc2b3d8568056f5759edc5498430f54ef49f4afc27db61f
+indexed delta ids=2450 stream_bytes=12469407
+indexed committed parent=fdfa264bc9eebb774f6f5f3e0d8b478b334d1cea657bd0e9aa10d6aacf87c848 tree=90582609c8ff3d576bc2b3d8568056f5759edc5498430f54ef49f4afc27db61f source=com.apple.TimeMachine.2026-12-30-082703.local uuid=2FB77BD5-DE7D-49AD-9E08-A40881A97F56 image_bytes=4194304
+indexed mode=selective dirs=129 files=130 reused_dirs=1 reused_files=16258 watches=130 fork_matches=0 postings=0 plan=625.081792ms archive=996.195458ms install=44.510917ms
+repository upstream reads: 1 load calls, 4 list calls; pack=0 index=6148 snapshot=0 other=0 bytes
+RESOURCE phase=cli mode=yes step=7 ms=2405.726 cpu_ms=1229.055 read_B=18751488 write_B=8466432 rss_B=111263744 driver_read_B=27693056 driver_write_B=13709312
+ELAPSED width selective 2.5901115830000094
+VERIFIED width 10 repo entries 16520 tree 90582609c8ff3d576bc2b3d8568056f5759edc5498430f54ef49f4afc27db61f uuid 2FB77BD5-DE7D-49AD-9E08-A40881A97F56
+VERIFIED width 10 forced entries 16520 tree 90582609c8ff3d576bc2b3d8568056f5759edc5498430f54ef49f4afc27db61f uuid 2FB77BD5-DE7D-49AD-9E08-A40881A97F56
+WIDTH verified 7 list yes uuid 2FB77BD5-DE7D-49AD-9E08-A40881A97F56 tree 90582609c8ff3d576bc2b3d8568056f5759edc5498430f54ef49f4afc27db61f
+no errors were found
+COMPLETE width 10 pairs
+
+process (macos-26, width) success
+https://github.com/sclsj/restic/actions/runs/52711314598/job/163133980787
+ProductVersion:		26.7.3
+BuildVersion:		25G342
+indexed committed parent=ce00b31b08c6bc03493bd2fba9c3aeb9838ce99b38c2f9cbfc9952bbb0bc2e8d tree=5d0f0579efa0a9281cc3cc1e835292d9ae406d010895014591c1cab11838204b source=com.apple.TimeMachine.2026-12-30-082608.local uuid=92CE0125-C364-4E3A-A555-414C5484CE97 image_bytes=4194304
+indexed mode=seed dirs=130 files=16390 reused_dirs=0 reused_files=0 watches=0 fork_matches=0 postings=16520 plan=51.938209ms archive=3.620257666s install=84.045042ms
+ELAPSED width seed 21.36628595799999
+VERIFIED width 1 repo entries 16520 tree 5d0f0579efa0a9281cc3cc1e835292d9ae406d010895014591c1cab11838204b uuid 92CE0125-C364-4E3A-A555-414C5484CE97
+VERIFIED width 1 forced entries 16520 tree 5d0f0579efa0a9281cc3cc1e835292d9ae406d010895014591c1cab11838204b uuid 92CE0125-C364-4E3A-A555-414C5484CE97
+indexed delta ids=4234 stream_bytes=19748183
+indexed committed parent=e38729030274b5d4d3436dd754d86734df331fd40e887778a3bb3862e054e090 tree=5d0f0579efa0a9281cc3cc1e835292d9ae406d010895014591c1cab11838204b source=com.apple.TimeMachine.2026-12-30-082705.local uuid=1C24F103-3EEA-4C1D-AFC6-CCF0762950EE image_bytes=4194304
+indexed mode=selective dirs=1 files=2 reused_dirs=129 reused_files=2 watches=130 fork_matches=128 postings=0 plan=774.477584ms archive=434.544958ms install=75.340792ms
+ELAPSED width selective 27.701967458000013
+VERIFIED width 2 repo entries 16520 tree 5d0f0579efa0a9281cc3cc1e835292d9ae406d010895014591c1cab11838204b uuid 1C24F103-3EEA-4C1D-AFC6-CCF0762950EE
+VERIFIED width 2 forced entries 16520 tree 5d0f0579efa0a9281cc3cc1e835292d9ae406d010895014591c1cab11838204b uuid 1C24F103-3EEA-4C1D-AFC6-CCF0762950EE
+indexed delta ids=4234 stream_bytes=19748183
+indexed committed parent=d55427777fd715da1807b5a5a9f994a2fb6188ef26174bbf04d300db91b1e6cc tree=5d0f0579efa0a9281cc3cc1e835292d9ae406d010895014591c1cab11838204b source=com.apple.TimeMachine.2026-12-30-082705.local uuid=1C24F103-3EEA-4C1D-AFC6-CCF0762950EE image_bytes=4194304
+indexed mode=selective dirs=1 files=2 reused_dirs=129 reused_files=2 watches=130 fork_matches=128 postings=0 plan=1.267078375s archive=430.988ms install=85.4145ms
+repository upstream reads: 1 load calls, 4 list calls; pack=0 index=6172 snapshot=0 other=0 bytes
+RESOURCE phase=cli mode=no step=0 ms=2497.864 cpu_ms=636.267 read_B=22188032 write_B=12709888 rss_B=98041856 driver_read_B=25853952 driver_write_B=17661952
+ELAPSED width selective 2.6439027079999846
+VERIFIED width 3 repo entries 16520 tree 5d0f0579efa0a9281cc3cc1e835292d9ae406d010895014591c1cab11838204b uuid 1C24F103-3EEA-4C1D-AFC6-CCF0762950EE
+VERIFIED width 3 forced entries 16520 tree 5d0f0579efa0a9281cc3cc1e835292d9ae406d010895014591c1cab11838204b uuid 1C24F103-3EEA-4C1D-AFC6-CCF0762950EE
+WIDTH verified 0 list no uuid 1C24F103-3EEA-4C1D-AFC6-CCF0762950EE tree 5d0f0579efa0a9281cc3cc1e835292d9ae406d010895014591c1cab11838204b
+indexed delta ids=4234 stream_bytes=19748183
+indexed committed parent=6f5dcbcad6d5e9b8ffccacd60a051d4ed35cd00cb7bb4fac5816caebf00f2514 tree=5d0f0579efa0a9281cc3cc1e835292d9ae406d010895014591c1cab11838204b source=com.apple.TimeMachine.2026-12-30-082705.local uuid=1C24F103-3EEA-4C1D-AFC6-CCF0762950EE image_bytes=4194304
+indexed mode=selective dirs=129 files=130 reused_dirs=1 reused_files=16258 watches=130 fork_matches=0 postings=0 plan=664.937916ms archive=863.863834ms install=50.296333ms
+repository upstream reads: 1 load calls, 4 list calls; pack=0 index=6172 snapshot=0 other=0 bytes
+RESOURCE phase=cli mode=yes step=1 ms=2100.592 cpu_ms=1096.263 read_B=20598784 write_B=8466432 rss_B=117620736 driver_read_B=22073344 driver_write_B=11087872
+ELAPSED width selective 2.1725194580000107
+VERIFIED width 4 repo entries 16520 tree 5d0f0579efa0a9281cc3cc1e835292d9ae406d010895014591c1cab11838204b uuid 1C24F103-3EEA-4C1D-AFC6-CCF0762950EE
+VERIFIED width 4 forced entries 16520 tree 5d0f0579efa0a9281cc3cc1e835292d9ae406d010895014591c1cab11838204b uuid 1C24F103-3EEA-4C1D-AFC6-CCF0762950EE
+WIDTH verified 1 list yes uuid 1C24F103-3EEA-4C1D-AFC6-CCF0762950EE tree 5d0f0579efa0a9281cc3cc1e835292d9ae406d010895014591c1cab11838204b
+indexed delta ids=4234 stream_bytes=19748183
+indexed committed parent=5379618e2045b4a44f800294cc5b7baa00c485a6323c7e95e584856ff1af7fd0 tree=5d0f0579efa0a9281cc3cc1e835292d9ae406d010895014591c1cab11838204b source=com.apple.TimeMachine.2026-12-30-082705.local uuid=1C24F103-3EEA-4C1D-AFC6-CCF0762950EE image_bytes=4194304
+indexed mode=selective dirs=129 files=130 reused_dirs=1 reused_files=16258 watches=130 fork_matches=0 postings=0 plan=932.614667ms archive=1.062447666s install=47.08075ms
+repository upstream reads: 1 load calls, 4 list calls; pack=0 index=6172 snapshot=0 other=0 bytes
+RESOURCE phase=cli mode=yes step=2 ms=2570.570 cpu_ms=1129.037 read_B=23027712 write_B=8466432 rss_B=100974592 driver_read_B=30620672 driver_write_B=12468224
+ELAPSED width selective 2.6269770420000214
+VERIFIED width 5 repo entries 16520 tree 5d0f0579efa0a9281cc3cc1e835292d9ae406d010895014591c1cab11838204b uuid 1C24F103-3EEA-4C1D-AFC6-CCF0762950EE
+VERIFIED width 5 forced entries 16520 tree 5d0f0579efa0a9281cc3cc1e835292d9ae406d010895014591c1cab11838204b uuid 1C24F103-3EEA-4C1D-AFC6-CCF0762950EE
+WIDTH verified 2 list yes uuid 1C24F103-3EEA-4C1D-AFC6-CCF0762950EE tree 5d0f0579efa0a9281cc3cc1e835292d9ae406d010895014591c1cab11838204b
+indexed delta ids=4234 stream_bytes=19748183
+indexed committed parent=be0fd6b364edd3e26450ef59500f4dcdf974942cc4a54bfce1b52229a3d43e16 tree=5d0f0579efa0a9281cc3cc1e835292d9ae406d010895014591c1cab11838204b source=com.apple.TimeMachine.2026-12-30-082705.local uuid=1C24F103-3EEA-4C1D-AFC6-CCF0762950EE image_bytes=4194304
+indexed mode=selective dirs=1 files=2 reused_dirs=129 reused_files=2 watches=130 fork_matches=128 postings=0 plan=833.712458ms archive=475.842292ms install=57.785917ms
+repository upstream reads: 1 load calls, 4 list calls; pack=0 index=6172 snapshot=0 other=0 bytes
+RESOURCE phase=cli mode=no step=3 ms=1936.666 cpu_ms=565.682 read_B=19853312 write_B=12709888 rss_B=90292224 driver_read_B=35753984 driver_write_B=25907200
+ELAPSED width selective 2.0251882080000314
+VERIFIED width 6 repo entries 16520 tree 5d0f0579efa0a9281cc3cc1e835292d9ae406d010895014591c1cab11838204b uuid 1C24F103-3EEA-4C1D-AFC6-CCF0762950EE
+VERIFIED width 6 forced entries 16520 tree 5d0f0579efa0a9281cc3cc1e835292d9ae406d010895014591c1cab11838204b uuid 1C24F103-3EEA-4C1D-AFC6-CCF0762950EE
+WIDTH verified 3 list no uuid 1C24F103-3EEA-4C1D-AFC6-CCF0762950EE tree 5d0f0579efa0a9281cc3cc1e835292d9ae406d010895014591c1cab11838204b
+indexed delta ids=4234 stream_bytes=19748183
+indexed committed parent=633248aa331b7c440f85e900020dea3658e33b04b3fba436e93a67726ac47b22 tree=5d0f0579efa0a9281cc3cc1e835292d9ae406d010895014591c1cab11838204b source=com.apple.TimeMachine.2026-12-30-082705.local uuid=1C24F103-3EEA-4C1D-AFC6-CCF0762950EE image_bytes=4194304
+indexed mode=selective dirs=129 files=130 reused_dirs=1 reused_files=16258 watches=130 fork_matches=0 postings=0 plan=844.335ms archive=2.306362084s install=73.386791ms
+repository upstream reads: 1 load calls, 4 list calls; pack=0 index=6172 snapshot=0 other=0 bytes
+RESOURCE phase=cli mode=yes step=4 ms=3826.153 cpu_ms=1700.351 read_B=24739840 write_B=8466432 rss_B=96763904 driver_read_B=56000512 driver_write_B=12640256
+ELAPSED width selective 3.9525941669999725
+VERIFIED width 7 repo entries 16520 tree 5d0f0579efa0a9281cc3cc1e835292d9ae406d010895014591c1cab11838204b uuid 1C24F103-3EEA-4C1D-AFC6-CCF0762950EE
+VERIFIED width 7 forced entries 16520 tree 5d0f0579efa0a9281cc3cc1e835292d9ae406d010895014591c1cab11838204b uuid 1C24F103-3EEA-4C1D-AFC6-CCF0762950EE
+WIDTH verified 4 list yes uuid 1C24F103-3EEA-4C1D-AFC6-CCF0762950EE tree 5d0f0579efa0a9281cc3cc1e835292d9ae406d010895014591c1cab11838204b
+indexed delta ids=4234 stream_bytes=19748183
+indexed committed parent=26b458e7a4c83ef81dc845dd9d881becfccbe23f68e1e4190e0f12de71fa1bc4 tree=5d0f0579efa0a9281cc3cc1e835292d9ae406d010895014591c1cab11838204b source=com.apple.TimeMachine.2026-12-30-082705.local uuid=1C24F103-3EEA-4C1D-AFC6-CCF0762950EE image_bytes=4194304
+indexed mode=selective dirs=1 files=2 reused_dirs=129 reused_files=2 watches=130 fork_matches=128 postings=0 plan=885.913834ms archive=424.833958ms install=58.355125ms
+repository upstream reads: 1 load calls, 4 list calls; pack=0 index=6172 snapshot=0 other=0 bytes
+RESOURCE phase=cli mode=no step=5 ms=1943.033 cpu_ms=581.675 read_B=21217280 write_B=12709888 rss_B=97812480 driver_read_B=28413952 driver_write_B=16977920
+ELAPSED width selective 3.1750034589999814
+VERIFIED width 8 repo entries 16520 tree 5d0f0579efa0a9281cc3cc1e835292d9ae406d010895014591c1cab11838204b uuid 1C24F103-3EEA-4C1D-AFC6-CCF0762950EE
+VERIFIED width 8 forced entries 16520 tree 5d0f0579efa0a9281cc3cc1e835292d9ae406d010895014591c1cab11838204b uuid 1C24F103-3EEA-4C1D-AFC6-CCF0762950EE
+WIDTH verified 5 list no uuid 1C24F103-3EEA-4C1D-AFC6-CCF0762950EE tree 5d0f0579efa0a9281cc3cc1e835292d9ae406d010895014591c1cab11838204b
+indexed delta ids=4234 stream_bytes=19748183
+indexed committed parent=e4a6ba3793f5107d7b52fe0967ae89c77201e0e384832979e13bf5550dcd6186 tree=5d0f0579efa0a9281cc3cc1e835292d9ae406d010895014591c1cab11838204b source=com.apple.TimeMachine.2026-12-30-082705.local uuid=1C24F103-3EEA-4C1D-AFC6-CCF0762950EE image_bytes=4194304
+indexed mode=selective dirs=1 files=2 reused_dirs=129 reused_files=2 watches=130 fork_matches=128 postings=0 plan=822.931459ms archive=458.058166ms install=72.46525ms
+repository upstream reads: 1 load calls, 4 list calls; pack=0 index=6172 snapshot=0 other=0 bytes
+RESOURCE phase=cli mode=no step=6 ms=1900.818 cpu_ms=555.270 read_B=19730432 write_B=12709888 rss_B=94142464 driver_read_B=28524544 driver_write_B=18280448
+ELAPSED width selective 2.043825541999979
+VERIFIED width 9 repo entries 16520 tree 5d0f0579efa0a9281cc3cc1e835292d9ae406d010895014591c1cab11838204b uuid 1C24F103-3EEA-4C1D-AFC6-CCF0762950EE
+VERIFIED width 9 forced entries 16520 tree 5d0f0579efa0a9281cc3cc1e835292d9ae406d010895014591c1cab11838204b uuid 1C24F103-3EEA-4C1D-AFC6-CCF0762950EE
+WIDTH verified 6 list no uuid 1C24F103-3EEA-4C1D-AFC6-CCF0762950EE tree 5d0f0579efa0a9281cc3cc1e835292d9ae406d010895014591c1cab11838204b
+indexed delta ids=4234 stream_bytes=19748183
+indexed committed parent=a374a593e8b482f6f0a83f50c28cf71a6671678bee495051825d00831c443628 tree=5d0f0579efa0a9281cc3cc1e835292d9ae406d010895014591c1cab11838204b source=com.apple.TimeMachine.2026-12-30-082705.local uuid=1C24F103-3EEA-4C1D-AFC6-CCF0762950EE image_bytes=4194304
+indexed mode=selective dirs=129 files=130 reused_dirs=1 reused_files=16258 watches=130 fork_matches=0 postings=0 plan=646.453375ms archive=1.673074292s install=40.576375ms
+repository upstream reads: 1 load calls, 4 list calls; pack=0 index=6172 snapshot=0 other=0 bytes
+RESOURCE phase=cli mode=yes step=7 ms=2850.400 cpu_ms=1268.858 read_B=22540288 write_B=8466432 rss_B=100253696 driver_read_B=35134464 driver_write_B=12697600
+ELAPSED width selective 2.9156059169999935
+VERIFIED width 10 repo entries 16520 tree 5d0f0579efa0a9281cc3cc1e835292d9ae406d010895014591c1cab11838204b uuid 1C24F103-3EEA-4C1D-AFC6-CCF0762950EE
+VERIFIED width 10 forced entries 16520 tree 5d0f0579efa0a9281cc3cc1e835292d9ae406d010895014591c1cab11838204b uuid 1C24F103-3EEA-4C1D-AFC6-CCF0762950EE
+WIDTH verified 7 list yes uuid 1C24F103-3EEA-4C1D-AFC6-CCF0762950EE tree 5d0f0579efa0a9281cc3cc1e835292d9ae406d010895014591c1cab11838204b
+no errors were found
+COMPLETE width 10 pairs
