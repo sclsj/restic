@@ -1,0 +1,223 @@
+Job 163115350382
+ProductVersion:		26.7.3
+BuildVersion:		25G342
+SHAPE step=1 swapped_directories=16 replaced_directories=16 swapped_aliases=24
+SHAPE step=2 swapped_directories=16 replaced_directories=16 swapped_aliases=24
+REAL_MAPPED_CHANGES data=12 forks=12 outside=1
+REAL_MAPPED_CHANGES data=12 forks=12 outside=1
+UPSTREAM phase=A snapshot=3f581855068f2bb3f79a321275c1ee4e8e1db4d7c14a207b17e6aa8d631c43fb unmodified=0 files=1308 changed_forks=0 stale_data=[] stale_forks=[]
+    indexed_lab_darwin_test.go:190: HELD mode=watched phase=B ms=413.698 cpu_ms=425.267 opens=378 reads=274 puts=3 sent=54533 gets=212 received=134509
+    indexed_lab_darwin_test.go:208: WORKLOAD mode=legacy-stat phase=B ms=278.487 cpu_ms=290.313 allocated=145136848 opens=1444 reads=237 logical=6773437 new_data=12667 blobs=52 puts=4 sent=54939 gets=134 received=122864 clone_hits=0 clone_bytes=0 ref_hits=0 ref_misses=0 disk=360448
+DIFF phase=B raw=44 watched=8 legacy=8 raw_dirs_reused=33 watched_dirs_reused=32 watched_files=41 ids=205
+GAP phase=B path=/src/rend-0 inode_hit=false marked=false watched_mark=true legacy_miss=false unchanged_stat=true old_fork=59f410ae5e17962412e2aed4f815918f634932f2abf084f00bb638c4db017850 raw_fork=59f410ae5e17962412e2aed4f815918f634932f2abf084f00bb638c4db017850 expected_fork=fa43239bcee7b97ca62f007cc68487560a39e19f74f3dde7486db3f98df8e471 data_same=true
+WATCHED_GAP phase=B path=/src/db-shm
+WATCHED_GAP phase=B path=/src/right/10
+WATCHED_GAP phase=B path=/src/right/11
+WATCHED_GAP phase=B path=/src/right/2
+WATCHED_GAP phase=B path=/src/right/4
+WATCHED_GAP phase=B path=/src/right/5
+WATCHED_GAP phase=B path=/src/right/7
+WATCHED_GAP phase=B path=/src/right/8
+CHAIN phase=B tree=b7a3c4f889b52b5b1287821621b158a0bf8469c68cb0c639c0b334c04cad8289 modes=4
+STOCK_FORK phase=B path=/src/rend-0 old=59f410ae5e17962412e2aed4f815918f634932f2abf084f00bb638c4db017850 expected=fa43239bcee7b97ca62f007cc68487560a39e19f74f3dde7486db3f98df8e471 restored=fa43239bcee7b97ca62f007cc68487560a39e19f74f3dde7486db3f98df8e471
+UPSTREAM phase=B snapshot=f6c8795a172105bf8ffb84adf110b934a3c6be235e31903bade9a801ec8867c6 unmodified=1071 files=1309 changed_forks=36 stale_data=['db-shm', 'right/10', 'right/11', 'right/2', 'right/4', 'right/5', 'right/7', 'right/8', 'swapped/10', 'swapped/11', 'swapped/2', 'swapped/4', 'swapped/5', 'swapped/7', 'swapped/8'] stale_forks=[]
+    indexed_lab_darwin_test.go:190: HELD mode=watched phase=C ms=498.779 cpu_ms=506.689 opens=379 reads=275 puts=3 sent=34446 gets=212 received=140986
+    indexed_lab_darwin_test.go:208: WORKLOAD mode=legacy-stat phase=C ms=335.949 cpu_ms=324.099 allocated=147601984 opens=1445 reads=249 logical=6904533 new_data=11452 blobs=32 puts=4 sent=34853 gets=134 received=127633 clone_hits=0 clone_bytes=0 ref_hits=0 ref_misses=0 disk=405504
+DIFF phase=C raw=32 watched=8 legacy=8 raw_dirs_reused=33 watched_dirs_reused=32 watched_files=41 ids=215
+WATCHED_GAP phase=C path=/src/db-shm
+WATCHED_GAP phase=C path=/src/right/10
+WATCHED_GAP phase=C path=/src/right/11
+WATCHED_GAP phase=C path=/src/right/2
+WATCHED_GAP phase=C path=/src/right/4
+WATCHED_GAP phase=C path=/src/right/5
+WATCHED_GAP phase=C path=/src/right/7
+WATCHED_GAP phase=C path=/src/right/8
+CHAIN phase=C tree=7289504671058acd39b5cc5c44aab9e5c0fcb53b123f21c64359df3b96c9ed7c modes=4
+STOCK_FORK phase=C path=/src/rend-0 old=fa43239bcee7b97ca62f007cc68487560a39e19f74f3dde7486db3f98df8e471 expected=bce896efec454093d32a90cfd5c39a6cc2a663ff3fb4e61fea5e6af1b94ec1b0 restored=bce896efec454093d32a90cfd5c39a6cc2a663ff3fb4e61fea5e6af1b94ec1b0
+UPSTREAM phase=C snapshot=b354203a08bf29e78f370747c9c5b7c1573768f18e74ff41aa52a9dd37a72540 unmodified=1060 files=1310 changed_forks=36 stale_data=['db-shm'] stale_forks=[]
+
+Job 163115350728
+ProductVersion:		15.8.3
+BuildVersion:		24H241
+SHAPE step=1 swapped_directories=16 replaced_directories=16 swapped_aliases=24
+SHAPE step=2 swapped_directories=16 replaced_directories=16 swapped_aliases=24
+REAL_MAPPED_CHANGES data=12 forks=12 outside=1
+REAL_MAPPED_CHANGES data=12 forks=12 outside=1
+UPSTREAM phase=A snapshot=0978921c16f3e30f70f2af90542dcaed22817aa18cc0c3803495d100167bdf94 unmodified=0 files=1308 changed_forks=0 stale_data=[] stale_forks=[]
+    indexed_lab_darwin_test.go:190: HELD mode=watched phase=B ms=455.250 cpu_ms=438.199 opens=378 reads=274 puts=3 sent=54433 gets=212 received=134222
+    indexed_lab_darwin_test.go:208: WORKLOAD mode=legacy-stat phase=B ms=300.859 cpu_ms=312.286 allocated=145168592 opens=1444 reads=237 logical=6773437 new_data=12667 blobs=52 puts=4 sent=54828 gets=134 received=122771 clone_hits=0 clone_bytes=0 ref_hits=0 ref_misses=0 disk=360448
+DIFF phase=B raw=44 watched=8 legacy=8 raw_dirs_reused=33 watched_dirs_reused=32 watched_files=41 ids=199
+GAP phase=B path=/src/rend-0 inode_hit=false marked=false watched_mark=true legacy_miss=false unchanged_stat=true old_fork=59f410ae5e17962412e2aed4f815918f634932f2abf084f00bb638c4db017850 raw_fork=59f410ae5e17962412e2aed4f815918f634932f2abf084f00bb638c4db017850 expected_fork=fa43239bcee7b97ca62f007cc68487560a39e19f74f3dde7486db3f98df8e471 data_same=true
+WATCHED_GAP phase=B path=/src/db-shm
+WATCHED_GAP phase=B path=/src/right/10
+WATCHED_GAP phase=B path=/src/right/11
+WATCHED_GAP phase=B path=/src/right/2
+WATCHED_GAP phase=B path=/src/right/4
+WATCHED_GAP phase=B path=/src/right/5
+WATCHED_GAP phase=B path=/src/right/7
+WATCHED_GAP phase=B path=/src/right/8
+CHAIN phase=B tree=b42230bf32fe3eb93c1e3bca2886dd663ce267a9433fea8e213f87dfbd903dee modes=4
+STOCK_FORK phase=B path=/src/rend-0 old=59f410ae5e17962412e2aed4f815918f634932f2abf084f00bb638c4db017850 expected=fa43239bcee7b97ca62f007cc68487560a39e19f74f3dde7486db3f98df8e471 restored=fa43239bcee7b97ca62f007cc68487560a39e19f74f3dde7486db3f98df8e471
+UPSTREAM phase=B snapshot=3a8c5a6b31783c591127104c8b687389a28a8e5238596fb055179f1873c30bc5 unmodified=1071 files=1309 changed_forks=36 stale_data=['db-shm', 'right/10', 'right/11', 'right/2', 'right/4', 'right/5', 'right/7', 'right/8', 'swapped/10', 'swapped/11', 'swapped/2', 'swapped/4', 'swapped/5', 'swapped/7', 'swapped/8'] stale_forks=[]
+    indexed_lab_darwin_test.go:190: HELD mode=watched phase=C ms=351.287 cpu_ms=402.936 opens=379 reads=275 puts=3 sent=34318 gets=212 received=140780
+    indexed_lab_darwin_test.go:208: WORKLOAD mode=legacy-stat phase=C ms=271.266 cpu_ms=303.004 allocated=155971744 opens=1445 reads=249 logical=6904533 new_data=11452 blobs=32 puts=4 sent=34741 gets=134 received=127581 clone_hits=0 clone_bytes=0 ref_hits=0 ref_misses=0 disk=405504
+DIFF phase=C raw=32 watched=8 legacy=8 raw_dirs_reused=33 watched_dirs_reused=32 watched_files=41 ids=217
+WATCHED_GAP phase=C path=/src/db-shm
+WATCHED_GAP phase=C path=/src/right/10
+WATCHED_GAP phase=C path=/src/right/11
+WATCHED_GAP phase=C path=/src/right/2
+WATCHED_GAP phase=C path=/src/right/4
+WATCHED_GAP phase=C path=/src/right/5
+WATCHED_GAP phase=C path=/src/right/7
+WATCHED_GAP phase=C path=/src/right/8
+CHAIN phase=C tree=e9405b318da0cb24a8aec93d071071ec66bec9a7296968518c2e503d55fc9d9e modes=4
+STOCK_FORK phase=C path=/src/rend-0 old=fa43239bcee7b97ca62f007cc68487560a39e19f74f3dde7486db3f98df8e471 expected=bce896efec454093d32a90cfd5c39a6cc2a663ff3fb4e61fea5e6af1b94ec1b0 restored=bce896efec454093d32a90cfd5c39a6cc2a663ff3fb4e61fea5e6af1b94ec1b0
+UPSTREAM phase=C snapshot=8942c82fbb6a85f1eb8d559085bcf3c807f3597275bbc5d034accb32b7d59f1e unmodified=1060 files=1310 changed_forks=36 stale_data=['db-shm'] stale_forks=[]
+
+Job 163118996080
+ProductVersion:		26.7.3
+BuildVersion:		25G342
+SHAPE step=1 swapped_directories=16 replaced_directories=16 swapped_aliases=24
+SHAPE step=2 swapped_directories=16 replaced_directories=16 swapped_aliases=24
+REAL_MAPPED_CHANGES data=12 forks=12 outside=1
+REAL_MAPPED_CHANGES data=12 forks=12 outside=1
+UPSTREAM phase=A snapshot=ab7d911e57c62a2c1496f19e600d191c696877532267b13d8aacb2089c801556 unmodified=0 files=1308 changed_forks=0 stale_data=[] stale_forks=[]
+    indexed_lab_darwin_test.go:190: HELD mode=watched phase=B ms=399.349 cpu_ms=442.206 opens=385 reads=281 puts=3 sent=55326 gets=212 received=136503
+    indexed_lab_darwin_test.go:208: WORKLOAD mode=legacy-stat phase=B ms=343.557 cpu_ms=373.402 allocated=145310976 opens=1444 reads=237 logical=6773437 new_data=12667 blobs=52 puts=4 sent=55761 gets=134 received=122936 clone_hits=0 clone_bytes=0 ref_hits=0 ref_misses=0 disk=360448
+DIFF phase=B raw=44 watched=1 legacy=8 raw_dirs_reused=33 watched_dirs_reused=32 watched_files=258 ids=205
+GAP phase=B path=/src/rend-0 inode_hit=false marked=false watched_mark=true legacy_miss=false unchanged_stat=true old_fork=59f410ae5e17962412e2aed4f815918f634932f2abf084f00bb638c4db017850 raw_fork=59f410ae5e17962412e2aed4f815918f634932f2abf084f00bb638c4db017850 expected_fork=fa43239bcee7b97ca62f007cc68487560a39e19f74f3dde7486db3f98df8e471 data_same=true
+LINK_POLICY phase=B attr_compression_and_hardlinks=true watched=1 legacy=8 reused=32
+WATCHED_GAP phase=B path=/src/db-shm
+CHAIN phase=B tree=3f3f6663f46a4ed0cdfe8a0fda42753ec598f8fb55925a26b7b02cf1b6a39ea1 modes=4
+STOCK_FORK phase=B path=/src/rend-0 old=59f410ae5e17962412e2aed4f815918f634932f2abf084f00bb638c4db017850 expected=fa43239bcee7b97ca62f007cc68487560a39e19f74f3dde7486db3f98df8e471 restored=fa43239bcee7b97ca62f007cc68487560a39e19f74f3dde7486db3f98df8e471
+DUMP phase=B path=/src/right/0 upstream_archive_fresh=True upstream_restore_fresh=True
+DUMP phase=B path=/src/swapped/0 upstream_archive_fresh=True upstream_restore_fresh=True
+DUMP phase=B path=/src/right/1 upstream_archive_fresh=True upstream_restore_fresh=True
+DUMP phase=B path=/src/swapped/1 upstream_archive_fresh=True upstream_restore_fresh=True
+DUMP phase=B path=/src/right/2 upstream_archive_fresh=False upstream_restore_fresh=False
+DUMP phase=B path=/src/swapped/2 upstream_archive_fresh=True upstream_restore_fresh=False
+DUMP phase=B path=/src/right/3 upstream_archive_fresh=True upstream_restore_fresh=True
+DUMP phase=B path=/src/swapped/3 upstream_archive_fresh=True upstream_restore_fresh=True
+DUMP phase=B path=/src/right/4 upstream_archive_fresh=False upstream_restore_fresh=False
+DUMP phase=B path=/src/swapped/4 upstream_archive_fresh=True upstream_restore_fresh=False
+DUMP phase=B path=/src/right/5 upstream_archive_fresh=False upstream_restore_fresh=False
+DUMP phase=B path=/src/swapped/5 upstream_archive_fresh=True upstream_restore_fresh=False
+DUMP phase=B path=/src/right/6 upstream_archive_fresh=True upstream_restore_fresh=True
+DUMP phase=B path=/src/swapped/6 upstream_archive_fresh=True upstream_restore_fresh=True
+DUMP phase=B path=/src/right/7 upstream_archive_fresh=False upstream_restore_fresh=False
+DUMP phase=B path=/src/swapped/7 upstream_archive_fresh=True upstream_restore_fresh=False
+DUMP phase=B path=/src/right/8 upstream_archive_fresh=False upstream_restore_fresh=False
+DUMP phase=B path=/src/swapped/8 upstream_archive_fresh=True upstream_restore_fresh=False
+DUMP phase=B path=/src/right/9 upstream_archive_fresh=True upstream_restore_fresh=True
+DUMP phase=B path=/src/swapped/9 upstream_archive_fresh=True upstream_restore_fresh=True
+DUMP phase=B path=/src/right/10 upstream_archive_fresh=False upstream_restore_fresh=False
+DUMP phase=B path=/src/swapped/10 upstream_archive_fresh=True upstream_restore_fresh=False
+DUMP phase=B path=/src/right/11 upstream_archive_fresh=False upstream_restore_fresh=False
+DUMP phase=B path=/src/swapped/11 upstream_archive_fresh=True upstream_restore_fresh=False
+UPSTREAM phase=B snapshot=6c74b824bb10b6d2d30350f51f76ef88aba8a83d0f92a5d02bf8a5d9dfbe9b5d unmodified=1071 files=1309 changed_forks=36 stale_data=['db-shm', 'right/10', 'right/11', 'right/2', 'right/4', 'right/5', 'right/7', 'right/8', 'swapped/10', 'swapped/11', 'swapped/2', 'swapped/4', 'swapped/5', 'swapped/7', 'swapped/8'] stale_forks=[]
+    indexed_lab_darwin_test.go:190: HELD mode=watched phase=C ms=348.699 cpu_ms=388.364 opens=386 reads=282 puts=3 sent=35149 gets=212 received=143326
+    indexed_lab_darwin_test.go:208: WORKLOAD mode=legacy-stat phase=C ms=232.186 cpu_ms=245.013 allocated=156354112 opens=1445 reads=249 logical=6904533 new_data=11452 blobs=32 puts=4 sent=35555 gets=134 received=127916 clone_hits=0 clone_bytes=0 ref_hits=0 ref_misses=0 disk=405504
+DIFF phase=C raw=32 watched=1 legacy=8 raw_dirs_reused=33 watched_dirs_reused=32 watched_files=269 ids=215
+LINK_POLICY phase=C attr_compression_and_hardlinks=true watched=1 legacy=8 reused=32
+WATCHED_GAP phase=C path=/src/db-shm
+CHAIN phase=C tree=9862f9628e0611aaec7b078fce35314b0f1bc8752424d292ba3ecfd8eba77c79 modes=4
+STOCK_FORK phase=C path=/src/rend-0 old=fa43239bcee7b97ca62f007cc68487560a39e19f74f3dde7486db3f98df8e471 expected=bce896efec454093d32a90cfd5c39a6cc2a663ff3fb4e61fea5e6af1b94ec1b0 restored=bce896efec454093d32a90cfd5c39a6cc2a663ff3fb4e61fea5e6af1b94ec1b0
+DUMP phase=C path=/src/right/0 upstream_archive_fresh=True upstream_restore_fresh=True
+DUMP phase=C path=/src/left/0 upstream_archive_fresh=True upstream_restore_fresh=True
+DUMP phase=C path=/src/right/1 upstream_archive_fresh=True upstream_restore_fresh=True
+DUMP phase=C path=/src/left/1 upstream_archive_fresh=True upstream_restore_fresh=True
+DUMP phase=C path=/src/right/2 upstream_archive_fresh=False upstream_restore_fresh=True
+DUMP phase=C path=/src/left/2 upstream_archive_fresh=True upstream_restore_fresh=True
+DUMP phase=C path=/src/right/3 upstream_archive_fresh=True upstream_restore_fresh=True
+DUMP phase=C path=/src/left/3 upstream_archive_fresh=True upstream_restore_fresh=True
+DUMP phase=C path=/src/right/4 upstream_archive_fresh=False upstream_restore_fresh=True
+DUMP phase=C path=/src/left/4 upstream_archive_fresh=True upstream_restore_fresh=True
+DUMP phase=C path=/src/right/5 upstream_archive_fresh=False upstream_restore_fresh=True
+DUMP phase=C path=/src/left/5 upstream_archive_fresh=True upstream_restore_fresh=True
+DUMP phase=C path=/src/right/6 upstream_archive_fresh=True upstream_restore_fresh=True
+DUMP phase=C path=/src/left/6 upstream_archive_fresh=True upstream_restore_fresh=True
+DUMP phase=C path=/src/right/7 upstream_archive_fresh=False upstream_restore_fresh=True
+DUMP phase=C path=/src/left/7 upstream_archive_fresh=True upstream_restore_fresh=True
+DUMP phase=C path=/src/right/8 upstream_archive_fresh=False upstream_restore_fresh=True
+DUMP phase=C path=/src/left/8 upstream_archive_fresh=True upstream_restore_fresh=True
+DUMP phase=C path=/src/right/9 upstream_archive_fresh=True upstream_restore_fresh=True
+DUMP phase=C path=/src/left/9 upstream_archive_fresh=True upstream_restore_fresh=True
+DUMP phase=C path=/src/right/10 upstream_archive_fresh=False upstream_restore_fresh=True
+DUMP phase=C path=/src/left/10 upstream_archive_fresh=True upstream_restore_fresh=True
+DUMP phase=C path=/src/right/11 upstream_archive_fresh=False upstream_restore_fresh=True
+DUMP phase=C path=/src/left/11 upstream_archive_fresh=True upstream_restore_fresh=True
+UPSTREAM phase=C snapshot=2a483062c36986be50008604f00818f8a2e50a7b76e38b5241970c47198599e5 unmodified=1060 files=1310 changed_forks=36 stale_data=['db-shm'] stale_forks=[]
+
+Job 163118996312
+ProductVersion:		15.8.3
+BuildVersion:		24H241
+SHAPE step=1 swapped_directories=16 replaced_directories=16 swapped_aliases=24
+SHAPE step=2 swapped_directories=16 replaced_directories=16 swapped_aliases=24
+REAL_MAPPED_CHANGES data=12 forks=12 outside=1
+REAL_MAPPED_CHANGES data=12 forks=12 outside=1
+UPSTREAM phase=A snapshot=4e4a8a99d4c3c42097504955eb6f35b3a7c9f7fd359164b35bb9b2d6d2c097c4 unmodified=0 files=1308 changed_forks=0 stale_data=[] stale_forks=[]
+    indexed_lab_darwin_test.go:190: HELD mode=watched phase=B ms=363.724 cpu_ms=336.265 opens=385 reads=281 puts=3 sent=54151 gets=212 received=133842
+    indexed_lab_darwin_test.go:208: WORKLOAD mode=legacy-stat phase=B ms=278.754 cpu_ms=300.670 allocated=137443280 opens=1444 reads=237 logical=6773437 new_data=12667 blobs=52 puts=4 sent=54583 gets=134 received=122270 clone_hits=0 clone_bytes=0 ref_hits=0 ref_misses=0 disk=360448
+DIFF phase=B raw=44 watched=1 legacy=8 raw_dirs_reused=33 watched_dirs_reused=32 watched_files=258 ids=215
+GAP phase=B path=/src/rend-0 inode_hit=false marked=false watched_mark=true legacy_miss=false unchanged_stat=true old_fork=59f410ae5e17962412e2aed4f815918f634932f2abf084f00bb638c4db017850 raw_fork=59f410ae5e17962412e2aed4f815918f634932f2abf084f00bb638c4db017850 expected_fork=fa43239bcee7b97ca62f007cc68487560a39e19f74f3dde7486db3f98df8e471 data_same=true
+LINK_POLICY phase=B attr_compression_and_hardlinks=true watched=1 legacy=8 reused=32
+WATCHED_GAP phase=B path=/src/db-shm
+CHAIN phase=B tree=34ba4d47c53e889233a3d47c3d2428b33ad51e38c155c8a677c69a9e09a4142a modes=4
+STOCK_FORK phase=B path=/src/rend-0 old=59f410ae5e17962412e2aed4f815918f634932f2abf084f00bb638c4db017850 expected=fa43239bcee7b97ca62f007cc68487560a39e19f74f3dde7486db3f98df8e471 restored=fa43239bcee7b97ca62f007cc68487560a39e19f74f3dde7486db3f98df8e471
+DUMP phase=B path=/src/right/0 upstream_archive_fresh=True upstream_restore_fresh=True
+DUMP phase=B path=/src/swapped/0 upstream_archive_fresh=True upstream_restore_fresh=True
+DUMP phase=B path=/src/right/1 upstream_archive_fresh=True upstream_restore_fresh=True
+DUMP phase=B path=/src/swapped/1 upstream_archive_fresh=True upstream_restore_fresh=True
+DUMP phase=B path=/src/right/2 upstream_archive_fresh=False upstream_restore_fresh=False
+DUMP phase=B path=/src/swapped/2 upstream_archive_fresh=True upstream_restore_fresh=False
+DUMP phase=B path=/src/right/3 upstream_archive_fresh=True upstream_restore_fresh=True
+DUMP phase=B path=/src/swapped/3 upstream_archive_fresh=True upstream_restore_fresh=True
+DUMP phase=B path=/src/right/4 upstream_archive_fresh=False upstream_restore_fresh=False
+DUMP phase=B path=/src/swapped/4 upstream_archive_fresh=True upstream_restore_fresh=False
+DUMP phase=B path=/src/right/5 upstream_archive_fresh=False upstream_restore_fresh=False
+DUMP phase=B path=/src/swapped/5 upstream_archive_fresh=True upstream_restore_fresh=False
+DUMP phase=B path=/src/right/6 upstream_archive_fresh=True upstream_restore_fresh=True
+DUMP phase=B path=/src/swapped/6 upstream_archive_fresh=True upstream_restore_fresh=True
+DUMP phase=B path=/src/right/7 upstream_archive_fresh=False upstream_restore_fresh=False
+DUMP phase=B path=/src/swapped/7 upstream_archive_fresh=True upstream_restore_fresh=False
+DUMP phase=B path=/src/right/8 upstream_archive_fresh=False upstream_restore_fresh=False
+DUMP phase=B path=/src/swapped/8 upstream_archive_fresh=True upstream_restore_fresh=False
+DUMP phase=B path=/src/right/9 upstream_archive_fresh=True upstream_restore_fresh=True
+DUMP phase=B path=/src/swapped/9 upstream_archive_fresh=True upstream_restore_fresh=True
+DUMP phase=B path=/src/right/10 upstream_archive_fresh=False upstream_restore_fresh=False
+DUMP phase=B path=/src/swapped/10 upstream_archive_fresh=True upstream_restore_fresh=False
+DUMP phase=B path=/src/right/11 upstream_archive_fresh=False upstream_restore_fresh=False
+DUMP phase=B path=/src/swapped/11 upstream_archive_fresh=True upstream_restore_fresh=False
+UPSTREAM phase=B snapshot=79d2a04032c6ad23b01deec42b272a144f1a37d2b29c688233ec023d6aeeb49f unmodified=1071 files=1309 changed_forks=36 stale_data=['db-shm', 'right/10', 'right/11', 'right/2', 'right/4', 'right/5', 'right/7', 'right/8', 'swapped/10', 'swapped/11', 'swapped/2', 'swapped/4', 'swapped/5', 'swapped/7', 'swapped/8'] stale_forks=[]
+    indexed_lab_darwin_test.go:190: HELD mode=watched phase=C ms=322.789 cpu_ms=341.953 opens=386 reads=282 puts=3 sent=34237 gets=212 received=140153
+    indexed_lab_darwin_test.go:208: WORKLOAD mode=legacy-stat phase=C ms=217.781 cpu_ms=231.648 allocated=148537696 opens=1445 reads=249 logical=6904533 new_data=11452 blobs=32 puts=4 sent=34655 gets=134 received=126847 clone_hits=0 clone_bytes=0 ref_hits=0 ref_misses=0 disk=405504
+DIFF phase=C raw=32 watched=1 legacy=8 raw_dirs_reused=33 watched_dirs_reused=32 watched_files=269 ids=214
+LINK_POLICY phase=C attr_compression_and_hardlinks=true watched=1 legacy=8 reused=32
+WATCHED_GAP phase=C path=/src/db-shm
+CHAIN phase=C tree=63aa435f1a2695716a7398eafb2793634fe6813117c045763c613ab3636128dd modes=4
+STOCK_FORK phase=C path=/src/rend-0 old=fa43239bcee7b97ca62f007cc68487560a39e19f74f3dde7486db3f98df8e471 expected=bce896efec454093d32a90cfd5c39a6cc2a663ff3fb4e61fea5e6af1b94ec1b0 restored=bce896efec454093d32a90cfd5c39a6cc2a663ff3fb4e61fea5e6af1b94ec1b0
+DUMP phase=C path=/src/right/0 upstream_archive_fresh=True upstream_restore_fresh=True
+DUMP phase=C path=/src/left/0 upstream_archive_fresh=True upstream_restore_fresh=True
+DUMP phase=C path=/src/right/1 upstream_archive_fresh=True upstream_restore_fresh=True
+DUMP phase=C path=/src/left/1 upstream_archive_fresh=True upstream_restore_fresh=True
+DUMP phase=C path=/src/right/2 upstream_archive_fresh=False upstream_restore_fresh=True
+DUMP phase=C path=/src/left/2 upstream_archive_fresh=True upstream_restore_fresh=True
+DUMP phase=C path=/src/right/3 upstream_archive_fresh=True upstream_restore_fresh=True
+DUMP phase=C path=/src/left/3 upstream_archive_fresh=True upstream_restore_fresh=True
+DUMP phase=C path=/src/right/4 upstream_archive_fresh=False upstream_restore_fresh=True
+DUMP phase=C path=/src/left/4 upstream_archive_fresh=True upstream_restore_fresh=True
+DUMP phase=C path=/src/right/5 upstream_archive_fresh=False upstream_restore_fresh=True
+DUMP phase=C path=/src/left/5 upstream_archive_fresh=True upstream_restore_fresh=True
+DUMP phase=C path=/src/right/6 upstream_archive_fresh=True upstream_restore_fresh=True
+DUMP phase=C path=/src/left/6 upstream_archive_fresh=True upstream_restore_fresh=True
+DUMP phase=C path=/src/right/7 upstream_archive_fresh=False upstream_restore_fresh=True
+DUMP phase=C path=/src/left/7 upstream_archive_fresh=True upstream_restore_fresh=True
+DUMP phase=C path=/src/right/8 upstream_archive_fresh=False upstream_restore_fresh=True
+DUMP phase=C path=/src/left/8 upstream_archive_fresh=True upstream_restore_fresh=True
+DUMP phase=C path=/src/right/9 upstream_archive_fresh=True upstream_restore_fresh=True
+DUMP phase=C path=/src/left/9 upstream_archive_fresh=True upstream_restore_fresh=True
+DUMP phase=C path=/src/right/10 upstream_archive_fresh=False upstream_restore_fresh=True
+DUMP phase=C path=/src/left/10 upstream_archive_fresh=True upstream_restore_fresh=True
+DUMP phase=C path=/src/right/11 upstream_archive_fresh=False upstream_restore_fresh=True
+DUMP phase=C path=/src/left/11 upstream_archive_fresh=True upstream_restore_fresh=True
+UPSTREAM phase=C snapshot=067a7316a237b17a73ef4813fc482a7196757a3cda14f7f5037bac4b980e9f08 unmodified=1060 files=1310 changed_forks=36 stale_data=['db-shm'] stale_forks=[]
