@@ -99,7 +99,7 @@ func PrepareIndexedSession(ctx context.Context, db *bolt.DB, root string, opts S
 	if delta == nil && opts.ParentSnapshot != nil {
 		p.parent, p.rebuilding = opts.ParentSnapshot, true
 	}
-	s := &IndexedSession{p}
+	s := &IndexedSession{p: p}
 	if err := p.checkIndexedPlan(ctx); err != nil {
 		s.Close()
 		return nil, err

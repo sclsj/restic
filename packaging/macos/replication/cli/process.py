@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import plistlib
 import re
+import runpy
 import shutil
 import stat
 import subprocess
@@ -19,6 +20,7 @@ assert work.parent == Path("/private/tmp") and work.name.startswith("idx-cli.")
 info = plistlib.loads(subprocess.check_output(["diskutil", "info", "-plist", volume]))
 assert volume.is_mount() and info["VolumeUUID"] == os.environ["HOSTED_VOLUME"]
 assert info["MountPoint"] == str(volume) and volume.stat().st_dev != work.stat().st_dev
+darwin = runpy.run_path(str(Path(__file__).resolve().parents[2]/"check-darwin-metadata.py"))
 os.chdir(work)
 src = volume/"src"
 src.mkdir()
@@ -97,11 +99,8 @@ def backup(mode, env=None, code=0):
 def attrs(p):
     st = p.lstat()
     x = read_attrs(p)
-    birth = getattr(st,"st_birthtime_ns",round(st.st_birthtime*1e9))
+    birth = darwin["birth_ns"](p)
     return st.st_mode, st.st_uid, st.st_gid, st.st_flags, st.st_mtime_ns, birth, x
-
-def acl(p):
-    return subprocess.check_output(["/bin/ls","-lde",p],text=True).splitlines()[1:]
 
 def compare(frozen, restored):
     expected = {Path(".")}
@@ -123,8 +122,7 @@ def compare(frozen, restored):
         a,b = frozen/rel,restored/rel
         x,y = attrs(a),attrs(b)
         assert x == y, (rel,x[:6],y[:6],x[-1].keys(),y[-1].keys())
-        if a.name == "acl":
-            assert acl(a) == acl(b), rel
+        assert darwin["acl"](a) == darwin["acl"](b), rel
         if a.is_symlink():
             assert os.readlink(a) == os.readlink(b), rel
         elif a.is_file():
@@ -165,6 +163,7 @@ set_attr(src/"acl","org.restic.test",b"attribute")
 (src/"switch").write_bytes(b"policy")
 (src/"flags").write_bytes(b"visible")
 os.chflags(src/"flags",stat.UF_HIDDEN)
+darwin["seed_times"](src/"stable/keep")
 if case == "policy":
     for directory in ["tag","hidden","size","tm","other"]:
         (src/directory).mkdir()
