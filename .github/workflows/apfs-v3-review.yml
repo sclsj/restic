@@ -49,7 +49,7 @@ jobs:
           set -euo pipefail
           cd package
           codesign --verify --strict --all-architectures --verbose=2 restic-macos
-          lipo -verify_arch arm64 x86_64 restic-macos
+          lipo restic-macos -verify_arch arm64 x86_64
           for arch in arm64 x86_64; do
             xcrun vtool -arch "$arch" -show-build restic-macos | tee "load-$arch.txt"
             grep -Eq 'minos +12\.0(\.0)?$' "load-$arch.txt"
