@@ -1,4 +1,4 @@
-name: Indexed native parity with upstream
+name: Native alias watch and upstream archive checks
 on:
   push:
     branches: [test/native-index-only-20261229]
@@ -61,7 +61,9 @@ jobs:
           log="$RUNNER_TEMP/native-results/result.log"
           test "$(grep -c '^UPSTREAM ' "$log")" -eq 3
           test "$(grep -c '^DIFF ' "$log")" -eq 2
-          grep -E '^(SHAPE |DIFF |GAP |WATCHED_GAP |LEGACY_GAP |UPSTREAM |STOCK_FORK |NAMESPACE )' "$log" >> "$GITHUB_STEP_SUMMARY"
+          test "$(grep -c '^LINK_POLICY ' "$log")" -eq 2
+          test "$(grep -c '^DUMP ' "$log")" -eq 48
+          grep -E '^(DUMP |LINK_POLICY |SHAPE |DIFF |GAP |WATCHED_GAP |LEGACY_GAP |UPSTREAM |STOCK_FORK |NAMESPACE )' "$log" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

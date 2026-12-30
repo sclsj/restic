@@ -43,6 +43,9 @@ func (n *NativeChanges) VisitLabIDs(visit func(uint64) error) error {
 """)
 p=Path("internal/archiver/indexed_replication.go")
 code=p.read_text()
+watch="if len(n.ExtendedAttributes) > 0 || *md.Flags&0x20 != 0 {"
+assert code.count(watch)==1
+code=code.replace(watch, "if (n.Type == data.NodeTypeFile && n.Links > 1) || len(n.ExtendedAttributes) > 0 || *md.Flags&0x20 != 0 {")
 start=code.index("func prepareIndexed(")
 stop=code.index("err = tx.Bucket(watchesBucket).ForEach",start)
 assert code[start:stop].count("delta.VisitIndexedIDs(")==1
@@ -94,6 +97,12 @@ change(worker,'  if *pending.Tree!=*oracle.Tree{',r'''  stock,_:=measuredRun(t,l
      return "-"
     }
     fmt.Printf("GAP phase=%s path=%s inode_hit=%t marked=%t watched_mark=%t legacy_miss=%t unchanged_stat=%t old_fork=%s raw_fork=%s expected_fork=%s data_same=%t\n",label,name,nativeIDs.Contains(y.Inode),unguarded.marked[name],guarded.marked[name],legacyMiss,old.Inode==y.Inode&&old.Size==y.Size&&old.ModTime.Equal(y.ModTime)&&old.ChangeTime.Equal(y.ChangeTime),fork(old),fork(x),fork(y),x.Type==data.NodeTypeFile&&y.Type==x.Type&&matrixDigest(t,raw,x)==matrixDigest(t,forced,y))
+  }
+  fmt.Printf("LINK_POLICY phase=%s attr_compression_and_hardlinks=true watched=%d legacy=%d reused=%d\n",label,k,m,guarded.reusedDirs)
+  for _,name:=range fixed{
+    shared:=false
+    for _,other:=range plain{if name==other{shared=true;break}}
+    if !shared{t.Fatalf("watch policy missed path legacy got %q",name)}
   }
   for _,name:=range fixed{fmt.Printf("WATCHED_GAP phase=%s path=%s\n",label,name)}
   for _,name:=range plain{fmt.Printf("LEGACY_GAP phase=%s path=%s\n",label,name)}
