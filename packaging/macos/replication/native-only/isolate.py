@@ -87,7 +87,9 @@ def repin(row):
     assert info()["VolumeUUID"]==source_info["VolumeUUID"]
     assert inventory()[uid]["SnapshotXID"]==row["SnapshotXID"]
     assert inventory()[uid]["SnapshotName"]==row["SnapshotName"]
-    mount=mounts/("repin-"+uid.upper())
+    stamp=row["SnapshotName"].removeprefix("com.apple.TimeMachine.").removesuffix(".local")
+    assert re.fullmatch(r"[0-9-]+",stamp)
+    mount=mounts/("snap-"+stamp+"-"+uid.upper())
     mount.mkdir(mode=0o700)
     subprocess.run(["/sbin/mount_apfs","-s",row["SnapshotName"],"-o","ro,nobrowse",volume,mount],check=True)
     pins[uid]=(os.open(mount,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW),mount)
