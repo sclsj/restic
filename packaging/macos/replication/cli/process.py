@@ -20,7 +20,18 @@ volume = Path("/System/Volumes/Data" if data else "/Volumes/DeltaLabSource")
 assert __debug__ and os.environ["GITHUB_ACTIONS"] == "true" and os.geteuid() == 0
 assert work.parent == Path("/private/tmp") and work.name.startswith("idx-cli.")
 info = plistlib.loads(subprocess.check_output(["diskutil", "info", "-plist", volume]))
-assert volume.is_mount() and info["VolumeUUID"] == os.environ["HOSTED_VOLUME"]
+assert info["VolumeUUID"] == os.environ["HOSTED_VOLUME"]
+if data:
+    # A volume group can share st_dev with its parent. Require the actual
+    # mounted device, filesystem type and exact Data mount instead.
+    inventory = subprocess.check_output(["/sbin/mount"],text=True).splitlines()
+    hits = [row for row in inventory if row.startswith(info["DeviceNode"]+" on "+str(volume)+" (apfs,")]
+    print("MOUNT",case,"diskutil",info.get("MountPoint"),"matches",len(hits),
+          "is_mount",volume.is_mount(),"devices",[p.stat().st_dev for p in (volume,volume.parent,work)],
+          "root_inode",volume.stat().st_ino)
+    assert len(hits) == 1 and not volume.is_symlink()
+else:
+    assert volume.is_mount()
 assert info["MountPoint"] == str(volume) and (volume.stat().st_dev == work.stat().st_dev) == data
 darwin = runpy.run_path(str(Path(__file__).resolve().parents[2]/"check-darwin-metadata.py"))
 os.chdir(work)
