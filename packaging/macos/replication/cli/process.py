@@ -312,6 +312,26 @@ shutil.copytree("repo","forced")
 seed_result = backup("seed")
 verify(seed_result)
 if data:
+    def refused(options, message):
+        result = subprocess.run([work/"restic","--cache-dir",cache,"-r",work/"repo",
+                                 *options,"--apfs-indexed-replication",target],
+                                capture_output=True,text=True)
+        assert result.returncode and message in result.stderr, (result.returncode,result.stderr[-1000:])
+        assert len(json.loads(run("snapshots","--json",silent=True))) == 1
+        print("REFUSED",case,message)
+    if case == "data-root":
+        no_physical = args.copy()
+        pos = no_physical.index(str(physical/".cache/restic-*"))
+        del no_physical[pos-1:pos+1]
+        refused(no_physical,"exclude the entire cache directory")
+    nested = other/"nested"
+    nested.mkdir()
+    subprocess.run(["/sbin/mount_apfs","-s",seed_result[0][2],"-o","ro,nobrowse",volume,nested],check=True)
+    try:
+        refused(args,"explicitly exclude nested Data mount")
+    finally:
+        subprocess.run(["/sbin/umount",nested],check=True)
+        nested.rmdir()
     mapping[1024:1028] = b"MMAP"
     mapping.flush()
     (other/"dirty/link").write_bytes(b"changed via opposite namespace")
