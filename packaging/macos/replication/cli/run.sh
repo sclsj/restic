@@ -16,13 +16,25 @@ def replace(file, token, body):
     s=p.read_text()
     assert s.count(token)==1,token
     p.write_text(s.replace(token,body+token))
+meter = Path("packaging/macos/replication/measure.go.txt").read_text()
+Path("cmd/restic/index_meter_darwin.go").write_text(meter.replace("package archiver","package main"))
+replace("cmd_backup.go","var success atomic.Bool",'''
+    if opts.APFSIndexed && os.Getenv("LAB_STEP")!="" {
+        measure:=repStart()
+        defer measure.end("cli",os.Getenv("LAB_LIST"),os.Getenv("LAB_STEP"))
+    }
+    ''')
+main=Path("cmd/restic/cmd_backup.go")
+signal="opts.APFSReplicationDiff) && repo.Cache()!=nil && !gopts.JSON"
+assert main.read_text().count(signal)==1
+main.write_text(main.read_text().replace(signal,"opts.APFSIndexed || "+signal))
 replace("cmd_backup.go","apfsHandle, err = apfs.CreateOrResumeSnapshot",'''
         if name:=os.Getenv("LAB_USE_SNAPSHOT"); name!="" {
             resumeSnapName, resumeSnapUUID = name, os.Getenv("LAB_USE_UUID")
         }
         ''')
 replace("cmd_backup.go","targetFS = view",'''
-        if os.Getenv("LAB_LIST")=="yes" { view.CollectOwners=true }
+        if opts.APFSIndexed { view.CollectOwners=true }
         ''')
 replace("indexed_backup.go","id, summary, err := pass.Archive",'''
     if os.Getenv("LAB_EXIT")=="before" { os.Exit(73) }

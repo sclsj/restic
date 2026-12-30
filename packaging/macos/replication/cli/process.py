@@ -177,11 +177,11 @@ if case == "policy":
     (src/"tag/CACHEDIR.TAG").write_bytes(tag)
     (src/"size/file").write_bytes(b"X"*70000)
     set_attr(src/"tm",TM,b"excluded")
-elif case == "forks":
+elif case in ("forks","width"):
     for i in range(128):
         d = src/f"d{i:03}"
         d.mkdir()
-        for n in range(8):
+        for n in range(128 if case=="width" else 8):
             (d/f"f{n}").write_bytes(b"constant")
         set_attr(d/"f0",FORK,bytes([i+1])*8192)
 run("init")
@@ -230,6 +230,28 @@ elif case == "recovery":
     with (state()/"index.enc").open("ab") as f:
         f.write(b"trailer")
     verify(backup("rebuild"))
+elif case == "width":
+    for folder in ["repo","cache"]:
+        shutil.copytree(folder,folder+"-seed")
+    # Freeze once with the normal binary. Exclude this unpaired warm-up
+    # from timed results. Each measured leg reopens exactly these UUIDs.
+    quiet = backup("selective")
+    verify(quiet)
+    (_,tree,name,uuid), _ = quiet
+    for i,style in enumerate(["no","yes","yes","no","yes","no","no","yes"]):
+        for folder in ["repo","cache"]:
+            os.rename(folder,folder+"-complete-"+str(i))
+            shutil.copytree(folder+"-seed",folder)
+        pin = dict(LAB_USE_SNAPSHOT=name, LAB_USE_UUID=uuid, LAB_LIST=style, LAB_STEP=str(i))
+        result = backup("selective",pin)
+        assert result[0][1:] == quiet[0][1:]
+        log = result[1]
+        assert ("dirs=129 files=130 " if style=="yes" else "dirs=1 files=2 ") in log
+        assert ("fork_matches=0 " if style=="yes" else "fork_matches=128 ") in log
+        assert "RESOURCE phase=cli" in log
+        verify(result)
+        run("check","--read-data",silent=True)
+        print("WIDTH verified",i,"list",style,"uuid",uuid,"tree",tree)
 elif case == "forks":
     # Alternate full-list and direct checks on identical repository and
     # cache copies, with the same filesystem and spelling of all paths.
