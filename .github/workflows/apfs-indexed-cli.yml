@@ -6,6 +6,8 @@ on:
       - .github/workflows/apfs-indexed-cli.yml
       - 'packaging/macos/replication/cli/**'
       - 'cmd/restic/indexed_*.go'
+      - internal/apfs/replication_darwin.go
+      - internal/apfs/native_diff_darwin.go
       - 'internal/archiver/indexed_cli*.go'
 permissions:
   contents: read

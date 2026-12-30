@@ -49,9 +49,10 @@ func NativeSupported() error {
 	return nil
 }
 
-// Both pinned endpoints must still represent the same Data volume and the recorded immutable snapshots.
-func nativePair(ctx context.Context, old, newer *SnapshotHandle) (uint64, uint64, error) {
-	if old == nil || newer == nil || old.VolumePath != DefaultDataVolume || newer.VolumePath != DefaultDataVolume || old.sourceMount != newer.sourceMount || old.sourceDeviceID == 0 || old.sourceDeviceID != newer.sourceDeviceID || old.DeviceID() == newer.DeviceID() {
+// Both endpoints must identify the same verified live volume, distinct
+// immutable mounts and two ordered snapshots from one current inventory.
+func pinnedVolumePair(ctx context.Context, old, newer *SnapshotHandle) (uint64, uint64, error) {
+	if old == nil || newer == nil || old.VolumePath == "" || old.VolumePath != newer.VolumePath || old.sourceMount != newer.sourceMount || old.sourceDeviceID == 0 || old.sourceDeviceID != newer.sourceDeviceID || old.DeviceID() == newer.DeviceID() {
 		return 0, 0, fmt.Errorf("invalid native APFS snapshot pair")
 	}
 	if err := old.ValidateSource(ctx); err != nil {
@@ -68,6 +69,14 @@ func nativePair(ctx context.Context, old, newer *SnapshotHandle) (uint64, uint64
 		return 0, 0, err
 	}
 	return nativeXIDs(raw, old, newer)
+}
+
+// Native diff and guarded stream comparisons remain restricted to Data.
+func nativePair(ctx context.Context, old, newer *SnapshotHandle) (uint64, uint64, error) {
+	if old == nil || newer == nil || old.VolumePath != DefaultDataVolume || newer.VolumePath != DefaultDataVolume {
+		return 0, 0, fmt.Errorf("invalid native APFS snapshot pair")
+	}
+	return pinnedVolumePair(ctx, old, newer)
 }
 
 // CompareNative uses object IDs only. The archiver walks the selected tree so hard links, renames and unresolved names need no private path lookup.

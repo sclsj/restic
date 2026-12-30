@@ -61,6 +61,16 @@ func (r *replicationReader) Read(dst []byte) (int, error) {
 }
 
 func CompareReplication(ctx context.Context, old, current *SnapshotHandle) (*ReplicationChanges, error) {
+	pair := nativePair
+	if ctx.Value(receiptKey{}) != nil && old != nil && strings.HasPrefix(old.VolumePath, "/Volumes/") {
+		pair = pinnedVolumePair
+	}
+	return compareReplicationWithPair(ctx, old, current, pair)
+}
+
+type replicationPairValidator func(context.Context, *SnapshotHandle, *SnapshotHandle) (uint64, uint64, error)
+
+func compareReplicationWithPair(ctx context.Context, old, current *SnapshotHandle, nativePair replicationPairValidator) (*ReplicationChanges, error) {
 	build, e := syscall.Sysctl("kern.osversion")
 	if e != nil || (build != "24H241" && build != "25G342") {
 		return nil, fmt.Errorf("untested APFS stream build %q", build)
