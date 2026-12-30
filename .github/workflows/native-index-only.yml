@@ -1,4 +1,4 @@
-name: Separate snapshot capture from verified archive and restore work
+name: Check immediate restore cleanup on macOS 15
 on:
   push:
     branches: [test/native-index-only-20261229]
@@ -12,8 +12,8 @@ jobs:
       fail-fast: false
       max-parallel: 1
       matrix:
-        os: [macos-26]
-        variant: [prefreeze]
+        os: [macos-15]
+        variant: [release]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 360
     env:
