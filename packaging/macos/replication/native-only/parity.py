@@ -123,3 +123,15 @@ else:
         call=f'deliver("{label}",{ep})'
         change(driver,call,call+f'\nstock_backup("{label}",{ep})')
 change(lab/"shadow.sh",'sudo -n env ROLLING_UUID=', 'sudo -n env STOCK_CHECK="$PWD/candidate/packaging/macos/replication/native-only/stock.py" ROLLING_UUID=')
+
+if kind=="continuity":
+    src=driver.read_text()
+    start=src.index("def retire(endpoint):")
+    stop=src.index("labels = ",start)
+    driver.write_text(src[:start]+'''def retire(endpoint):
+    uid=endpoint["SnapshotUUID"]
+    assert uid in pins and uid in created
+    release(uid)
+    assert uid not in pins
+    print("RELEASE_ONLY",endpoint["SnapshotXID"],flush=True)
+'''+src[stop:])

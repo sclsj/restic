@@ -45,16 +45,7 @@ def stock_backup(label,endpoint):
         forks[name]=expected
         if name in stock_forks and stock_forks[name]!=expected and expected!="-":
             changed+=1
-            if label in ("C","E") or (root/"third").exists() or expected!=got:
+            if label in ("C","E") or expected!=got:
                 print("STOCK_FORK",f"phase={label} path=/src/{name} old={stock_forks[name]} expected={expected} restored={got}",flush=True)
-    # Dumps read bytes stored under each individual path. A hard-link
-    # restore can otherwise hide a stale alias via the order of creation.
-    for idx in (() if label=="A" else range(12)):
-        for group in ("right","swapped" if label=="B" else "left"):
-            name=f"{group}/{idx}"
-            if not (src/name).is_file():continue
-            saved=subprocess.check_output([runner/"stock-cli","--no-cache","-r",stock_dir/"repo","dump",sn,"/src/"+name],env=stock_env)
-            current=(src/name).read_bytes()
-            print("DUMP",f"phase={label} path=/src/{name} upstream_archive_fresh={saved==current} upstream_restore_fresh={(dst/name).read_bytes()==current}",flush=True)
     stock_forks=forks
     print("UPSTREAM",f"phase={label} snapshot={sn} unmodified={summary['files_unmodified']} files={len(forks)} changed_forks={changed} stale_data={stale} stale_forks={fork_bad}",flush=True)

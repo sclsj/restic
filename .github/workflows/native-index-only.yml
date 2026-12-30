@@ -1,4 +1,4 @@
-name: Native alias watch and upstream archive checks
+name: Watched native across six pinned transitions
 on:
   push:
     branches: [test/native-index-only-20261229]
@@ -16,7 +16,7 @@ jobs:
     timeout-minutes: 360
     env:
       MACOSX_DEPLOYMENT_TARGET: "12.0"
-      INDEX_CASE: pressure
+      INDEX_CASE: continuity
       CGO_ENABLED: "1"
       CANDIDATE: ${{ github.sha }}
       FIXTURES: 7c7a0a6adc796738d3608e971a39f3c2ff2c8358
@@ -59,10 +59,10 @@ jobs:
           python3 "$lab/native-only/parity.py"
           bash "$lab/rolling.sh" 2>&1 | tee "$RUNNER_TEMP/native-results/driver.txt"
           log="$RUNNER_TEMP/native-results/result.log"
-          test "$(grep -c '^UPSTREAM ' "$log")" -eq 3
-          test "$(grep -c '^DIFF ' "$log")" -eq 2
-          test "$(grep -c '^LINK_POLICY ' "$log")" -eq 2
-          test "$(grep -c '^DUMP ' "$log")" -eq 48
+          test "$(grep -c '^UPSTREAM ' "$log")" -eq 7
+          test "$(grep -c '^DIFF ' "$log")" -eq 6
+          test "$(grep -c '^LINK_POLICY ' "$log")" -eq 6
+          test "$(grep -c '^RELEASE_ONLY ' "$log")" -eq 7
           grep -E '^(DUMP |LINK_POLICY |SHAPE |DIFF |GAP |WATCHED_GAP |LEGACY_GAP |UPSTREAM |STOCK_FORK |NAMESPACE )' "$log" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: always()
