@@ -38,7 +38,7 @@ Normal candidate invocations and restores used the same extracted binary. A sepa
 | Dynamic exclusions | [Job](https://github.com/sclsj/restic/actions/runs/52760384298/job/163301234863) | [Job](https://github.com/sclsj/restic/actions/runs/52760384298/job/163301234791) |
 | Scattered resource forks | [Job](https://github.com/sclsj/restic/actions/runs/52760384298/job/163301234919) | [Job](https://github.com/sclsj/restic/actions/runs/52760384298/job/163301234929) |
 
-The name-exchange operation returned unsupported on both builds. The Linux and Mac package jobs included focused race checks. Mac jobs also tested the ordinary CLI. The release review did not repeat the full Stable 2 scale matrix.
+The name-exchange operation returned unsupported on both builds. The Linux and Mac package jobs included focused race checks. Mac jobs also tested the ordinary CLI. The [subsequent four-method scale comparison](apfs-indexed-v3-scale.md) ran the signed indexed CLI and same-source pinned controls on both full profiles. All published trees matched the respective forced reread.
 
 ## Operational limits
 
