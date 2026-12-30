@@ -1,0 +1,477 @@
+Job 163141444482 — step archives through E, partial web history at F
+CAPTURING 0 0 99907100672
+SNAPSHOT 9150 seconds 6.698
+RELEASE_ONLY 9150
+PADDING 1
+CAPTURING 1 1 99909005312
+SNAPSHOT 9191 seconds 9.493
+RELEASE_ONLY 9191
+PADDING 2
+CAPTURING 2 2 99887718400
+SNAPSHOT 9228 seconds 1.014
+RELEASE_ONLY 9228
+PADDING 3
+CAPTURING 3 3 99876384768
+SNAPSHOT 9246 seconds 0.319
+RELEASE_ONLY 9246
+PADDING 4
+CAPTURING 4 4 99874308096
+SNAPSHOT 9279 seconds 24.679
+ADVANCED A
+UPSTREAM phase=A snapshot=fd6181b66e0a8fd043b545748c703156eea1286f8ac28912598f2f738fa8b8aa unmodified=0 files=5128 changed_forks=0 stale_data=[] stale_forks=[]
+BEGIN B
+BEFORE_FREEZE B stage 0 vol_snapshots 5 data_snapshots 5
+CAPTURING 5 5 99795845120
+SNAPSHOT 9401 seconds 23.653
+GENERATION B cycle 0 stage 0 verified_mapped_changes 0
+DIFF phase=B raw=1 watched=1 legacy=1 raw_dirs_reused=136 watched_dirs_reused=128 watched_files=11 ids=96
+RESTORE_BEGIN forced
+RESTORE_COPIED forced
+RESTORE_BEGIN indexed
+RESTORE_COPIED indexed
+RESTORE_BEGIN walk
+RESTORE_COPIED walk
+RESTORE_BEGIN native
+RESTORE_COPIED native
+CHAIN phase=B tree=797a60baffc6516e3849edb711c27b0881f92a5cc66091aed6801f325083b7d2 modes=4
+ADVANCED B
+UPSTREAM phase=B snapshot=bb6c4d63f694a8cefe05f373e3b0a828ef16eb45dc904fd98d7861407bc1ac18 unmodified=5071 files=5131 changed_forks=56 stale_data=['sqlite/db-shm'] stale_forks=[]
+BARRIER B checked
+RELEASE_ONLY 9279
+BEGIN C
+BEFORE_FREEZE C stage 1 vol_snapshots 6 data_snapshots 6
+CAPTURING 6 6 99578417152
+SNAPSHOT 9499 seconds 6.11
+GENERATION C cycle 0 stage 1 verified_mapped_changes 5
+DIFF phase=C raw=6 watched=0 legacy=0 raw_dirs_reused=194 watched_dirs_reused=129 watched_files=70 ids=2
+RESTORE_BEGIN forced
+RESTORE_COPIED forced
+RESTORE_BEGIN indexed
+RESTORE_COPIED indexed
+RESTORE_BEGIN walk
+RESTORE_COPIED walk
+RESTORE_BEGIN native
+RESTORE_COPIED native
+CHAIN phase=C tree=c0a5875f3fbbf8b66f062533a30656a67e68aa82f31de60649f7dfa315e3a03a modes=4
+ADVANCED C
+UPSTREAM phase=C snapshot=6555b63fb2cc208e09bd35d3ec74974e937478f9f4a751e0cc86c14e99e8ed2a unmodified=5129 files=5131 changed_forks=6 stale_data=['sqlite/db-shm'] stale_forks=[]
+BARRIER C checked
+RELEASE_ONLY 9401
+BEGIN D
+BEFORE_FREEZE D stage 2 vol_snapshots 7 data_snapshots 7
+CAPTURING 7 7 99361841152
+SNAPSHOT 9618 seconds 6.225
+GENERATION D cycle 0 stage 2 verified_mapped_changes 0
+DIFF phase=D raw=0 watched=0 legacy=0 raw_dirs_reused=194 watched_dirs_reused=129 watched_files=70 ids=41
+RESTORE_BEGIN forced
+RESTORE_COPIED forced
+RESTORE_BEGIN indexed
+RESTORE_COPIED indexed
+RESTORE_BEGIN walk
+RESTORE_COPIED walk
+RESTORE_BEGIN native
+RESTORE_COPIED native
+CHAIN phase=D tree=481e7e6d88b766afb284f787b2e643d32c8030c18274ea64e7a219f617b98281 modes=4
+ADVANCED D
+UPSTREAM phase=D snapshot=f8a705140392b29e10d8be369abc1b297c1814dcd3282b23eb619f3546d50c6b unmodified=5125 files=5133 changed_forks=0 stale_data=['sqlite/db-shm'] stale_forks=[]
+BARRIER D checked
+RELEASE_ONLY 9499
+BEGIN E
+BEFORE_FREEZE E stage 3 vol_snapshots 8 data_snapshots 8
+CAPTURING 8 8 99160756224
+SNAPSHOT 9756 seconds 23.88
+GENERATION E cycle 0 stage 3 verified_mapped_changes 5
+DIFF phase=E raw=3 watched=0 legacy=0 raw_dirs_reused=194 watched_dirs_reused=129 watched_files=74 ids=38
+RESTORE_BEGIN forced
+RESTORE_COPIED forced
+RESTORE_BEGIN indexed
+RESTORE_COPIED indexed
+RESTORE_BEGIN walk
+RESTORE_COPIED walk
+RESTORE_BEGIN native
+RESTORE_COPIED native
+CHAIN phase=E tree=a610f706d2bfe0980fd90c7b8a4a3890807ad10cc974004ff5ae0d10579dc180 modes=4
+ADVANCED E
+UPSTREAM phase=E snapshot=c1a29777b9929da5133a52e09b130b34ca4e9a05cff52292f6e6ba6c5de66925 unmodified=5128 files=5133 changed_forks=3 stale_data=['sqlite/db-shm'] stale_forks=[]
+BARRIER E checked
+RELEASE_ONLY 9618
+BEGIN F
+BEFORE_FREEZE F stage 4 vol_snapshots 9 data_snapshots 9
+CAPTURING 9 9 98777010176
+ALIVE target=F elapsed=0 free_kib=96456412
+ALIVE target=F elapsed=5 free_kib=96405860
+ALIVE target=F elapsed=10 free_kib=96393032
+SNAPSHOT 9886 seconds 14.694
+GENERATION F cycle 0 stage 4 verified_mapped_changes 0
+ALIVE target=F elapsed=16 free_kib=96369952
+DIFF phase=F raw=1 watched=1 legacy=1 raw_dirs_reused=192 watched_dirs_reused=128 watched_files=74 ids=47
+WATCHED_GAP phase=F path=/src/sqlite/db-shm
+LEGACY_GAP phase=F path=/src/sqlite/db-shm
+CHECK_REFERENCE F
+RESTORE_BEGIN forced
+RESTORE_COPIED forced
+RESTORE forced entries 5324 byte_or_link_diff 0 metadata_or_other_diff 0 versus_forced 0 []
+DARWIN_METADATA_OK 5325 entries including root, ACLs, flags, birth_ns and mtime_ns
+RESOURCE phase=F mode=indexed step=publication ms=12.735 cpu_ms=2.193 read_B=0 write_B=4096 rss_B=704315392 driver_read_B=4096 driver_write_B=2375680
+RESTORE_BEGIN indexed
+ALIVE target=F elapsed=21 free_kib=96299560
+
+Job 163141444956 — step archives through E, partial web history at F
+CAPTURING 0 0 100144857088
+SNAPSHOT 9155 seconds 4.302
+ADVANCED A
+UPSTREAM phase=A snapshot=87ac17bef3c103bcac1a148d346a524ec651e8f1f935a863bd17ff0dc0310c52 unmodified=0 files=5128 changed_forks=0 stale_data=[] stale_forks=[]
+BEGIN B
+BEFORE_FREEZE B stage 0 vol_snapshots 1 data_snapshots 1
+CAPTURING 1 1 100126273536
+SNAPSHOT 9229 seconds 15.783
+GENERATION B cycle 0 stage 0 verified_mapped_changes 0
+DIFF phase=B raw=1 watched=1 legacy=1 raw_dirs_reused=136 watched_dirs_reused=128 watched_files=11 ids=107
+RESTORE_BEGIN forced
+RESTORE_COPIED forced
+RESTORE_BEGIN indexed
+RESTORE_COPIED indexed
+RESTORE_BEGIN walk
+RESTORE_COPIED walk
+RESTORE_BEGIN native
+RESTORE_COPIED native
+CHAIN phase=B tree=686c10070df0a9d0bcc43b602cabb049b1abe1d2632c1a3e62c1cd8818f02cd1 modes=4
+ADVANCED B
+UPSTREAM phase=B snapshot=f4ad2bf34d5263833e41228ca2af23baf52a50d43843b44f51f3c7f83d2f7b85 unmodified=5071 files=5131 changed_forks=56 stale_data=['sqlite/db-shm'] stale_forks=[]
+BARRIER B checked
+RELEASE_ONLY 9155
+BEGIN C
+BEFORE_FREEZE C stage 1 vol_snapshots 2 data_snapshots 2
+CAPTURING 2 2 99985436672
+SNAPSHOT 9350 seconds 10.437
+GENERATION C cycle 0 stage 1 verified_mapped_changes 5
+DIFF phase=C raw=6 watched=0 legacy=0 raw_dirs_reused=194 watched_dirs_reused=129 watched_files=70 ids=35
+RESTORE_BEGIN forced
+RESTORE_COPIED forced
+RESTORE_BEGIN indexed
+RESTORE_COPIED indexed
+RESTORE_BEGIN walk
+RESTORE_COPIED walk
+RESTORE_BEGIN native
+RESTORE_COPIED native
+CHAIN phase=C tree=7aa0c8a125d3cc9535cb5a3d7cc9d736731c2a9416de9603b7dbe300a138202e modes=4
+ADVANCED C
+UPSTREAM phase=C snapshot=a97f9105057c39333e8dbc7048e6a2e255d1210983073299f759acf74ae4b99f unmodified=5129 files=5131 changed_forks=6 stale_data=['sqlite/db-shm'] stale_forks=[]
+BARRIER C checked
+RELEASE_ONLY 9229
+BEGIN D
+BEFORE_FREEZE D stage 2 vol_snapshots 3 data_snapshots 3
+CAPTURING 3 3 99825713152
+SNAPSHOT 9506 seconds 14.654
+GENERATION D cycle 0 stage 2 verified_mapped_changes 0
+DIFF phase=D raw=0 watched=0 legacy=0 raw_dirs_reused=194 watched_dirs_reused=129 watched_files=70 ids=41
+RESTORE_BEGIN forced
+RESTORE_COPIED forced
+RESTORE_BEGIN indexed
+RESTORE_COPIED indexed
+RESTORE_BEGIN walk
+RESTORE_COPIED walk
+RESTORE_BEGIN native
+RESTORE_COPIED native
+CHAIN phase=D tree=7bf4d3158cf0c9bd5060f46cbd49e13071c08f5af1dbe393f9eb461d017ac748 modes=4
+ADVANCED D
+UPSTREAM phase=D snapshot=c4afc161f24edf5744d893bca97a8c44dcae7f67d1ff44bc4be0a9984eff2bf1 unmodified=5125 files=5133 changed_forks=0 stale_data=['sqlite/db-shm'] stale_forks=[]
+BARRIER D checked
+RELEASE_ONLY 9350
+BEGIN E
+BEFORE_FREEZE E stage 3 vol_snapshots 4 data_snapshots 4
+CAPTURING 4 4 99627249664
+SNAPSHOT 9627 seconds 0.659
+GENERATION E cycle 0 stage 3 verified_mapped_changes 5
+DIFF phase=E raw=3 watched=0 legacy=0 raw_dirs_reused=194 watched_dirs_reused=129 watched_files=74 ids=6
+RESTORE_BEGIN forced
+RESTORE_COPIED forced
+RESTORE_BEGIN indexed
+RESTORE_COPIED indexed
+RESTORE_BEGIN walk
+RESTORE_COPIED walk
+RESTORE_BEGIN native
+RESTORE_COPIED native
+CHAIN phase=E tree=cd22e0352d5090c0c8e9ae4830b47dd330c2ca7b3a2f18aeeb913976dfb690b3 modes=4
+ADVANCED E
+UPSTREAM phase=E snapshot=e61d97a5e77ddebfd4a735907fd8b3dd8adbb92c572d5a7785d3d6bbd0e971ba unmodified=5128 files=5133 changed_forks=3 stale_data=['sqlite/db-shm'] stale_forks=[]
+BARRIER E checked
+RELEASE_ONLY 9506
+BEGIN F
+BEFORE_FREEZE F stage 5 vol_snapshots 5 data_snapshots 5
+CAPTURING 5 5 99350417408
+ALIVE target=F elapsed=0 free_kib=97012592
+SNAPSHOT 9763 seconds 7.29
+ALIVE target=F elapsed=5 free_kib=96967888
+
+Job 163154708798 partial web records with UTC timestamps (all seven mounts)
+Web line count 159
+09:06:04 ALIVE target=B elapsed=0 free_kib=98056636
+09:06:09 ALIVE target=B elapsed=6 free_kib=98021648
+09:06:14 ALIVE target=B elapsed=11 free_kib=97916816
+09:06:19 ALIVE target=B elapsed=16 free_kib=97764816
+09:06:24 ALIVE target=B elapsed=21 free_kib=97562716
+09:06:29 ALIVE target=B elapsed=26 free_kib=97502428
+09:06:34 ALIVE target=B elapsed=31 free_kib=97394996
+09:06:40 ALIVE target=B elapsed=36 free_kib=97202368
+09:06:44 ALIVE target=B elapsed=41 free_kib=97070808
+09:06:50 ALIVE target=B elapsed=46 free_kib=97608976
+09:06:55 ALIVE target=B elapsed=51 free_kib=97597656
+09:07:00 ALIVE target=B elapsed=57 free_kib=97567512
+09:07:05 CAPTURING 0 0 99898081280
+09:07:05 ALIVE target=B elapsed=62 free_kib=97556716
+09:07:10 ALIVE target=B elapsed=67 free_kib=97576140
+09:07:15 SNAPSHOT 9157 seconds 8.142
+09:07:15 BEFORE_FREEZE B stage 0 vol_snapshots 1 data_snapshots 1
+09:07:15 CAPTURING 1 1 99910590464
+09:07:15 ALIVE target=B elapsed=72 free_kib=97567120
+09:07:21 SNAPSHOT 9193 seconds 2.627
+09:07:21 GENERATION B cycle 0 stage 0 verified_mapped_changes 0
+09:07:21 BEFORE_FREEZE C stage 1 vol_snapshots 2 data_snapshots 2
+09:07:21 CAPTURING 2 2 99901317120
+09:07:21 SNAPSHOT 9218 seconds 0.507
+09:07:21 GENERATION C cycle 0 stage 1 verified_mapped_changes 5
+09:07:21 BEFORE_FREEZE D stage 2 vol_snapshots 3 data_snapshots 3
+09:07:21 CAPTURING 3 3 99897393152
+09:07:21 ALIVE target=B elapsed=77 free_kib=97555920
+09:07:25 SNAPSHOT 9238 seconds 1.013
+09:07:25 GENERATION D cycle 0 stage 2 verified_mapped_changes 0
+09:07:25 BEFORE_FREEZE E stage 3 vol_snapshots 4 data_snapshots 4
+09:07:25 CAPTURING 4 4 99893846016
+09:07:25 ALIVE target=B elapsed=82 free_kib=97550960
+09:07:31 ALIVE target=B elapsed=87 free_kib=97547008
+09:07:36 ALIVE target=B elapsed=92 free_kib=97546240
+09:07:41 ALIVE target=B elapsed=97 free_kib=97522608
+09:07:46 SNAPSHOT 9306 seconds 22.504
+09:07:46 ALIVE target=B elapsed=102 free_kib=97536164
+09:07:51 GENERATION E cycle 0 stage 3 verified_mapped_changes 5
+09:07:51 BEFORE_FREEZE F stage 4 vol_snapshots 5 data_snapshots 5
+09:07:51 CAPTURING 5 5 99876552704
+09:07:51 ALIVE target=B elapsed=107 free_kib=97530592
+09:07:56 ALIVE target=B elapsed=113 free_kib=97527084
+09:08:01 SNAPSHOT 9326 seconds 12.612
+09:08:01 GENERATION F cycle 0 stage 4 verified_mapped_changes 0
+09:08:01 BEFORE_FREEZE G stage 5 vol_snapshots 6 data_snapshots 6
+09:08:01 CAPTURING 6 6 99859914752
+09:08:01 ALIVE target=B elapsed=118 free_kib=97518432
+09:08:06 ALIVE target=B elapsed=123 free_kib=97503536
+09:08:11 ALIVE target=B elapsed=128 free_kib=97484140
+09:08:16 ALIVE target=B elapsed=133 free_kib=97489568
+09:08:21 SNAPSHOT 9358 seconds 16.356
+09:08:21 GENERATION G cycle 0 stage 5 verified_mapped_changes 0
+09:08:21 PREFROZEN 7
+09:08:21 ADVANCED A
+09:08:21 ALIVE target=B elapsed=138 free_kib=97480876
+09:08:26 ALIVE target=B elapsed=143 free_kib=97433744
+09:08:31 UPSTREAM phase=A snapshot=71732c70f2ff8a5f55465eb2393613e784286c165b3d45aa8f16843f2ee6a51c unmodified=0 files=5128 changed_forks=0 stale_data=[] stale_forks=[]
+09:08:31 DIFF phase=B raw=1 watched=1 legacy=1 raw_dirs_reused=136 watched_dirs_reused=128 watched_files=11 ids=77
+09:08:31 RESTORE_BEGIN forced
+09:08:31 ALIVE target=B elapsed=148 free_kib=97398396
+09:08:37 RESTORE_COPIED forced
+09:08:37 DARWIN_METADATA_OK 5327 entries including root, ACLs, flags, birth_ns and mtime_ns
+09:08:37 RESTORE_BEGIN indexed
+09:08:37 RESTORE_COPIED indexed
+09:08:37 ALIVE target=B elapsed=153 free_kib=97344484
+
+Job 163162097400 partial web records with UTC timestamps (only the compared pair mounted)
+Web line count 170
+09:19:52 ALIVE target=B elapsed=0 free_kib=98054004
+09:19:57 ALIVE target=B elapsed=5 free_kib=98036016
+09:20:02 ALIVE target=B elapsed=10 free_kib=97944592
+09:20:07 ALIVE target=B elapsed=15 free_kib=97882824
+09:20:12 ALIVE target=B elapsed=20 free_kib=97767100
+09:20:17 ALIVE target=B elapsed=25 free_kib=97647716
+09:20:22 ALIVE target=B elapsed=30 free_kib=97529136
+09:20:27 ALIVE target=B elapsed=35 free_kib=97397608
+09:20:33 ALIVE target=B elapsed=40 free_kib=97267308
+09:20:37 ALIVE target=B elapsed=45 free_kib=97076520
+09:20:43 ALIVE target=B elapsed=50 free_kib=97613708
+09:20:48 ALIVE target=B elapsed=55 free_kib=97520432
+09:20:53 CAPTURING 0 0 99904786432
+09:20:53 ALIVE target=B elapsed=61 free_kib=97562604
+09:20:57 ALIVE target=B elapsed=66 free_kib=97579756
+09:21:03 SNAPSHOT 8959 seconds 9.704
+09:21:03 BEFORE_FREEZE B stage 0 vol_snapshots 1 data_snapshots 1
+09:21:03 CAPTURING 1 1 99897569280
+09:21:03 ALIVE target=B elapsed=71 free_kib=97571688
+09:21:08 SNAPSHOT 8981 seconds 5.394
+09:21:08 GENERATION B cycle 0 stage 0 verified_mapped_changes 0
+09:21:08 BEFORE_FREEZE C stage 1 vol_snapshots 2 data_snapshots 2
+09:21:08 CAPTURING 2 2 99906678784
+09:21:08 ALIVE target=B elapsed=76 free_kib=97565056
+09:21:13 ALIVE target=B elapsed=81 free_kib=97564284
+09:21:18 ALIVE target=B elapsed=86 free_kib=97559548
+09:21:23 SNAPSHOT 9018 seconds 13.54
+09:21:23 GENERATION C cycle 0 stage 1 verified_mapped_changes 5
+09:21:23 BEFORE_FREEZE D stage 2 vol_snapshots 3 data_snapshots 3
+09:21:23 CAPTURING 3 3 99894571008
+09:21:23 ALIVE target=B elapsed=91 free_kib=97553108
+09:21:28 ALIVE target=B elapsed=96 free_kib=97548764
+09:21:33 ALIVE target=B elapsed=101 free_kib=97536752
+09:21:39 ALIVE target=B elapsed=106 free_kib=97523784
+09:21:43 SNAPSHOT 9051 seconds 18.412
+09:21:43 GENERATION D cycle 0 stage 2 verified_mapped_changes 0
+09:21:43 BEFORE_FREEZE E stage 3 vol_snapshots 4 data_snapshots 4
+09:21:43 CAPTURING 4 4 99854200832
+09:21:43 ALIVE target=B elapsed=111 free_kib=97512964
+09:21:49 ALIVE target=B elapsed=117 free_kib=97489868
+09:21:54 ALIVE target=B elapsed=122 free_kib=97498132
+09:21:59 ALIVE target=B elapsed=127 free_kib=97477528
+09:22:04 ALIVE target=B elapsed=132 free_kib=97477204
+09:22:09 ALIVE target=B elapsed=137 free_kib=97466004
+09:22:14 SNAPSHOT 9088 seconds 30.408
+09:22:14 GENERATION E cycle 0 stage 3 verified_mapped_changes 5
+09:22:14 ALIVE target=B elapsed=142 free_kib=97457256
+09:22:19 BEFORE_FREEZE F stage 4 vol_snapshots 5 data_snapshots 5
+09:22:19 CAPTURING 5 5 99784699904
+09:22:19 ALIVE target=B elapsed=147 free_kib=97383188
+09:22:24 ALIVE target=B elapsed=152 free_kib=97390152
+09:22:29 SNAPSHOT 9150 seconds 14.738
+09:22:29 ALIVE target=B elapsed=157 free_kib=97382972
+09:22:34 GENERATION F cycle 0 stage 4 verified_mapped_changes 0
+09:22:34 BEFORE_FREEZE G stage 5 vol_snapshots 6 data_snapshots 6
+09:22:34 CAPTURING 6 6 99719688192
+09:22:34 ALIVE target=B elapsed=162 free_kib=97314632
+09:22:40 ALIVE target=B elapsed=167 free_kib=97309380
+09:22:45 ALIVE target=B elapsed=172 free_kib=97297572
+09:22:50 ALIVE target=B elapsed=178 free_kib=97286384
+09:22:55 SNAPSHOT 9207 seconds 21.144
+09:22:55 GENERATION G cycle 0 stage 5 verified_mapped_changes 0
+09:22:55 REPIN 8959 active 1
+09:22:55 PREFROZEN 7
+09:22:55 ADVANCED A
+09:22:55 ALIVE target=B elapsed=183 free_kib=97244560
+09:23:00 ALIVE target=B elapsed=188 free_kib=97234548
+09:23:05 UPSTREAM phase=A snapshot=5a402637f8219f2db50e90d6cbb77aad48de940f03390038ca03f1b642e97195 unmodified=0 files=5128 changed_forks=0 stale_data=[] stale_forks=[]
+09:23:05 REPIN 8981 active 2
+09:23:05 ALIVE target=B elapsed=193 free_kib=97208880
+09:23:11 DIFF phase=B raw=1 watched=1 legacy=1 raw_dirs_reused=136 watched_dirs_reused=128 watched_files=11 ids=68
+09:23:11 RESTORE_BEGIN forced
+09:23:11 ALIVE target=B elapsed=198 free_kib=97177920
+
+Job 163146368178 completed
+UPSTREAM phase=A snapshot=6da1b3611e8f55ee86b2292614409e44890d072d2d9902c3eb9a19fbc4d92a4e unmodified=0 files=5133 changed_forks=0 stale_data=[] stale_forks=[]
+BEFORE_FREEZE B stage 4 vol_snapshots 1 data_snapshots 1
+DIFF phase=B raw=1 watched=1 legacy=1 raw_dirs_reused=191 watched_dirs_reused=128 watched_files=71 ids=55
+WATCHED_GAP phase=B path=/src/sqlite/db-shm
+CHAIN phase=B tree=536c67df15fbdb74b056c7b4b64cf41576d06b7e120b5ccfad5408d2e93ab65c modes=4
+UPSTREAM phase=B snapshot=164ad4ac0016d54da9814dc66d7f2ac5ad9569b4d0a0218735ad51f7802ed541 unmodified=5124 files=5129 changed_forks=1 stale_data=['sqlite/db-shm'] stale_forks=[]
+BARRIER B checked
+BEFORE_FREEZE C stage 5 vol_snapshots 2 data_snapshots 2
+DIFF phase=C raw=0 watched=0 legacy=0 raw_dirs_reused=195 watched_dirs_reused=129 watched_files=71 ids=35
+CHAIN phase=C tree=536c67df15fbdb74b056c7b4b64cf41576d06b7e120b5ccfad5408d2e93ab65c modes=4
+UPSTREAM phase=C snapshot=3a236f8e0bfc328fcc7e07fc88d586578d08609ab64e5ac3fabee866b7a7a501 unmodified=5129 files=5129 changed_forks=0 stale_data=['sqlite/db-shm'] stale_forks=[]
+BARRIER C checked
+--- PASS: TestShadowChain (114.34s)
+ROLLING_VERIFIED steps=2 restores=8 candidate=29f4f480289de5e6aeb657c3dd2d094216b70432
+
+Job 163149581685 completed
+UPSTREAM phase=A snapshot=d3e7dd085045d8bd6c0b46b5d0f57ee6eca19f3310ff453d107de9ae6912edeb unmodified=0 files=1160 changed_forks=0 stale_data=[] stale_forks=[]
+BEFORE_FREEZE B stage 0 vol_snapshots 1 data_snapshots 1
+DIFF phase=B raw=1 watched=1 legacy=1 raw_dirs_reused=12 watched_dirs_reused=4 watched_files=11 ids=107
+WATCHED_GAP phase=B path=/src/sqlite/db-shm
+CHAIN phase=B tree=00834af2e79f5d3966e92bf8c401732a0246ff97232ca8fe604e7381a0a137e8 modes=4
+UPSTREAM phase=B snapshot=7b6733b062c5d5f321dbeda88a648659aaf19bb8856cabdb8de4be62d5fe624b unmodified=1103 files=1163 changed_forks=56 stale_data=['sqlite/db-shm'] stale_forks=[]
+BARRIER B checked
+BEFORE_FREEZE C stage 1 vol_snapshots 2 data_snapshots 2
+DIFF phase=C raw=6 watched=0 legacy=0 raw_dirs_reused=70 watched_dirs_reused=5 watched_files=70 ids=35
+CHAIN phase=C tree=09526db8df39ba2097736e8caf462ed34a9ec5e48418eb0278697b8f8c3bc336 modes=4
+UPSTREAM phase=C snapshot=439cafbef6cc5ed37a36f5066d0cb630bd26f11f1190eb7558db5e7f7fd4b326 unmodified=1161 files=1163 changed_forks=6 stale_data=['sqlite/db-shm'] stale_forks=[]
+BARRIER C checked
+BEFORE_FREEZE D stage 2 vol_snapshots 3 data_snapshots 3
+DIFF phase=D raw=0 watched=0 legacy=0 raw_dirs_reused=70 watched_dirs_reused=5 watched_files=70 ids=41
+CHAIN phase=D tree=56f57a52ed09566b0282438a509b7c4ac932d928a1dfaddc2d07a1d51d411456 modes=4
+UPSTREAM phase=D snapshot=ddbc83a7798259b2bd41941616aa4b8dce056713ed290684a3cbc311d9786883 unmodified=1157 files=1165 changed_forks=0 stale_data=['sqlite/db-shm'] stale_forks=[]
+BARRIER D checked
+BEFORE_FREEZE E stage 3 vol_snapshots 4 data_snapshots 4
+DIFF phase=E raw=3 watched=0 legacy=0 raw_dirs_reused=70 watched_dirs_reused=5 watched_files=74 ids=38
+CHAIN phase=E tree=d8aa0dcaf3bef8a922c2176a7ce8eedd8ed52a33fc47c3e8259ca6b4981205cf modes=4
+UPSTREAM phase=E snapshot=9a42aca37e876efd25da50e7e7f193cee77ee5193d86d0e51ddad93f90887c12 unmodified=1160 files=1165 changed_forks=3 stale_data=['sqlite/db-shm'] stale_forks=[]
+BARRIER E checked
+BEFORE_FREEZE F stage 4 vol_snapshots 5 data_snapshots 5
+DIFF phase=F raw=1 watched=1 legacy=1 raw_dirs_reused=68 watched_dirs_reused=4 watched_files=74 ids=50
+WATCHED_GAP phase=F path=/src/sqlite/db-shm
+CHAIN phase=F tree=2d27d08ac308aba1624f8984d37c0e67c54552cdea6e33f191f4bcf027844e4f modes=4
+UPSTREAM phase=F snapshot=7f194ee54141f290841d7fe0825d5034be79b0ea6444712b01e024f2e2cf4056 unmodified=1156 files=1161 changed_forks=1 stale_data=['sqlite/db-shm'] stale_forks=[]
+BARRIER F checked
+BEFORE_FREEZE G stage 5 vol_snapshots 6 data_snapshots 6
+DIFF phase=G raw=0 watched=0 legacy=0 raw_dirs_reused=71 watched_dirs_reused=5 watched_files=74 ids=35
+CHAIN phase=G tree=2d27d08ac308aba1624f8984d37c0e67c54552cdea6e33f191f4bcf027844e4f modes=4
+UPSTREAM phase=G snapshot=01374dd3e96c0b866ccfc67eedbd653049696ff4aa0389071c98ac100ea1aa84 unmodified=1161 files=1161 changed_forks=0 stale_data=['sqlite/db-shm'] stale_forks=[]
+BARRIER G checked
+--- PASS: TestShadowChain (177.89s)
+ROLLING_VERIFIED steps=6 restores=24 candidate=448ccf28f242ebcb0ac51cb8f3689babe7d0f1a5
+
+Job 163146367798 completed
+UPSTREAM phase=A snapshot=258ac8c975aabb6539030c771e8e53d1afe8b2d440b731c72ddf70534012e023 unmodified=0 files=5128 changed_forks=0 stale_data=[] stale_forks=[]
+BEFORE_FREEZE B stage 0 vol_snapshots 1 data_snapshots 1
+DIFF phase=B raw=1 watched=1 legacy=1 raw_dirs_reused=136 watched_dirs_reused=128 watched_files=11 ids=109
+WATCHED_GAP phase=B path=/src/sqlite/db-shm
+CHAIN phase=B tree=90ab0f26b6964cc652caeb83af3b11ec4f9611e9d62f5af4902e3f3318f32b12 modes=4
+UPSTREAM phase=B snapshot=688c0185e8acb6207581948893bb8b9258fae1fdb26875f403831a0d74590b1f unmodified=5071 files=5131 changed_forks=56 stale_data=['sqlite/db-shm'] stale_forks=[]
+BARRIER B checked
+BEFORE_FREEZE C stage 1 vol_snapshots 2 data_snapshots 2
+DIFF phase=C raw=6 watched=0 legacy=0 raw_dirs_reused=194 watched_dirs_reused=129 watched_files=70 ids=14
+CHAIN phase=C tree=51d11f1a74d5a1a6f9dd919ed74df49d356e91fe54e683af46f0f144dde4ba44 modes=4
+UPSTREAM phase=C snapshot=2fdbb1e568f1d1f655cabf9a9dccbf850ec30c9dc7a8a9829f11756d6437ffc2 unmodified=5129 files=5131 changed_forks=6 stale_data=['sqlite/db-shm'] stale_forks=[]
+BARRIER C checked
+BEFORE_FREEZE D stage 2 vol_snapshots 3 data_snapshots 3
+DIFF phase=D raw=0 watched=0 legacy=0 raw_dirs_reused=194 watched_dirs_reused=129 watched_files=70 ids=43
+CHAIN phase=D tree=55030ace0ac1b048233c22b3b5e3832782a6cb6d9d7e84421cf87cfb1790b0cc modes=4
+UPSTREAM phase=D snapshot=2c813d7b1ae1be24ee88944d08094d175719b29ac58875cbf52b679cad97bc6e unmodified=5125 files=5133 changed_forks=0 stale_data=['sqlite/db-shm'] stale_forks=[]
+BARRIER D checked
+BEFORE_FREEZE E stage 3 vol_snapshots 4 data_snapshots 4
+DIFF phase=E raw=3 watched=0 legacy=0 raw_dirs_reused=194 watched_dirs_reused=129 watched_files=74 ids=5
+CHAIN phase=E tree=0b1c68c9cd81af7f3dab1f7c9b4085049f99078c1fbdbd80785d537c6550d474 modes=4
+UPSTREAM phase=E snapshot=22173726ff3f53f1854568d07435b19a54d9b63546f4d97d5e46262892633ed1 unmodified=5128 files=5133 changed_forks=3 stale_data=['sqlite/db-shm'] stale_forks=[]
+BARRIER E checked
+BEFORE_FREEZE F stage 4 vol_snapshots 5 data_snapshots 5
+DIFF phase=F raw=1 watched=1 legacy=1 raw_dirs_reused=192 watched_dirs_reused=128 watched_files=74 ids=49
+WATCHED_GAP phase=F path=/src/sqlite/db-shm
+CHAIN phase=F tree=8a06aa8487e8826c18a1f0df0ca3bdea1d2fd90337907bfc92b84642b1f75adc modes=4
+UPSTREAM phase=F snapshot=433bb2d5e0d62ba155a5f8eb27be3131feea51d24f10d8a418cce1d3788c20a4 unmodified=5124 files=5129 changed_forks=1 stale_data=['sqlite/db-shm'] stale_forks=[]
+BARRIER F checked
+BEFORE_FREEZE G stage 5 vol_snapshots 6 data_snapshots 6
+DIFF phase=G raw=0 watched=0 legacy=0 raw_dirs_reused=195 watched_dirs_reused=129 watched_files=74 ids=35
+CHAIN phase=G tree=8a06aa8487e8826c18a1f0df0ca3bdea1d2fd90337907bfc92b84642b1f75adc modes=4
+UPSTREAM phase=G snapshot=8b49e1d8b59224e3abdc0fa5e41a1994265e9b53de1eb6690ea141234641cdd3 unmodified=5129 files=5129 changed_forks=0 stale_data=['sqlite/db-shm'] stale_forks=[]
+BARRIER G checked
+--- PASS: TestShadowChain (242.26s)
+ROLLING_VERIFIED steps=6 restores=24 candidate=29f4f480289de5e6aeb657c3dd2d094216b70432
+
+Job 163156829162 completed
+UPSTREAM phase=A snapshot=98f13eb1141ce7401eaa9d9dacf95c4cbb2dc4940e9b4234008432e8cc49b458 unmodified=0 files=5128 changed_forks=0 stale_data=[] stale_forks=[]
+BEFORE_FREEZE B stage 0 vol_snapshots 1 data_snapshots 1
+DIFF phase=B raw=1 watched=1 legacy=1 raw_dirs_reused=136 watched_dirs_reused=128 watched_files=11 ids=123
+WATCHED_GAP phase=B path=/src/sqlite/db-shm
+CHAIN phase=B tree=d3f1577e897d6fb79edb2bd9619b55c85d2f334a5171f97a395424e9a8271cc3 modes=4
+UPSTREAM phase=B snapshot=924a6e27dce27c7bdfd4ed9e9a3844d3e6db71e0d9730e79e5f77c7426022b3b unmodified=5071 files=5131 changed_forks=56 stale_data=['sqlite/db-shm'] stale_forks=[]
+BARRIER B checked
+BEFORE_FREEZE C stage 1 vol_snapshots 2 data_snapshots 2
+DIFF phase=C raw=6 watched=0 legacy=0 raw_dirs_reused=194 watched_dirs_reused=129 watched_files=70 ids=1
+CHAIN phase=C tree=48d0c0b24b0876d79ab2a46694372a411cc6ce5d62ee434e318c3eb476e9a76d modes=4
+UPSTREAM phase=C snapshot=59745a2e782271881fe20ada3606a9c0860fb686597016ba9ecfb524a3f2260d unmodified=5129 files=5131 changed_forks=6 stale_data=['sqlite/db-shm'] stale_forks=[]
+BARRIER C checked
+BEFORE_FREEZE D stage 2 vol_snapshots 3 data_snapshots 3
+DIFF phase=D raw=0 watched=0 legacy=0 raw_dirs_reused=194 watched_dirs_reused=129 watched_files=70 ids=43
+CHAIN phase=D tree=2a6d5eb800e50390b0891143c7afc53fa7853729d971303cb2ea0be238dd6fe8 modes=4
+UPSTREAM phase=D snapshot=88530d9336a43756210e2e4bfa3993d2ba6fb1146c33d123d01509052bebcdcc unmodified=5125 files=5133 changed_forks=0 stale_data=['sqlite/db-shm'] stale_forks=[]
+BARRIER D checked
+BEFORE_FREEZE E stage 3 vol_snapshots 4 data_snapshots 4
+DIFF phase=E raw=3 watched=0 legacy=0 raw_dirs_reused=194 watched_dirs_reused=129 watched_files=74 ids=38
+CHAIN phase=E tree=4b0c0d9f0bbab0e87bdb7b5ed7688262c7fc955a159c25400da5af1634460af0 modes=4
+UPSTREAM phase=E snapshot=6e0fbab2d1661951c86e57022baa15436c443b21f9134b999784a9db845e199c unmodified=5128 files=5133 changed_forks=3 stale_data=['sqlite/db-shm'] stale_forks=[]
+BARRIER E checked
+BEFORE_FREEZE F stage 4 vol_snapshots 5 data_snapshots 5
+DIFF phase=F raw=1 watched=1 legacy=1 raw_dirs_reused=192 watched_dirs_reused=128 watched_files=74 ids=47
+WATCHED_GAP phase=F path=/src/sqlite/db-shm
+CHAIN phase=F tree=fc66934c7a1f0eb725cbd07fec59e463e2bb6c07d973d94eae33550ab0674045 modes=4
+UPSTREAM phase=F snapshot=70dd9b8fa8d09070685f8a47ac697bb60a3441021c89d1d8273516fc32165147 unmodified=5124 files=5129 changed_forks=1 stale_data=['sqlite/db-shm'] stale_forks=[]
+BARRIER F checked
+BEFORE_FREEZE G stage 5 vol_snapshots 6 data_snapshots 6
+DIFF phase=G raw=0 watched=0 legacy=0 raw_dirs_reused=195 watched_dirs_reused=129 watched_files=74 ids=34
+CHAIN phase=G tree=fc66934c7a1f0eb725cbd07fec59e463e2bb6c07d973d94eae33550ab0674045 modes=4
+UPSTREAM phase=G snapshot=74aae7f4f836109a133d2f684fc80052cc53f4d4871440f85ffde4db168789ff unmodified=5129 files=5129 changed_forks=0 stale_data=['sqlite/db-shm'] stale_forks=[]
+BARRIER G checked
+--- PASS: TestShadowChain (163.71s)
+ROLLING_VERIFIED steps=6 restores=24 candidate=491fc23f0dcecf38b0e658aa13ba1d90ea23d1e8
