@@ -1,0 +1,104 @@
+name: Verify and package indexed APFS candidate
+on:
+  push:
+    branches: [test/apfs-replication-coverage-20261227]
+    paths:
+      - .github/workflows/apfs-indexed-qualification.yml
+      - 'packaging/macos/replication/qualification/**'
+permissions:
+  actions: read
+  contents: read
+env:
+  BASE: 93aaf3088e1984797d4bf9e8ee6331d33bd308b5
+  CANDIDATE: f24c62e7e0bcad634b38a5400197ba06df5370d0
+  MATRIX: '52714700897'
+  SIGNALS: '52714700951'
+  DAMAGE: '52714700925'
+jobs:
+  verify:
+    if: github.repository == 'sclsj/restic' && github.ref == 'refs/heads/test/apfs-replication-coverage-20261227'
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Bind all evidence to the candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir review
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          git merge-base --is-ancestor "$BASE" "$CANDIDATE"
+          git merge-base --is-ancestor "$CANDIDATE" HEAD
+          git diff --exit-code "$CANDIDATE" HEAD -- cmd internal go.mod go.sum
+          for id in "$MATRIX" "$SIGNALS" "$DAMAGE"; do
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id" --jq '[.head_sha,.head_branch,.conclusion,.event]|@tsv' | tee -a review/verified-runs.tsv
+            test "$(tail -1 review/verified-runs.tsv)" = "$(printf '%s\t%s\tsuccess\tpush' "$CANDIDATE" "$GITHUB_REF_NAME")"
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/jobs?per_page=100" --jq '.jobs[]|[.name,.conclusion]|@tsv' >"review/jobs-$id.tsv"
+          done
+          test "$(grep -c 'success$' "review/jobs-$MATRIX.tsv")" = 13
+          test "$(grep -c 'success$' "review/jobs-$SIGNALS.tsv")" = 3
+          grep -q '^damage[[:space:]]success$' "review/jobs-$DAMAGE.tsv"
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ env.MATRIX }}
+          pattern: indexed-process-*
+          path: evidence
+      - name: Verify paired restores and build a source-only review patch
+        run: |
+          set -euo pipefail
+          python3 packaging/macos/replication/qualification/check.py evidence | tee review/receipts.txt
+          git diff --binary --full-index "$BASE" "$CANDIDATE" -- cmd internal go.mod go.sum >review/indexed-apfs.patch
+          git diff --stat "$BASE" "$CANDIDATE" -- cmd internal go.mod go.sum >review/changes.txt
+          git worktree add --detach "$RUNNER_TEMP/review-tree" "$BASE"
+          git -C "$RUNNER_TEMP/review-tree" apply --index "$GITHUB_WORKSPACE/review/indexed-apfs.patch"
+          git -C "$RUNNER_TEMP/review-tree" diff --cached --exit-code "$CANDIDATE" -- cmd internal go.mod go.sum
+          printf 'base=%s\ncandidate=%s\n' "$BASE" "$CANDIDATE" > review/revisions.txt
+          (cd review && sha256sum indexed-apfs.patch | tee SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: indexed-review-${{ github.run_attempt }}
+          path: review/
+  clean:
+    needs: verify
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-15, macos-26]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.BASE }}
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: indexed-review-${{ github.run_attempt }}
+          path: review
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Apply to Stable 2 in disposable checkout and run tests
+        run: |
+          set -euo pipefail
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$(git rev-parse HEAD)" = "$BASE"
+          (cd review && shasum -a 256 -c SHA256SUMS)
+          git apply --index review/indexed-apfs.patch
+          go build -o "$RUNNER_TEMP/restic" ./cmd/restic
+          if [[ "$RUNNER_OS" = macOS ]]; then
+            sw_vers | tee "$RUNNER_TEMP/review.txt"
+            "$RUNNER_TEMP/restic" backup --help | grep -- '--apfs-indexed-replication'
+          fi
+          RESTIC_TEST_FUSE=0 go test -timeout 6h -count=1 ./internal/apfs ./internal/archiver ./cmd/restic 2>&1 | tee -a "$RUNNER_TEMP/review.txt"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: clean-${{ matrix.os }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/review.txt
