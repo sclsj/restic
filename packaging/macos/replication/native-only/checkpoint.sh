@@ -17,7 +17,11 @@ while true; do
     if test -f rc; then
         test "$(cat rc)" -eq 0
         if [[ "$1" != final ]]; then grep -Fx "BARRIER $1 checked" driver.txt; fi
+        if [[ "$ISOLATE" == early ]]; then
+        grep -q '^ROLLING_VERIFIED steps=2 restores=8 ' driver.txt
+    else
         grep -q '^ROLLING_VERIFIED steps=6 restores=24 ' driver.txt
+    fi
         exit 0
     fi
     kill -0 "$(cat pid)"

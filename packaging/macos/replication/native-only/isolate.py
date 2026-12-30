@@ -3,13 +3,15 @@ import os, runpy
 from pathlib import Path
 
 lab=Path("candidate/packaging/macos/replication")
-runpy.run_path(str(lab/"native-only/parity.py"))
 case=os.environ["ISOLATE"]
 assert case in ("late","extra","less","early","release")
 def patch(path,before,after):
     data=path.read_text()
     assert data.count(before)==1,(path,before,data.count(before))
     path.write_text(data.replace(before,after))
+if case=="early":
+    patch(lab/"indexed/setup.py",'else 6\n','else 2\n')
+runpy.run_path(str(lab/"native-only/parity.py"))
 driver=lab/"rolling.py"
 if case=="late":
     # Leave F quiet. Move the entire old F operation block to G.

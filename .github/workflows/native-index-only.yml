@@ -1,4 +1,4 @@
-name: Isolate fifth backup stall
+name: Test early cleanup mutations and release of verified restores
 on:
   push:
     branches: [test/native-index-only-20261229]
@@ -10,10 +10,10 @@ jobs:
     if: github.repository == 'sclsj/restic' && github.ref == 'refs/heads/test/native-index-only-20261229'
     strategy:
       fail-fast: false
-      max-parallel: 2
+      max-parallel: 1
       matrix:
         os: [macos-26]
-        variant: [late, extra, less]
+        variant: [early, release]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 360
     env:
@@ -69,12 +69,16 @@ jobs:
       - name: Verify through C
         run: bash candidate/packaging/macos/replication/native-only/checkpoint.sh C
       - name: Verify through D
+        if: matrix.variant != 'early'
         run: bash candidate/packaging/macos/replication/native-only/checkpoint.sh D
       - name: Verify through E
+        if: matrix.variant != 'early'
         run: bash candidate/packaging/macos/replication/native-only/checkpoint.sh E
       - name: Verify through F
+        if: matrix.variant != 'early'
         run: bash candidate/packaging/macos/replication/native-only/checkpoint.sh F
       - name: Verify through G
+        if: matrix.variant != 'early'
         run: bash candidate/packaging/macos/replication/native-only/checkpoint.sh G
       - name: Verify through final
         run: bash candidate/packaging/macos/replication/native-only/checkpoint.sh final
@@ -82,9 +86,11 @@ jobs:
         run: |
           set -euo pipefail
           log="$RUNNER_TEMP/native-results/result.log"
-          test "$(grep -c '^UPSTREAM ' "$log")" -eq 7
-          test "$(grep -c '^DIFF ' "$log")" -eq 6
-          test "$(grep -c '^LINK_POLICY ' "$log")" -eq 6
+          n=6
+          if [[ "$ISOLATE" == early ]]; then n=2; fi
+          test "$(grep -c '^UPSTREAM ' "$log")" -eq "$((n+1))"
+          test "$(grep -c '^DIFF ' "$log")" -eq "$n"
+          test "$(grep -c '^LINK_POLICY ' "$log")" -eq "$n"
           grep -E '^(BEFORE_FREEZE |DIFF |BARRIER |UPSTREAM |CHAIN )' "$log" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: always()
