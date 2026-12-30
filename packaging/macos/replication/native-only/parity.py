@@ -6,10 +6,10 @@ assert os.environ["GITHUB_REPOSITORY"] == "sclsj/restic"
 branch="test/native-index-only-20261229"
 assert os.environ["GITHUB_REF"] == "refs/heads/"+branch
 kind=os.environ["INDEX_CASE"]
-assert kind in ("continuity",)
+assert kind in ("continuity","pressure")
 root=Path("candidate")
 lab=root/"packaging/macos/replication"
-part=lab/("indexed" if kind=="continuity" else "bounded-profiles")
+part=lab/"indexed"
 def change(p,old,new):
     data=p.read_text()
     assert data.count(old)==1,(p,old,data.count(old))
@@ -20,6 +20,9 @@ for path in [part/"setup.py",lab/"rolling.sh"]:
 store=root/"internal/indexseal"
 store.mkdir()
 shutil.copyfile(lab/"recovery/seal.go.txt",store/"seal.go")
+if kind=="pressure":
+    change(part/"pressure.py",'a=take("A")',(lab/"native-only/swaps.py").read_text()+'\na=take("A")')
+    change(part/"pressure.py","    for (name,i),region in held.items():","    shuffle(step)\n    for (name,i),region in held.items():")
 runpy.run_path(str(part/"setup.py"))
 
 # Inject only after the production CLI build. Visit the full native pages
@@ -103,6 +106,11 @@ driver=lab/"rolling.py"
 change(driver,'deliver("A", prev)', '''deliver("A", prev)
 exec(Path(os.environ["STOCK_CHECK"]).read_text())
 stock_backup("A",prev)''')
-change(driver,'    deliver(label, point)', '''    deliver(label, point)
+if kind=="continuity":
+    change(driver,'    deliver(label, point)', '''    deliver(label, point)
     stock_backup(label,point)''')
+else:
+    for label,ep in (("B","b"),("C","d")):
+        call=f'deliver("{label}",{ep})'
+        change(driver,call,call+f'\nstock_backup("{label}",{ep})')
 change(lab/"shadow.sh",'sudo -n env ROLLING_UUID=', 'sudo -n env STOCK_CHECK="$PWD/candidate/packaging/macos/replication/native-only/stock.py" ROLLING_UUID=')

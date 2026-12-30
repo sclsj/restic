@@ -45,7 +45,7 @@ def stock_backup(label,endpoint):
         forks[name]=expected
         if name in stock_forks and stock_forks[name]!=expected and expected!="-":
             changed+=1
-            if label in ("C","E") or expected!=got:
+            if label in ("C","E") or (root/"third").exists() or expected!=got:
                 print("STOCK_FORK",f"phase={label} path=/src/{name} old={stock_forks[name]} expected={expected} restored={got}",flush=True)
     stock_forks=forks
     print("UPSTREAM",f"phase={label} snapshot={sn} unmodified={summary['files_unmodified']} files={len(forks)} changed_forks={changed} stale_data={stale} stale_forks={fork_bad}",flush=True)
