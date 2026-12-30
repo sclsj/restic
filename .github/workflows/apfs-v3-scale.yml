@@ -1,0 +1,72 @@
+name: Frozen four-method Stable 3 CLI profiles
+on:
+  push:
+    branches: [test/apfs-replication-coverage-20261227]
+    paths:
+      - .github/workflows/apfs-v3-scale.yml
+      - 'packaging/macos/replication/v3-scale/**'
+permissions:
+  contents: read
+  actions: read
+env:
+  V3: 03297874225adbeff8622083fed6f9f1489b7e67
+  FIXTURES: 7c7a0a6adc796738d3608e971a39f3c2ff2c8358
+  DIGEST: a6a6435d42765894cdb281897612d2e24151c26da19a925431ae42556c8b677f
+jobs:
+  pilot:
+    if: github.repository == 'sclsj/restic' && github.ref_name == 'test/apfs-replication-coverage-20261227'
+    runs-on: macos-26
+    timeout-minutes: 360
+    env:
+      SCENARIO: pilot
+    steps: &bench
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.V3 }}
+          path: code
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.FIXTURES }}
+          path: fixtures
+          persist-credentials: false
+          sparse-checkout: packaging/macos/profiles
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 52760384298
+          name: v3-review-verified
+          path: package
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: code/go.mod
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Create synthetic forest and benchmark signed candidate and pinned controls
+        run: |
+          set -euo pipefail
+          bash packaging/macos/replication/v3-scale/run.sh 2>&1 | tee "$RUNNER_TEMP/bench.log"
+          grep -q '^BENCH {"event": "COMPLETE"' "$RUNNER_TEMP/bench.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: v3-profile-${{ env.SCENARIO }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/bench.log
+            ${{ runner.temp }}/report/
+            ${{ runner.temp }}/profiles/*/allocation.jsonl
+  full:
+    needs: pilot
+    runs-on: macos-26
+    timeout-minutes: 360
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [short, long]
+    env:
+      SCENARIO: ${{ matrix.profile }}
+    steps: *bench
