@@ -38,6 +38,7 @@ func TestIndexedDataBoundaries(t *testing.T) {
 			p != d+"/Users/a/.cache/restic-state"
 	}
 	for name, want := range map[string]bool{
+		"/System/Volumes/data/Users": false,
 		"/System/Volumes/VM": true, "/Volumes/lab": true, "/home": true,
 		d + "/Volumes/lab": true, d + "/home": true, "/var/run/restic-apfs/x": true,
 		"/private/var/run/restic-apfs/x": true, d + "/private/var/run/restic-apfs/x": true,
@@ -60,5 +61,9 @@ func TestIndexedDataBoundaries(t *testing.T) {
 		if got := s.dataMountAllowed(name); got != want {
 			t.Errorf("firmlink mount %q allowed=%v", name, got)
 		}
+	}
+	s.root = "/Users/Café"
+	if s.dataMountAllowed(d + "/Users/Cafe\u0301/child") {
+		t.Fatal("normalization ambiguity accepted")
 	}
 }

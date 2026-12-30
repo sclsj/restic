@@ -35,7 +35,18 @@ func indexedDataDir(name string, volume unix.Stat_t) (uint64, error) {
 		a.Mode&unix.S_IFMT != unix.S_IFDIR || b.Mode&unix.S_IFMT != unix.S_IFDIR {
 		return 0, errors.New("indexed Data and firmlink identities disagree")
 	}
+	// The live system and Data volumes can report the same st_dev.
+	// Verify the kernel mount for both names before relying on an inode.
+	var mount, logical, backing unix.Statfs_t
+	if unix.Statfs(apfs.DefaultDataVolume, &mount) != nil || unix.Statfs(name, &logical) != nil ||
+		unix.Statfs(physical, &backing) != nil || mount.Fsid != logical.Fsid || mount.Fsid != backing.Fsid ||
+		unix.ByteSliceToString(mount.Mntonname[:]) != apfs.DefaultDataVolume {
+		return 0, errors.New("indexed directory is not on the Data mount")
+	}
 	if name == apfs.DefaultDataVolume {
+		if a.Ino != 2 && a.Ino != 0x0fffffff00000002 {
+			return 0, errors.New("unrecognized live Data root identity")
+		}
 		return a.Ino, nil
 	}
 	fd, err := unix.Open(physical, unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_DIRECTORY|unix.O_CLOEXEC, 0)

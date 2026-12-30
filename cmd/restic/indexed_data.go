@@ -5,6 +5,8 @@ import (
 	"strings"
 
 	"github.com/restic/restic/internal/apfs"
+	"golang.org/x/text/cases"
+	"golang.org/x/text/unicode/norm"
 )
 
 // Keep archive names and pattern matching in the caller's namespace.
@@ -36,15 +38,22 @@ func indexedTarget(volume, name string) bool {
 		strings.HasPrefix(name, volume+"/") && filepath.Clean(name) == name
 }
 
+// A folded match can only veto reuse. Never use it to accept an
+// exclusion, change a repository name or translate an inode.
+func indexedFold(name string) string {
+	return norm.NFD.String(cases.Fold().String(name))
+}
+
 // Do not assume a live mount is hidden by the read-only snapshot. A
 // changed mount can alter selection without generating APFS records.
 func (s *indexedCLI) dataBoundaryExcluded(physical string) bool {
 	root := indexedDataPath(s.root)
-	if indexedWithin(strings.ToLower(physical), strings.ToLower(root)) {
+	a, b := indexedFold(physical), indexedFold(root)
+	if indexedWithin(a, b) {
 		return false
 	}
 	if !indexedWithin(root, physical) {
-		return !indexedWithin(strings.ToLower(root), strings.ToLower(physical))
+		return !indexedWithin(b, a)
 	}
 	for name := s.root + strings.TrimPrefix(physical, root); name != s.root; name = filepath.Dir(name) {
 		if !s.policy.Static(name) {
@@ -60,6 +69,9 @@ func (s *indexedCLI) dataMountAllowed(mount string) bool {
 	}
 	if indexedWithin(apfs.DefaultDataVolume, mount) {
 		return s.dataBoundaryExcluded(mount)
+	}
+	if indexedWithin(indexedFold(apfs.DefaultDataVolume), indexedFold(mount)) {
+		return false
 	}
 	// Other members of the volume group are siblings of Data.
 	if mount == "/" || indexedWithin("/System/Volumes", mount) || indexedWithin("/dev", mount) {
