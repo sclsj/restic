@@ -1,0 +1,78 @@
+name: Portable synthetic APFS pair for Monterey
+on:
+  push:
+    branches: [test/apfs-replication-coverage-20261227]
+    paths: ['.github/workflows/apfs-portable-pair.yml']
+permissions:
+  contents: read
+jobs:
+  image:
+    if: github.repository == 'sclsj/restic' && github.ref == 'refs/heads/test/apfs-replication-coverage-20261227'
+    runs-on: macos-15
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 7c7a0a6adc796738d3608e971a39f3c2ff2c8358
+          path: regression-fixture
+          persist-credentials: false
+          sparse-checkout: |
+            packaging/macos/mapping-probe.c
+            packaging/macos/profiles/mutations.py
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Freeze only synthetic files in a newly created disk image
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$RUNNER_ENVIRONMENT/$RUNNER_ARCH" = github-hosted/ARM64
+          cd "$RUNNER_TEMP"
+          mkdir -m 700 portable
+          exec > >(tee portable/report.txt) 2>&1
+          sw_vers
+          volume=/Volumes/ResticMonPair
+          test ! -e "$volume" && test ! -L "$volume" || exit 1
+          hdiutil create -size 768m -fs APFS -volname ResticMonPair -type SPARSE source
+          hdiutil attach -nobrowse -owners on source.sparseimage
+          test "$(diskutil info -plist "$volume" | plutil -extract MountPoint raw -)" = "$volume"
+          diskutil info -plist "$volume" | plutil -extract VolumeUUID raw - > portable/volume.txt
+          sudo -n launchctl enable system/com.apple.backupd
+          sudo -n launchctl print system/com.apple.backupd >/dev/null || sudo -n launchctl bootstrap system /System/Library/LaunchDaemons/com.apple.backupd.plist
+          sudo -n launchctl kickstart system/com.apple.backupd
+          if sudo -n tmutil isexcluded "$volume" | grep -Fq '[Excluded]'; then sudo -n tmutil removeexclusion -v "$volume"; fi
+          sudo -n tmutil isexcluded "$volume"
+          fixture="$GITHUB_WORKSPACE/regression-fixture/packaging/macos"
+          clang -O2 -dynamiclib -framework CoreServices -framework CoreFoundation "$fixture/mapping-probe.c" -o mapping.dylib
+          sudo -n env RESTIC_EPHEMERAL_MAC=1 GITHUB_ACTIONS=true "$(command -v python3)" -Bu - "$fixture/profiles/mutations.py" <<'PY'
+          import ctypes,os,sys,subprocess as sp,plistlib,time,runpy,json
+          from pathlib import Path
+          work=Path.cwd(); volume=Path('/Volumes/ResticMonPair'); out=work/'portable'
+          assert __debug__ and volume.is_mount() and volume.stat().st_dev!=work.stat().st_dev
+          os.chdir(volume); pairs=[]
+          def capture():
+              time.sleep(3)
+              sp.run(['/usr/bin/tmutil','localsnapshot'],check=True,timeout=120)
+              entries=plistlib.loads(sp.check_output(['/usr/sbin/diskutil','apfs','listSnapshots','-plist',volume]))['Snapshots']
+              print('synthetic inventory',entries)
+              fresh=[row for row in entries if row['SnapshotUUID'] not in [x['SnapshotUUID'] for x in pairs]]
+              assert len(fresh)==1 and fresh[0]['SnapshotName'].startswith('com.apple.TimeMachine.'),fresh
+              pairs.append(fresh[0]); (out/'pairs.json').write_text(json.dumps(pairs,indent=2));return fresh[0]['SnapshotUUID']
+          def observe(s,a,b):
+              assert a!=b and list(json.loads((out/'cases.json').read_text()).values()).count('applied')>=722
+          runpy.run_path(sys.argv[1])['run']('mutation-fuzz-9127',capture,observe,ctypes.CDLL(str(work/'mapping.dylib')),out)
+          capture(); assert len(pairs)==3
+          PY
+          hdiutil detach "$volume"
+          mv source.sparseimage portable/
+          cd portable && shasum -a 256 source.sparseimage pairs.json cases.json volume.txt > SHA256SUMS && cat SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: synthetic-pair-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/portable/
+          retention-days: 5
