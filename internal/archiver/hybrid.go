@@ -2,6 +2,7 @@ package archiver
 
 import (
 	"errors"
+	"fmt"
 
 	"github.com/restic/restic/internal/apfs"
 	"github.com/restic/restic/internal/fsevents"
@@ -16,12 +17,15 @@ type indexedDelta interface {
 
 // HybridChanges contains only positive invalidations. Events veto reuse directly, including ancestors, descendants of coarse events and alternate Data path spellings.
 type HybridChanges struct {
-	native  *apfs.NativeChanges
-	writers []uint64
-	events  *fsevents.DirtyPathIndex
+	native        *apfs.NativeChanges
+	writers       []uint64
+	events        *fsevents.DirtyPathIndex
+	root          string
+	direct        bool
+	boundaryFlags uint32
 }
 
-func NewHybridChanges(native *apfs.NativeChanges, writers []uint64, replay *fsevents.IPCResponse) (*HybridChanges, error) {
+func NewHybridChanges(root string, native *apfs.NativeChanges, writers []uint64, replay *fsevents.IPCResponse) (*HybridChanges, error) {
 	if native == nil || replay == nil || !replay.HistoryDone || replay.FullScanRequired || replay.CoverageFailure != "" || replay.VolumeUUID == "" || replay.CurrentEventID <= 1 || writers == nil || len(writers) > 1<<20 {
 		return nil, errors.New("incomplete hybrid evidence")
 	}
@@ -30,7 +34,11 @@ func NewHybridChanges(native *apfs.NativeChanges, writers []uint64, replay *fsev
 			return nil, errors.New("invalid sampled ID set")
 		}
 	}
-	return &HybridChanges{native: native, writers: append([]uint64(nil), writers...), events: fsevents.NewDirtyPathIndex(replay.DirtyPaths)}, nil
+	events, direct, flags, err := fsevents.HybridHistory(root, replay)
+	if err != nil {
+		return nil, fmt.Errorf("hybrid event boundary flags=%#x: %w", flags, err)
+	}
+	return &HybridChanges{native: native, writers: append([]uint64(nil), writers...), events: events, root: root, direct: direct, boundaryFlags: flags}, nil
 }
 
 func (h *HybridChanges) VisitIndexedIDs(visit func(uint64) error) error {
@@ -55,4 +63,8 @@ func (*HybridChanges) CheckIndexedStream(ino, sid uint64) error {
 		return errors.New("invalid hybrid stream identity")
 	}
 	return nil
+}
+
+func (h *HybridChanges) Boundary() (bool, uint32) {
+	return h.direct, h.boundaryFlags
 }

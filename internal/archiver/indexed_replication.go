@@ -66,7 +66,7 @@ func prepareWithPolicy(ctx context.Context, tx *bolt.Tx, root string, parent *da
 		delta = replication
 	}
 	if policy != nil && policy.Hybrid != nil {
-		if delta != nil || !policy.TrackAliases || policy.Hybrid.events == nil || policy.Hybrid.native == nil {
+		if delta != nil || !policy.TrackAliases || policy.Hybrid.root != root || policy.Hybrid.events == nil || policy.Hybrid.native == nil {
 			return nil, errors.New("conflicting or incomplete hybrid policy")
 		}
 		delta = policy.Hybrid
@@ -187,8 +187,11 @@ func (p *indexedPass) reuse(name string, n *data.Node) bool {
 	if p.rebuilding || p.parent == nil || n == nil || p.blockedDirs[path.Dir(name)] || p.marked[name] || !indexedName(p.root, name) {
 		return false
 	}
-	if p.policy != nil && p.policy.Hybrid != nil && !p.policy.Hybrid.events.ShouldSkipDir(name) {
-		return false
+	if p.policy != nil && p.policy.Hybrid != nil {
+		h := p.policy.Hybrid
+		if (h.direct && path.Dir(name) == p.root && n.Type != data.NodeTypeDir) || !h.events.ShouldSkipDir(name) {
+			return false
+		}
 	}
 	if n.Type == data.NodeTypeDir {
 		p.reusedDirs++

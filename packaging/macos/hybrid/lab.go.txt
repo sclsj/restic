@@ -48,10 +48,12 @@ func (s *indexedCLI) hybridPlan(ctx context.Context, old, cur *apfs.SnapshotHand
 		return err
 	}
 	queried := time.Now()
-	s.policy.Hybrid, err = archiver.NewHybridChanges(native, unionWriterIDs(evidence.Before, evidence.After), replay)
+	s.policy.Hybrid, err = archiver.NewHybridChanges(s.root, native, unionWriterIDs(evidence.Before, evidence.After), replay)
 	if err != nil {
 		return err
 	}
+	direct, flags := s.policy.Hybrid.Boundary()
+	fmt.Printf("HYBRID_BOUNDARY direct=%t flags=%#x\n", direct, flags)
 	fmt.Printf("HYBRID native_ids=%d before=%d after=%d events=%d replay=%s native=%s compactions=%d\n", native.Count(), len(evidence.Before), len(evidence.After), len(replay.DirtyPaths), replayed.Sub(start), queried.Sub(replayed), replay.HistoryCompactions)
 	return nil
 }

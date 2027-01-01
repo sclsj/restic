@@ -23,16 +23,16 @@ func TestHybridIncomplete(t *testing.T) {
 	} {
 		r := good
 		edit(&r)
-		if _, err := NewHybridChanges(&apfs.NativeChanges{}, []uint64{}, &r); err == nil {
+		if _, err := NewHybridChanges("/private/tmp/src", &apfs.NativeChanges{}, []uint64{}, &r); err == nil {
 			t.Fatal("accepted incomplete history")
 		}
 	}
 	for _, ids := range [][]uint64{nil, {0}, {2, 1}, {3, 3}} {
-		if _, err := NewHybridChanges(&apfs.NativeChanges{}, ids, &good); err == nil {
+		if _, err := NewHybridChanges("/private/tmp/src", &apfs.NativeChanges{}, ids, &good); err == nil {
 			t.Fatal("accepted invalid writer samples", ids)
 		}
 	}
-	if _, err := NewHybridChanges(nil, []uint64{}, &good); err == nil {
+	if _, err := NewHybridChanges("/private/tmp/src", nil, []uint64{}, &good); err == nil {
 		t.Fatal("accepted missing native diff")
 	}
 }
@@ -76,7 +76,7 @@ func TestHybridAliasAndEventUnion(t *testing.T) {
 	history := &fsevents.IPCResponse{VolumeUUID: "v", CurrentEventID: 99, HistoryDone: true, DirtyPaths: []fsevents.DirtyEntry{
 		{Path: "/System/Volumes/Data/private/tmp/src/changed/É", MustScanSubDirs: true},
 	}}
-	policy.Hybrid, err = NewHybridChanges(&apfs.NativeChanges{}, []uint64{19}, history)
+	policy.Hybrid, err = NewHybridChanges("/private/tmp/src", &apfs.NativeChanges{}, []uint64{19}, history)
 	if err != nil {
 		t.Fatal(err)
 	}
