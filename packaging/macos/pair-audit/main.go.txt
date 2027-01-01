@@ -85,7 +85,7 @@ func walk(a,b *apfs.SnapshotHandle,rel string,old,new bool,parent uint64){
 }
 func open(n,u string)*apfs.SnapshotHandle{
  if n==""||u==""{panic("require existing endpoints")}
- h,e:=apfs.CreateOrResumeSnapshot(ctx,apfs.SnapshotConfig{VolumePath:vol,ExistingName:n,ExistingUUID:u,MountBaseDir:filepath.Join(os.TempDir(),"audit-mounts")});check(e);return h
+ h,e:=apfs.CreateOrResumeSnapshot(ctx,apfs.SnapshotConfig{VolumePath:vol,ExistingName:n,ExistingUUID:u,BorrowExisting:true,MountBaseDir:filepath.Join(os.TempDir(),"audit-mounts")});check(e);return h
 }
 func sensitive(c candidate)bool{
  if c.flags&(0x40000000|0x80)!=0{return true}
@@ -93,15 +93,18 @@ func sensitive(c candidate)bool{
  for _,n:=range []string{"keychain","credentials","password","secret","oauth","token","login data","cookie","web data","/auth.","/auth/","1password","/wallet","/private key","/ssh/","/secrets","/gpg/","/id_rsa","/id_ed25519",".p12",".pfx",".pem","/.env","/cloudstorage","/mobile documents","/onedrive","/box/","backup","/cache","/caches","/.cache","/rclone","/user data/","/accounts/","/identityservices/"}{if strings.Contains(s,n){return true}}
  return false
 }
+// Monterey rejects O_NOFOLLOW combined with O_NOFOLLOW_ANY (EINVAL).
+// O_NOFOLLOW_ANY alone covers the full path including the final component.
 func frozen(h *apfs.SnapshotHandle,c candidate)*os.File{
  p:=h.MountPoint+"/"+c.rel
- fd,e:=syscall.Open(p,syscall.O_RDONLY|syscall.O_CLOEXEC|syscall.O_NONBLOCK|syscall.O_NOFOLLOW|0x20000000,0)
- if e!=nil{return nil}
+ fd,e:=syscall.Open(p,syscall.O_RDONLY|syscall.O_CLOEXEC|syscall.O_NONBLOCK|0x20000000,0)
+ if e!=nil{openErrors[fmt.Sprint(e)]++;return nil}
  var st syscall.Stat_t
  if syscall.Fstat(fd,&st)!=nil||uint64(st.Dev)!=h.DeviceID()||st.Ino!=c.id||st.Size!=c.size||st.Mode&syscall.S_IFMT!=syscall.S_IFREG||st.Nlink!=1{syscall.Close(fd);return nil}
  return os.NewFile(uintptr(fd),"frozen")
 }
 var bufa,bufb [256<<10]byte
+var openErrors=map[string]int{}
 var compared int64
 func compare(a,b *apfs.SnapshotHandle,c candidate)int{
  if sensitive(c){return 2}
@@ -140,11 +143,16 @@ func verify(a,b *apfs.SnapshotHandle){
   mac:=hmac.New(sha256.New,key[:]);fmt.Fprintf(mac,"%d/%s",c.id,c.rel)
   fmt.Printf("ROW %x %d %d %d %d\n",mac.Sum(nil)[:16],c.why,c.signals,outcome,extra)
  }
+ fmt.Println("OPEN_ERRORS",openErrors)
  fmt.Println("RESULT reasons",stats,"outcomes",coverage,"bytes_per_side",compared,"missing",missing,"extra_only",streamOnly,"unknown_owner",unresolved,"disagree",disagree)
 }
 func main(){
  if len(os.Args)!=7||os.Geteuid()!=0{panic("usage: audit name uuid name uuid start stop")}
  _,e:=io.ReadFull(os.Stdin,key[:]);check(e)
+ // Check the exact flag combination on a known regular file before doing
+ // any expensive volume work. No live source file is opened for this test.
+ exe,e:=os.Executable();check(e)
+ fd,e:=syscall.Open(exe,syscall.O_RDONLY|syscall.O_CLOEXEC|syscall.O_NONBLOCK|0x20000000,0);check(e);check(syscall.Close(fd))
  var a,b *apfs.SnapshotHandle
  phase("mount",func(){a=open(os.Args[1],os.Args[2])})
  defer func(){if a!=nil{check(a.Cleanup())}}()
