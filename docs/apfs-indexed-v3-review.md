@@ -1,5 +1,7 @@
 # Stable 3 indexed replication review
 
+See the [subsequent Monterey-enabled review](apfs-v3-monterey-review.md) for the updated executable and symlink repair. The evidence below describes the earlier candidate.
+
 ## Recommendation
 
 Include `--apfs-indexed-replication` as an opt-in third strategy for the qualified ARM64 configurations. Keep the guarded walk as the default. Retain the exact build gate. The system Data path has a narrower pilot scope. The [operator guide](indexed-apfs-backup.md) and [Data evidence](apfs-indexed-data.md) describe the supported inputs, exclusions and recovery behavior.
