@@ -1,0 +1,111 @@
+// Compiled only in the hosted research-tools workflow. No file names, raw
+// streams, or source data leave the process. No repository or writer access.
+package main
+import (
+ "context"
+ "fmt"
+ "os"
+ "path/filepath"
+ "strconv"
+ "strings"
+ "syscall"
+ "time"
+ "github.com/restic/restic/internal/apfs"
+ "github.com/restic/restic/internal/fs"
+ "github.com/restic/restic/internal/fsevents"
+)
+const vol=apfs.DefaultDataVolume
+var ctx=context.Background()
+var native *apfs.NativeChanges
+var repl *apfs.ReplicationChanges
+var events=map[string]bool{}
+var seen, skipped, denied, changed, regular, equal, veto, unknown, added, removed int
+var matrix [8]int
+var quiet [8]int
+func check(e error){if e!=nil{panic(e)}}
+func skip(s string)bool{
+ s=strings.ToLower(s)
+ switch s {case "volumes","home","private/var/vm","private/var/run","private/var/tmp","private/tmp","private/var/folders","private/var/db/dslocal","private/var/keychains","private/etc","private/var/root",".fseventsd",".spotlight-v100",".documentrevisions-v100":return true}
+ name:=filepath.Base(s)
+ for _,n:=range []string{"box","onedrive","cloudstorage","cloud docs","mobile documents","keychain","cache","backup","restic","password","credential","cookies","login data","local storage","session storage",".ssh",".aws",".gnupg",".config",".cache",".local",".codex",".gemini",".git-credentials",".netrc",".docker",".kube",".npmrc"}{if strings.HasPrefix(name,n){return true}}
+ return false
+}
+func hit(q string)bool{
+ for ;q!=vol&&q!="/";q=filepath.Dir(q){if events[q]{return true}}
+ return events[vol]
+}
+func mask(id uint64,q string)int{
+ m:=0;if native!=nil&&native.Contains(id){m|=1};if repl!=nil&&repl.Contains(id){m|=2};if hit(q){m|=4};return m
+}
+func walk(a,b *apfs.SnapshotHandle,rel string,old,new bool){
+ var x,y syscall.Stat_t
+ if rel!=""&&skip(rel){skipped++;return}
+ left,right:=a.MountPoint+"/"+rel,b.MountPoint+"/"+rel
+ if old&&(syscall.Lstat(left,&x)!=nil||uint64(x.Dev)!=a.DeviceID())||new&&(syscall.Lstat(right,&y)!=nil||uint64(y.Dev)!=b.DeviceID()){denied++;return}
+ seen++;if seen%1000000==0{fmt.Println("progress",seen)}
+ path:=vol+"/"+rel
+ diff:=!old||!new||x.Ino!=y.Ino||x.Mode!=y.Mode||x.Nlink!=y.Nlink||x.Size!=y.Size||x.Mtimespec!=y.Mtimespec||x.Ctimespec!=y.Ctimespec||x.Birthtimespec!=y.Birthtimespec||x.Uid!=y.Uid||x.Gid!=y.Gid||x.Flags!=y.Flags
+ if !old{added++};if !new{removed++}
+ if diff{changed++;m:=0;if old{m|=mask(x.Ino,path)};if new{m|=mask(y.Ino,path)};matrix[m]++}
+ if new&&y.Mode&syscall.S_IFMT==syscall.S_IFREG{
+ regular++
+ if !diff&&y.Nlink==1{
+ equal++;v,u:=apfs.LabGuard(right,path,y.Ino,b.DeviceID());if u{unknown++};if v{veto++;quiet[mask(y.Ino,path)]++}
+ }
+ }
+ ldir:=old&&x.Mode&syscall.S_IFMT==syscall.S_IFDIR;rdir:=new&&y.Mode&syscall.S_IFMT==syscall.S_IFDIR
+ if !ldir&&!rdir{return}
+ var l,r []os.DirEntry;var e error
+ if ldir{l,e=os.ReadDir(left);if e!=nil{denied++;return}}
+ if rdir{r,e=os.ReadDir(right);if e!=nil{denied++;return}}
+ for len(l)>0||len(r)>0{
+  takeL:=len(l)>0&&(len(r)==0||l[0].Name()<=r[0].Name())
+  takeR:=len(r)>0&&(len(l)==0||r[0].Name()<=l[0].Name())
+  var n string;if takeL{n=l[0].Name();l=l[1:]};if takeR{n=r[0].Name();r=r[1:]}
+  walk(a,b,filepath.Join(rel,n),takeL,takeR)
+ }
+}
+func open(n,u string)*apfs.SnapshotHandle{
+ if n==""||u==""{panic("require existing endpoints")}
+ h,e:=apfs.CreateOrResumeSnapshot(ctx,apfs.SnapshotConfig{VolumePath:vol,ExistingName:n,ExistingUUID:u,MountBaseDir:filepath.Join(os.TempDir(),"audit-mounts")});check(e);return h
+}
+func main(){
+ if len(os.Args)==2&&os.Args[1]=="cursor"{fmt.Println(fsevents.DataEventID());return}
+ if len(os.Args)!=8||os.Geteuid()!=0{panic("usage: compare name uuid name uuid start stop scope")}
+ a:=open(os.Args[1],os.Args[2]);defer func(){check(a.Cleanup())}()
+ b:=open(os.Args[3],os.Args[4]);defer func(){check(b.Cleanup())}()
+ since,e:=strconv.ParseUint(os.Args[5],10,64);check(e);stop,e:=strconv.ParseUint(os.Args[6],10,64);check(e)
+ t:=time.Now();u,e:=fsevents.GetVolumeUUID(vol);check(e)
+ fsevents.LabStop=stop
+ f,e:=fsevents.ReplayDataVolume(ctx,[]string{vol},since,u)
+ events=fsevents.LabWindow
+ fmt.Println("events",time.Since(t),"window",len(events),"records",fsevents.LabRecords,"loss",fsevents.LabLoss,"error",e)
+ if f!=nil{fmt.Println("replay_to_present",len(f.DirtyPaths),f.HistoryDone,f.FullScanRequired,f.HistoryCompactions)}
+ t=time.Now();native,e=apfs.CompareNative(ctx,a,b)
+ if e==nil{fmt.Println("native",time.Since(t),native.Count(),native.Added,native.Modified,native.Deleted)}else{fmt.Println("native error",e)}
+ t=time.Now();repl,e=apfs.CompareReplication(apfs.WithIndexedReceipts(ctx),a,b)
+ if e==nil{e=repl.VisitIndexedIDs(func(uint64)error{return nil})}
+ if e!=nil{fmt.Println("indexed error",e);repl,e=apfs.CompareReplication(ctx,a,b)}
+ if e==nil{
+  common:=0;if native!=nil{common=apfs.LabCommon(native,repl)}
+  fmt.Println("replication",time.Since(t),repl.Count(),repl.Bytes,repl.Payload,repl.Ranges,"common",common)
+ }else{fmt.Println("replication error",e)}
+ scope:=os.Args[7];t=time.Now()
+ if scope=="metadata"{
+ walk(a,b,"",true,true)
+ fmt.Println("metadata",time.Since(t),"seen",seen,"excluded",skipped,"errors",denied,"changed",changed,"added",added,"removed",removed,"regular",regular,"equal_single",equal,"veto",veto,"unavailable",unknown,"changed_mask",matrix,"veto_mask",quiet)
+ }else if strings.HasPrefix(scope,"/private/tmp/idxmon.")&&filepath.Clean(scope)==scope&&filepath.Base(scope)=="src"&&strings.Count(scope,"/")==5{
+  d,e:=apfs.CompareSnapshotViews(ctx,apfs.NewSnapshotFS(fs.NewLocal(),a),apfs.NewSnapshotFS(fs.NewLocal(),b),[]string{scope},false)
+  fmt.Println("exact",time.Since(t),len(d),e)
+  check(filepath.WalkDir(b.ResolveSnapshotPath(scope),func(p string,ent os.DirEntry,e error)error{
+   if e!=nil{return e};if !ent.Type().IsRegular(){return nil}
+   rel,e:=filepath.Rel(b.ResolveSnapshotPath(scope),p);check(e)
+   var y syscall.Stat_t;check(syscall.Lstat(p,&y))
+   q:=filepath.Join(scope,rel);g,un:=apfs.LabGuard(p,q,y.Ino,b.DeviceID())
+   exact:=false;for _,z:=range d{if q==z.Path||z.MustScanSubDirs&&strings.HasPrefix(q,z.Path+"/"){exact=true;break}}
+   fmt.Printf("file %d %d %t %t %t %t\n",y.Ino,mask(y.Ino,vol+q),g,un,exact,events[vol+q])
+   return nil
+  }))
+ }else if scope!="signals"{panic("unexpected scope")}
+ check(a.ValidateSource(ctx));check(b.ValidateSource(ctx));fmt.Println("DONE")
+}

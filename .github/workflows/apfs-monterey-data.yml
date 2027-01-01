@@ -1,0 +1,45 @@
+name: Monterey Data comparison tools
+on:
+  push:
+    branches: [test/apfs-replication-coverage-20261227]
+    paths: ['.github/workflows/apfs-monterey-data.yml', 'packaging/macos/replication/monterey/**']
+permissions:
+  contents: read
+jobs:
+  build:
+    if: github.repository == 'sclsj/restic' && github.ref == 'refs/heads/test/apfs-replication-coverage-20261227'
+    runs-on: macos-15
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Build clean CLI first, then isolated diagnostic binaries
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$RUNNER_ENVIRONMENT/$RUNNER_ARCH" = github-hosted/ARM64
+          export MACOSX_DEPLOYMENT_TARGET=12.0 CGO_ENABLED=1 GOARCH=arm64
+          out="$RUNNER_TEMP/bin"
+          mkdir "$out"
+          exec > >(tee "$out/build.log") 2>&1
+          go build -trimpath -o "$out/restic" ./cmd/restic
+          python3 packaging/macos/replication/monterey/tools.py
+          cp packaging/macos/replication/monterey/compare.go.txt compare.go
+          go build -trimpath -o "$out/compare" compare.go
+          go build -trimpath -o "$out/pinned" ./cmd/restic
+          cd "$out"
+          for b in restic compare pinned; do
+            codesign --force --sign - "$b"
+            codesign -v --strict "$b"
+          done
+          shasum -a 256 restic compare pinned | tee SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: monterey-data-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/bin/
+          retention-days: 5

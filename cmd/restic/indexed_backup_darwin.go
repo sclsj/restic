@@ -65,7 +65,7 @@ func indexedDataDir(name string, volume unix.Stat_t) (uint64, error) {
 
 func lockIndexedDarwin(s *indexedCLI, dir string) error {
 	build, err := syscall.Sysctl("kern.osversion")
-	if err != nil || (build != "24H241" && build != "25G342") {
+	if err != nil || (build != "21G651" && build != "24H241" && build != "25G342") {
 		return errors.New("unqualified macOS build for indexed replication")
 	}
 	s.scope += ":" + build

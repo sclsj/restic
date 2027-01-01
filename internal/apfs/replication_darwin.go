@@ -72,7 +72,7 @@ type replicationPairValidator func(context.Context, *SnapshotHandle, *SnapshotHa
 
 func compareReplicationWithPair(ctx context.Context, old, current *SnapshotHandle, nativePair replicationPairValidator) (*ReplicationChanges, error) {
 	build, e := syscall.Sysctl("kern.osversion")
-	if e != nil || (build != "24H241" && build != "25G342") {
+	if e != nil || (build != "21G651" && build != "24H241" && build != "25G342") {
 		return nil, fmt.Errorf("untested APFS stream build %q", build)
 	}
 	x, y, e := nativePair(ctx, old, current)
