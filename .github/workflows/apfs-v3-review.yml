@@ -9,7 +9,7 @@ permissions:
   contents: read
 env:
   BASE: 93aaf3088e1984797d4bf9e8ee6331d33bd308b5
-  SOURCE: 8d07e9444f2ada91c795afad33121f9f1b61fd16
+  SOURCE: 439935c86b23545b6b6c056311e01d26e96df69b
   MACOSX_DEPLOYMENT_TARGET: "12.0"
   CGO_ENABLED: "1"
   RESTIC_TEST_FUSE: "false"
@@ -116,7 +116,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [macos-15, macos-26]
-        scenario: [mutations, recovery, lifecycle, policy, forks, data-transition]
+        scenario: [mutations, recovery, lifecycle, policy, forks, data-transition, split-map]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 360
     env:
@@ -184,7 +184,7 @@ jobs:
           (cd package && sha256sum -c checksums)
           digest=$(sha256sum package/restic-macos | cut -d' ' -f1)
           python3 packaging/macos/replication/v3/verify.py evidence "$digest" | tee package/receipts.txt
-          grep '^QUALIFIED 50 ' package/receipts.txt
+          grep '^QUALIFIED 60 ' package/receipts.txt
           cd package
           sha256sum restic-macos restic-macos12-v3-review.zip indexed-apfs.patch receipts.txt >SHA256SUMS
       - uses: actions/upload-artifact@v4

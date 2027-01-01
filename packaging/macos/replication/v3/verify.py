@@ -8,6 +8,7 @@ if not __debug__:
 
 evidence = Path(sys.argv[1])
 expect = {
+    "split-map": ["seed","selective","selective","selective","selective"],
     "data-transition": ["rebuild","selective","selective","selective"],
     "mutations": ["seed","selective","selective"],
     "recovery": ["seed","selective","interrupted","rebuild","rebuild"],
@@ -32,6 +33,12 @@ for os,build in [("macos-15","24H241"),("macos-26","25G342")]:
             assert "missing or nonregular indexed head" in raw
             assert len(re.findall(r"^V3_STABLE2_RESTORE ",raw,re.M)) == len(modes)
             assert len(re.findall(r"^indexed mode=selective .*reused_dirs=[1-9]",raw,re.M)) == 3
+        if case=="split-map":
+            assert "SPLIT_SEED clones=48 outside_aliases=48 closed_descriptors=48" in raw
+            assert "SPLIT_DONE stages=3 mappings=48 replacements=16" in raw
+            assert re.findall(r"^SPLIT_WITNESS (\d+) verified 48$",raw,re.M)==list("12345")
+            samples=re.findall(r"^FROZEN (\d+) metadata_equal_content_changed (\d+)$",raw,re.M)
+            assert [i for i,n in samples]==list("12345") and any(int(n)>0 for i,n in samples if i in "234"),samples
         if case=="mutations":
             assert "MUTATIONS mutation-fuzz-9127 applied 722 attempted 723" in raw
             assert "UNSUPPORTED name-exchange [Errno 45]" in raw
@@ -72,5 +79,5 @@ for os,build in [("macos-15","24H241"),("macos-26","25G342")]:
                 assert f"V3_STABLE2_RESTORE {i} {ident} {tree} {uid}" in raw.splitlines()
             print(build,case,i,modes[i-1],ident,tree,uid)
             total += 1
-assert total==50
+assert total==60
 print("QUALIFIED",total,"paired publications",total*2,"checked restores plus 8 Stable 2 restores")
