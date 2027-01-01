@@ -7,7 +7,9 @@ on:
       - 'packaging/macos/replication/v3/**'
 permissions:
   contents: read
+  actions: read
 env:
+  RETEST: ${{ contains(github.event.head_commit.message, '[split-recheck]') }}
   BASE: 93aaf3088e1984797d4bf9e8ee6331d33bd308b5
   SOURCE: 439935c86b23545b6b6c056311e01d26e96df69b
   MACOSX_DEPLOYMENT_TARGET: "12.0"
@@ -26,7 +28,28 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
+      - uses: actions/download-artifact@v4
+        if: env.RETEST == 'true'
+        with:
+          github-token: ${{ github.token }}
+          run-id: 53116329369
+          name: review-inputs
+          path: package
+      - name: Revalidate the prior signed inputs for the targeted rerun
+        if: env.RETEST == 'true'
+        run: |
+          set -euo pipefail
+          git diff --exit-code "$SOURCE" HEAD -- cmd internal go.mod go.sum
+          git diff --exit-code 316ee04147c77795457bebeb8b983f0ef102eebe HEAD -- packaging/macos/replication/cli packaging/macos/replication/v3/verify.py
+          git diff --full-index --binary "$BASE" "$SOURCE" -- cmd internal go.mod go.sum | cmp - package/indexed-apfs.patch
+          cd package
+          shasum -a 256 -c checksums
+          chmod 755 restic-macos
+          echo 'a2fb6eccaabb671b7b1129e7e8fbd0b79309f71a3221aa2977d42d9dfd94429b  restic-macos' | shasum -a 256 -c -
+          codesign --verify --strict --all-architectures restic-macos
+          echo "split_recheck=$GITHUB_SHA" >> revisions.txt
       - name: Rebuild Stable 2 and apply only the candidate code and tests
+        if: env.RETEST != 'true'
         run: |
           set -euo pipefail
           test "$RUNNER_ENVIRONMENT/$RUNNER_ARCH" = github-hosted/ARM64
@@ -45,6 +68,7 @@ jobs:
           GOFLAGS=-buildvcs=false bash packaging/macos/build-macos12.sh
           cp dist-macos12/restic-macos "$GITHUB_WORKSPACE/package/"
       - name: Verify both slices and signoff inputs
+        if: env.RETEST != 'true'
         run: |
           set -euo pipefail
           cd package
@@ -116,7 +140,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [macos-15, macos-26]
-        scenario: [mutations, recovery, lifecycle, policy, forks, data-transition, split-map]
+        scenario: ${{ fromJSON(contains(github.event.head_commit.message, '[split-recheck]') && '["split-map"]' || '["mutations","recovery","lifecycle","policy","forks","data-transition","split-map"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 360
     env:
@@ -178,6 +202,31 @@ jobs:
         with:
           pattern: indexed-process-*
           path: evidence
+      - uses: actions/download-artifact@v4
+        if: env.RETEST == 'true'
+        with:
+          github-token: ${{ github.token }}
+          run-id: 53116329369
+          pattern: indexed-process-*
+          path: previous
+      - name: Require successful original jobs and retain only the twelve unchanged cases
+        if: env.RETEST == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api 'repos/sclsj/restic/actions/runs/53116329369/jobs?per_page=100' > prior.json
+          python3 - <<'PYTHON'
+          from pathlib import Path
+          import json, shutil
+          jobs={j["name"]:j for j in json.load(open("prior.json"))["jobs"]}
+          for os in ("macos-15","macos-26"):
+              for case in ("mutations","recovery","lifecycle","policy","forks","data-transition"):
+                  job=jobs[f"process ({os}, {case})"]
+                  assert job["conclusion"]=="success" and job["run_attempt"]==1
+                  name=f"indexed-process-{os}-{case}-1"
+                  shutil.copytree(Path("previous")/name,Path("evidence")/name)
+          PYTHON
       - name: Bind all publications and paired restores to one executable
         run: |
           set -euo pipefail

@@ -103,9 +103,12 @@ edit("process.py",'elif case == "lifecycle":\n    # Retire', '''elif case == "sp
                 leaf=src/"twins"/str(i)
                 leaf.unlink()
                 leaf.write_bytes(b"new inode")
-        for m in maps:
+        # Half of both the pre-split and initially shared groups stay
+        # dirty through capture. Syncing every mapping updated visible times.
+        for i,m in enumerate(maps):
             m[offset:offset+4]=value
-            m.flush()
+            if i%4>=2:
+                m.flush()
         verify(backup("selective"))
     for m in maps:
         m.close()
