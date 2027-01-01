@@ -1,0 +1,80 @@
+name: Build a fixture-bound Monterey indexed probe
+on:
+  push:
+    branches: [test/apfs-replication-coverage-20261227]
+    paths: ['.github/workflows/apfs-monterey-lab.yml']
+permissions:
+  contents: read
+jobs:
+  lab:
+    if: github.repository == 'sclsj/restic' && github.ref == 'refs/heads/test/apfs-replication-coverage-20261227'
+    runs-on: macos-15
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 03297874225adbeff8622083fed6f9f1489b7e67
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Bind the reviewed sources to the three UUIDs from run 53086285009
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$RUNNER_ENVIRONMENT/$RUNNER_ARCH" = github-hosted/ARM64
+          mkdir -p "$RUNNER_TEMP/lab"
+          python3 - <<'PY'
+          from pathlib import Path
+          def change(path, a, b):
+              p=Path(path); s=p.read_text(); assert s.count(a)==1,(path,a);p.write_text(s.replace(a,b))
+          root='/Volumes/ResticMonPair'
+          for path in ['cmd/restic/indexed_backup_darwin.go','internal/apfs/replication_darwin.go']:
+              check='s.volumePath != "/Volumes/ResticMonPair" || s.root != "/Volumes/ResticMonPair/src"' if path.startswith('cmd') else 'old == nil || current == nil || old.VolumePath != "/Volumes/ResticMonPair" || current.VolumePath != old.VolumePath'
+              change(path,'(build != "24H241" && build != "25G342")','(build != "21G651" || '+check+')')
+          p='internal/apfs/snapshot_darwin.go'
+          change(p,'if cfg.VolumePath == "" {','''if cfg.VolumePath != "/Volumes/ResticMonPair" || cfg.ExistingName == "" || cfg.ExistingUUID == "" { return nil, fmt.Errorf("lab requires a pinned synthetic source") }
+              allowed := map[string]string{
+                  "com.apple.TimeMachine.2027-01-01-040745.local":"D475DBE0-E67D-4839-8D7C-007C34DD4A64",
+                  "com.apple.TimeMachine.2027-01-01-040802.local":"30F93C31-8218-4776-8368-8817E2F3444A",
+                  "com.apple.TimeMachine.2027-01-01-040829.local":"1924BB08-55BC-44F7-9D40-8B214BB19675",
+              }
+              if allowed[cfg.ExistingName]!=cfg.ExistingUUID {return nil,fmt.Errorf("not a lab endpoint")}
+              cfg.MountBaseDir=filepath.Join(os.TempDir(),"lab-mounts")
+              if cfg.VolumePath == "" {''')
+          p='cmd/restic/cmd_backup.go'
+          change(p,'ExistingName:    resumeSnapName,','ExistingName:    os.Getenv("LAB_NAME"),')
+          change(p,'ExistingUUID:    resumeSnapUUID,','ExistingUUID:    os.Getenv("LAB_UUID"),')
+          change(p,'apfsHandle, err = apfs.CreateOrResumeSnapshot', '''if opts.Resume || resumeSnapUUID!="" || resumeSnapName!="" || len(targets)!=1 || targets[0]!="/Volumes/ResticMonPair/src" || opts.APFSSnapshotVolume!="/Volumes/ResticMonPair" {return fmt.Errorf("invalid lab selection")}
+                  apfsHandle, err = apfs.CreateOrResumeSnapshot''')
+          # Disk images can have no FSEvents history UUID. Use the exact read-only
+          # fixture volume UUID on each lookup, including pre-publication checks.
+          p='internal/fsevents/history_darwin.go'
+          change(p,'func GetVolumeUUID(path string) (string, error) {','''func GetVolumeUUID(path string) (string, error) {
+              if path=="/Volumes/ResticMonPair" {return labIdentity(path)}''')
+          Path('internal/fsevents/lab_darwin.go').write_text('''package fsevents
+          import ("os/exec";"strings";"fmt";"syscall")
+          func labIdentity(path string)(string,error){
+              var m syscall.Statfs_t
+              if syscall.Statfs(path,&m)!=nil || m.Flags&syscall.MNT_RDONLY==0 {return "",fmt.Errorf("fixture must be read-only")}
+              b,e:=exec.Command("/usr/sbin/diskutil","info","-plist",path).Output();if e!=nil{return "",e}
+              c:=exec.Command("/usr/bin/plutil","-extract","VolumeUUID","raw","-");c.Stdin=strings.NewReader(string(b));v,e:=c.Output()
+              if e!=nil || strings.TrimSpace(string(v))!="521A7CDF-6CA0-48D0-AB14-527273057A5F"{return "",fmt.Errorf("wrong fixture volume")}
+              return strings.TrimSpace(string(v)),nil
+          }
+          '''.replace('syscall.MNT_RDONLY','1'))
+          PY
+          git add -N internal/fsevents/lab_darwin.go
+          git diff > "$RUNNER_TEMP/lab/probe.patch"
+          export MACOSX_DEPLOYMENT_TARGET=12.0 CGO_ENABLED=1 GOARCH=arm64
+          go build -trimpath -o "$RUNNER_TEMP/lab/pair-probe" ./cmd/restic
+          cd "$RUNNER_TEMP/lab"
+          codesign --force --sign - pair-probe
+          codesign -v --strict pair-probe
+          shasum -a 256 pair-probe probe.patch | tee SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: monterey-probe-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/lab/
+          retention-days: 5
