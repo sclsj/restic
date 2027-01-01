@@ -4,12 +4,13 @@ import json
 import shutil
 
 import extended
+import policy
 import rolling_cases
 import writers
 
 
 def run(d):
-    fixture = rolling_cases.Rolling(d.src) if d.variant == "rolling" else extended.make(d.src)
+    fixture = {"rolling": rolling_cases.Rolling, "extended": extended.make, "policy": policy.Policy}[d.variant](d.src)
     steps = getattr(fixture, "steps", 3)
     try:
         fixture.seed()

@@ -3,6 +3,7 @@ import writers
 import negative
 import sparse
 import workers
+import policy
 import cases
 import verify as oracle
 import ctypes
@@ -26,8 +27,8 @@ runner=Path(os.environ["RUNNER_TEMP"]).resolve()
 report=runner/"report"
 profiles=top/"fixtures/packaging/macos/profiles"
 variant=sys.argv[1]
-assert variant in ("mutation","stress","workers","negative","sparse","extended","rolling","short","long")
-small=variant in ("mutation","stress","workers","negative","sparse","extended","rolling")
+assert variant in ("mutation","stress","workers","negative","sparse","extended","rolling","policy","short","long")
+small=variant in ("mutation","stress","workers","negative","sparse","extended","rolling","policy")
 volume=Path("/System/Volumes/Data")
 state=Path("/Volumes/ResticV3Bench")
 info=plistlib.loads(subprocess.check_output(["diskutil","info","-plist",state]))
@@ -69,8 +70,11 @@ settings=dict(job.env,RESTIC_EPHEMERAL_MAC="1",RUNNER_ENVIRONMENT="github-hosted
               GOMAXPROCS="4",GOMEMLIMIT="3GiB",TMPDIR=str(state))
 args=["backup","--use-fs-snapshot","--apfs-snapshot-volume",str(volume),"--one-file-system",
       "--resume=false","--no-scan","--apfs-sparse=true","--apfs-clone-dedupe=false",
-      "--exclude-tm-excluded="+str(variant in ("stress","rolling")).lower(),"--exclude-cloud-files=false","--use-fsevents=false",
+      "--exclude-tm-excluded="+str(variant in ("stress","rolling","policy")).lower(),"--exclude-cloud-files=false","--use-fsevents=false",
       "--apfs-snapshot-diff=false","--storage-profile","none","--compression","auto"]
+if variant=="policy":
+    args.extend(policy.OPTIONS)
+
 def emit(event,**fields):
     row=dict(event=event,profile=variant,elapsed=round(time.monotonic()-job.started,3),
              free=shutil.disk_usage(state).free,**fields)
@@ -169,7 +173,7 @@ def verify(mode,row,frozen,names):
     start=time.monotonic()
     cli("restore",row["id"],"--target",out,"--sparse" if variant=="sparse" else "--verify",*options)
     if small:
-        count=oracle.verify(frozen,out/src.relative_to("/"))
+        count=oracle.verify(frozen,out/src.relative_to("/"),policy.selected if variant=="policy" else None)
     else:
         count=len(names)
         subprocess.run([sys.executable,top/"packaging/macos/replication/bounded-profiles/verify.py",
@@ -341,7 +345,7 @@ def run():
         negative.check(sys.modules[__name__],partial_before,partial_after,b,seed,old,frozen,results["forced"][0])
     emit("COMPLETE",a=a[1],b=b[1],results=results,probes=probes)
 try:
-    if variant in ("extended","rolling"):
+    if variant in ("extended","rolling","policy"):
         import chain
         chain.run(sys.modules[__name__])
     else:

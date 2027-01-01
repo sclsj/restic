@@ -83,7 +83,7 @@ def _roots(a, b):
     return a, b
 
 
-def verify(source, restored):
+def verify(source, restored, selected=None):
     """Check the complete selected src tree and return its size including root."""
     source, restored = _roots(source, restored)
     links, reverse = {}, {}
@@ -101,6 +101,8 @@ def verify(source, restored):
             raise AssertionError((rel, "xattrs including resource fork"))
         if stat.S_ISDIR(sa.st_mode):
             names, got = set(os.listdir(a)), set(os.listdir(b))
+            if selected is not None:
+                names = {name for name in names if selected(source, a / name)}
             if names != got:
                 raise AssertionError((rel, "missing", sorted(names - got)[:8],
                                       "extra", sorted(got - names)[:8]))
