@@ -1,5 +1,6 @@
 """Paired measurements on a fresh hosted Mac using the same binary and independent APFS clones."""
 import writers
+import workers
 import cases
 import verify as oracle
 import ctypes
@@ -12,6 +13,8 @@ import shutil
 import subprocess
 import sys
 import time
+import secrets
+import tempfile
 import traceback
 
 assert __debug__ and os.geteuid()==0 and os.getenv("RESTIC_EPHEMERAL_MAC")=="1"
@@ -21,8 +24,8 @@ runner=Path(os.environ["RUNNER_TEMP"]).resolve()
 report=runner/"report"
 profiles=top/"fixtures/packaging/macos/profiles"
 variant=sys.argv[1]
-assert variant in ("mutation","stress","short","long")
-small=variant in ("mutation","stress")
+assert variant in ("mutation","stress","workers","short","long")
+small=variant in ("mutation","stress","workers")
 volume=Path("/System/Volumes/Data")
 state=Path("/Volumes/ResticV3Bench")
 info=plistlib.loads(subprocess.check_output(["diskutil","info","-plist",state]))
@@ -37,9 +40,23 @@ sys.argv=[str(profiles/"run.py"),"short" if small else variant]
 program=(profiles/"run.py").read_text()
 assert program.count("    forest = seed(job.guard)")==1
 env={"__file__":sys.argv[0]}
-exec(program.split("    forest = seed(job.guard)")[0],env)
+if small:
+    class SmallJob:
+        started = time.monotonic()
+        def guard(self):
+            free = shutil.disk_usage(state).free
+            if free < 9 << 30:
+                raise RuntimeError("small fixture below 9 GiB free space reserve")
+            return free
+
+    job = SmallJob()
+    job.guard()
+    os.chdir(tempfile.mkdtemp(prefix="measured-",dir="/private/tmp"))
+    job.env = dict(PATH=os.environ["PATH"], HOME=os.getcwd(), RESTIC_PASSWORD=secrets.token_hex(24))
+else:
+    exec(program.split("    forest = seed(job.guard)")[0],env)
+    job=env["job"]
 from volume import clone
-job=env["job"]
 root=Path.cwd()
 assert root.parent==Path("/private/tmp") and root.name.startswith("measured-")
 src=root/"src"
@@ -191,9 +208,9 @@ def capture():
     emit("CAPTURE",uuid=uid,seconds=time.monotonic()-start)
     return latest[uid],uid
 
-def sample():
+def sample(fixture):
     start=time.monotonic()
-    ids=sorted(writers.sample([os.getpid()],src))
+    ids=sorted(writers.sample([os.getpid(),*getattr(fixture,"pids",[])],src))
     return ids,time.monotonic()-start
 
 def backup(mode,pair,seed=None):
@@ -225,7 +242,7 @@ def backup(mode,pair,seed=None):
 def run():
     fixture=None
     if small:
-        fixture=cases.make(variant,src,profiles)
+        fixture=workers.Workers(src) if variant=="workers" else cases.make(variant,src,profiles)
         fixture.seed()
     else:
         env["seed"](job.guard)
@@ -250,13 +267,13 @@ def run():
     else:
         env["mutate"](check=job.guard)
         print("VALIDATED_GENERATOR",env["validate"](),flush=True)
-    before,t1=sample()
+    before,t1=sample(fixture)
     if small:
         fixture.gap_start()
     b=capture()
     if small:
         fixture.gap_end()
-    after,t2=sample()
+    after,t2=sample(fixture)
     frozen=pin(b)
     assert a[1]!=b[1]
     emit("SAMPLED",seconds=t1+t2,before=len(before),after=len(after))
