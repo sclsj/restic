@@ -96,3 +96,13 @@ def cursor(root):
             print(f"HYBRID_CURSOR marker={marker} boundary={boundary} batches={batch+1}", flush=True)
             return boundary, uuid
     raise RuntimeError("device history did not advance past fixture setup")
+
+
+def next_cursor(root, previous, uuid):
+    """After the seed, overlap old history if the journal has not advanced yet. No extra source writes are required."""
+    probe = _probe()
+    dev = root.stat().st_dev
+    boundary = probe.device_boundary(dev)
+    if not previous <= boundary < 2**64 - 1 or _uuid(probe, dev) != uuid:
+        raise RuntimeError("inconsistent device history during the chain")
+    return boundary

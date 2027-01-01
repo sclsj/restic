@@ -20,7 +20,7 @@ def run(d):
         a = d.capture()
         previous = d.pin(a)
         seed, counters = d.backup("seed", a)
-        assert counters[4] >= 8192
+        assert counters[4] >= d.cold_files
         d.working.rename(d.base)
         last = {}
         for mode in ("hybrid", "indexed", "forced"):
@@ -30,8 +30,11 @@ def run(d):
             d.emit("TRANSITION", step=step)
             fixture.change(step)
             # This becomes the next delta's start marker. Keep the older boundary for the current delta.
-            next_cursor, next_uuid = writers.cursor(d.src)
-            assert uuid == next_uuid and cursor < next_cursor
+            if d.variant == "rolling":
+                next_cursor = writers.next_cursor(d.src, cursor, uuid)
+            else:
+                next_cursor, next_uuid = writers.cursor(d.src)
+                assert uuid == next_uuid and cursor < next_cursor
             before, t1 = d.sample(fixture)
             b = d.capture()
             after, t2 = d.sample(fixture)

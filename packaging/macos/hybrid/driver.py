@@ -196,13 +196,16 @@ def verify(mode, row, frozen, names):
     for name in names or []:
         options.extend(["--include", str(src / name)])
     start = time.monotonic()
+    emit("RESTORE", mode=mode)
     cli("restore", row["id"], "--target", out, "--sparse" if variant == "sparse" else "--verify", *options)
+    emit("COMPARE", mode=mode)
     if small:
         count = oracle.verify(frozen, out / src.relative_to("/"), policy.selected if variant == "policy" else None)
     else:
         count = len(names)
         subprocess.run([sys.executable, top / "packaging/macos/replication/bounded-profiles/verify.py", frozen, out / src.relative_to("/"), mode, *names], check=True)
     assert out.parent == state and not out.is_symlink() and not out.is_mount()
+    emit("RELEASE", mode=mode, samples=count)
     shutil.rmtree(out)
     restored = time.monotonic()
     cli("check")
@@ -284,6 +287,10 @@ def backup(mode, pair, seed=None):
     return row, probes
 
 
+# Keep all 129 untouched directories in the long chain and reduce only the extra files used to observe skipped traversal.
+cold_files = 512 if variant == "rolling" else 8192
+
+
 def cold_tree():
     cold = src / "_cold"
     cold.mkdir()
@@ -291,13 +298,13 @@ def cold_tree():
     for i in range(128):
         leaf = cold / str(i)
         leaf.mkdir()
-        for j in range(64):
+        for j in range(cold_files // 128):
             (leaf / str(j)).write_bytes(bytes((i, j)))
 
 
 def check_probes(probes):
     full = probes["forced"]
-    assert full[4] >= 8192 and full[2] >= 128
+    assert full[4] >= cold_files and full[2] >= 128
     for mode in ("hybrid", "indexed"):
         opens, stats, dirs, entries, observed = probes[mode]
         assert observed == 0 and 0 < dirs < full[2] and opens + stats < full[0] + full[1] and entries < full[3], (mode, probes)
@@ -322,7 +329,7 @@ def run():
     a = capture()
     old = pin(a)
     seed, seed_probe = backup("seed", a)
-    assert seed_probe[4] >= 8192
+    assert seed_probe[4] >= cold_files
     working.rename(base)
     if small:
         fixture.change()

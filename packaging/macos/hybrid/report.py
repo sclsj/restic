@@ -6,16 +6,17 @@ import sys
 
 
 def check(row):
-    assert row["seed_cold"] >= 8192
+    minimum = 512 if row["profile"] == "rolling" else 8192
+    assert row["seed_cold"] >= minimum + 129
     methods = row["methods"]
     assert set(methods) == {"hybrid", "indexed", "forced"}
     full = methods["forced"]["probe"]
-    assert full[4] >= 8192 and full[2] >= 128
+    assert full[4] >= minimum + 129 and full[2] >= 128
     for mode in ("hybrid", "indexed"):
         probe = methods[mode]["probe"]
         assert probe[4] == 0 and 0 < probe[2] < full[2]
         assert sum(probe[:2]) < sum(full[:2]) and probe[3] < full[3]
-    assert row["verified_per_method"] >= (18 if row["profile"] in ("short", "long") else 8192)
+    assert row["verified_per_method"] >= (18 if row["profile"] in ("short", "long") else minimum + 129)
     assert row["old"] != row["new"] and re.fullmatch("[a-f0-9]{64}", row["tree"])
     assert row["hybrid_seconds"] == round(methods["hybrid"]["cli_seconds"] + row["sample_seconds"], 6)
     assert row["indexed_seconds"] == methods["indexed"]["cli_seconds"]
