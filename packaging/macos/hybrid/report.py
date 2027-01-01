@@ -31,7 +31,7 @@ def reduce_log(job, stream):
             build = line.split()[-1]
         if line.startswith(("UNSUPPORTED ", "MUTATIONS ", "EXTENDED_WITNESSES ", "HISTORICAL_EFFECTS ", "STREAM_WITNESSES ", "STRESS_WITNESSES ", "WORKER_WITNESSES ", "SPARSE_WITNESSES ")):
             evidence.append(line)
-        if line.startswith(("HYBRID native_ids=", "indexed delta ids=", "indexed mode=selective ")):
+        if line.startswith(("HYBRID_BOUNDARY ", "HYBRID native_ids=", "indexed delta ids=", "indexed mode=selective ")):
             assert current is not None
             current["discovery"].append(line)
         assert not line.startswith("indexed fallback:")

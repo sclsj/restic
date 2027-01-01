@@ -364,6 +364,10 @@ def run():
             finally:
                 assert working.parent == state and working.is_dir() and not working.is_symlink() and not working.is_mount()
                 shutil.rmtree(working)
+        if variant == "negative" and not errors:
+            # Closing a still-mapped writer may emit a late event. Keep the process and its mappings alive during partial-sample replay too.
+            assert len(fixture.regions) == 120 and all(not m.closed for m in fixture.regions)
+            negative.check(sys.modules[__name__], partial_before, partial_after, b, seed, old, frozen, results["forced"][0])
     finally:
         if small:
             fixture.close()
@@ -376,8 +380,6 @@ def run():
     assert not errors and len(results) == 3 and len(set(results.values())) == 1, (errors, results)
     assert seed["tree"] != results["forced"][0]
     check_probes(probes)
-    if variant == "negative":
-        negative.check(sys.modules[__name__], partial_before, partial_after, b, seed, old, frozen, results["forced"][0])
     emit("COMPLETE", a=a[1], b=b[1], results=results, probes=probes)
 
 
