@@ -4,11 +4,29 @@ package main
 
 /*
 #include <fcntl.h>
+#include <errno.h>
+#include <stdio.h>
 #include <stdint.h>
 #include <unistd.h>
 static int same_map(int a, int b, int64_t length) {
  int64_t pos=0;
  for(unsigned steps=0; pos<length && steps<1048576; steps++){
+  // A shared sparse run is independently established by SEEK_HOLE
+  // and the next data boundary on both descriptors. Never turn a failed
+  // physical query by itself into a matching run.
+  off_t ha=lseek(a,pos,SEEK_HOLE), hb=lseek(b,pos,SEEK_HOLE);
+  if(ha<pos || hb<pos)return 5;
+  if(ha!=hb)return 2;
+  if(ha==pos) {
+   errno=0;
+   off_t da=lseek(a,pos,SEEK_DATA);if(da<0 && errno==ENXIO)da=length;
+   errno=0;
+   off_t db=lseek(b,pos,SEEK_DATA);if(db<0 && errno==ENXIO)db=length;
+   if(da<=pos || db<=pos || da>length || db>length)return 6;
+   if(da!=db)return 2;
+   if(da==length)return 1;
+   pos=da;continue;
+  }
   struct log2phys x={0}, y={0};
   x.l2p_devoffset=y.l2p_devoffset=pos;
   x.l2p_contigbytes=y.l2p_contigbytes=length-pos;
@@ -17,6 +35,7 @@ static int same_map(int a, int b, int64_t length) {
      x.l2p_contigbytes<=0 || y.l2p_contigbytes<=0)return 6;
   if(x.l2p_devoffset!=y.l2p_devoffset)return 2;
   int64_t step=x.l2p_contigbytes<y.l2p_contigbytes?x.l2p_contigbytes:y.l2p_contigbytes;
+  if(step>ha-pos)step=ha-pos;
   if(step>=length-pos)return 1;
   pos+=step;
  }
@@ -25,53 +44,105 @@ static int same_map(int a, int b, int64_t length) {
 */
 import "C"
 import (
- "fmt"
- "syscall"
- "strings"
- "github.com/restic/restic/internal/apfs"
+	"fmt"
+	"github.com/restic/restic/internal/apfs"
+	"strings"
+	"syscall"
 )
+
 func metadataFD(h *apfs.SnapshotHandle, c candidate) int {
- fd,e:=syscall.Open(h.MountPoint+"/"+c.rel,int(C.O_EVTONLY)|syscall.O_CLOEXEC|syscall.O_NONBLOCK|0x20000000,0)
- if e!=nil{return -1}
- var s syscall.Stat_t
- if syscall.Fstat(fd,&s)!=nil || uint64(s.Dev)!=h.DeviceID() || s.Ino!=c.id || s.Size!=c.size || s.Nlink!=1 || s.Mode&syscall.S_IFMT!=syscall.S_IFREG || s.Flags!=c.flags {
-  syscall.Close(fd); return -1
- }
- return fd
+	fd, e := syscall.Open(h.MountPoint+"/"+c.rel, int(C.O_EVTONLY)|syscall.O_CLOEXEC|syscall.O_NONBLOCK|0x20000000, 0)
+	if e != nil {
+		return -1
+	}
+	var s syscall.Stat_t
+	if syscall.Fstat(fd, &s) != nil || uint64(s.Dev) != h.DeviceID() || s.Ino != c.id || s.Size != c.size || s.Nlink != 1 || s.Mode&syscall.S_IFMT != syscall.S_IFREG || s.Flags != c.flags {
+		syscall.Close(fd)
+		return -1
+	}
+	return fd
 }
-func extent(a,b *apfs.SnapshotHandle,c candidate)int{
- if c.size==0 {return 0}
- // Dataless, compressed, vault, or unstable stream ownership.
- if c.flags&(0x40000000|0x20|0x80)!=0 || c.oldSID==0 || c.oldSID!=c.newSID{return 3}
- x:=metadataFD(a,c);if x<0{return 4};defer syscall.Close(x)
- y:=metadataFD(b,c);if y<0{return 4};defer syscall.Close(y)
- return int(C.same_map(C.int(x),C.int(y),C.int64_t(c.size)))
+func extent(a, b *apfs.SnapshotHandle, c candidate) int {
+	if c.size == 0 {
+		return 0
+	}
+	// Dataless, compressed, or unstable ownership. No reads on any file.
+	if c.flags&(0x40000000|0x20) != 0 || c.oldSID == 0 || c.oldSID != c.newSID {
+		return 3
+	}
+	x := metadataFD(a, c)
+	if x < 0 {
+		return 4
+	}
+	defer syscall.Close(x)
+	y := metadataFD(b, c)
+	if y < 0 {
+		return 4
+	}
+	defer syscall.Close(y)
+	return int(C.same_map(C.int(x), C.int(y), C.int64_t(c.size)))
 }
+
 type tally [8]int
+
 var allPrivate, noMarkPrivate, guardPrivate, guardUnmarked, differentBytes, equalBytes tally
 var groups [5]tally
-func inventory(a,b *apfs.SnapshotHandle,c candidate){
- if !sensitive(c){return}
+var anchors int
+var pending tally
+var special [4]tally
+// Filter on the immutable projection only. Live guard results are
+// deliberately irrelevant to the ordering and the interval counts.
+func intervals(a,b *apfs.SnapshotHandle,c candidate) {
+ if c.oldSID==0 || c.newSID==0 {panic("missing stream")}
  code:=extent(a,b,c)
- allPrivate[code]++
- if c.why!=0 {guardPrivate[code]++}
- if c.oldSID==0 || c.signals&2!=0 || repl.Contains(c.oldSID){return}
- noMarkPrivate[code]++
- if c.why==0{return}
- guardUnmarked[code]++
- s:="/"+strings.ToLower(c.rel)
- g:=4
- switch {
- case c.flags&(0x40000000|0x80)!=0:g=0
- case strings.Contains(s,"/user data/"):g=1
- case strings.Contains(s,"/cache")||strings.Contains(s,"backup"):g=2
- case strings.Contains(s,"/accounts/")||strings.Contains(s,"/identityservices/"):g=3
+ if c.signals&2!=0 || repl.Contains(c.oldSID) {
+   fmt.Println("WINDOW",anchors,pending)
+   pending=tally{}
+   anchors++
+   fmt.Println("ANCHOR",anchors,c.signals&2,sensitive(c),c.oldSID==c.newSID,code)
+ }else if sensitive(c) {
+   pending[code]++
  }
- groups[g][code]++
 }
-func showEvidence(){
- fmt.Println("EXTENTS empty mapped relocated unsupported open_error query_error hole_or_invalid budget")
- fmt.Println("sensitive",allPrivate,"sensitive_unmarked",noMarkPrivate)
- fmt.Println("veto_sensitive",guardPrivate,"veto_sensitive_unmarked",guardUnmarked,"categories",groups)
- fmt.Println("controls_changed",differentBytes,"controls_equal",equalBytes)
+
+func inventory(a, b *apfs.SnapshotHandle, c candidate) {
+	if !sensitive(c) {
+		return
+	}
+	code := extent(a, b, c)
+	allPrivate[code]++
+	if c.why != 0 {
+		guardPrivate[code]++
+	}
+	if c.oldSID == 0 || c.signals&2 != 0 || repl.Contains(c.oldSID) {
+		return
+	}
+	noMarkPrivate[code]++
+ class:=0
+ if c.flags&0x40000000!=0 {class=1} else if c.flags&0x80!=0 {class=2} else if c.flags&0x20!=0 {class=3}
+ special[class][code]++
+	if c.why == 0 {
+		return
+	}
+	guardUnmarked[code]++
+	s := "/" + strings.ToLower(c.rel)
+	g := 4
+	switch {
+	case c.flags&(0x40000000|0x80) != 0:
+		g = 0
+	case strings.Contains(s, "/user data/"):
+		g = 1
+	case strings.Contains(s, "/cache") || strings.Contains(s, "backup"):
+		g = 2
+	case strings.Contains(s, "/accounts/") || strings.Contains(s, "/identityservices/"):
+		g = 3
+	}
+	groups[g][code]++
+}
+func showEvidence() {
+	fmt.Println("EXTENTS empty mapped relocated unsupported open_error query_error hole_or_invalid budget")
+	fmt.Println("sensitive", allPrivate, "sensitive_unmarked", noMarkPrivate)
+	fmt.Println("veto_sensitive", guardPrivate, "veto_sensitive_unmarked", guardUnmarked, "categories", groups)
+	fmt.Println("WINDOW",anchors,pending)
+ fmt.Println("FLAGS normal dataless vault compressed",special)
 }

@@ -2,18 +2,18 @@
 package main
 
 import (
-	"bytes"
+	
 	"context"
-	"crypto/hmac"
-	"crypto/sha256"
+	
+	
 	"fmt"
 	"github.com/restic/restic/internal/apfs"
- "github.com/restic/restic/internal/archiver"
-	"github.com/restic/restic/internal/fsevents"
+	"github.com/restic/restic/internal/archiver"
+	
 	"io"
 	"os"
 	"path/filepath"
-	"strconv"
+	
 	"strings"
 	"syscall"
 )
@@ -35,16 +35,16 @@ var sizes [5]int64
 var counts [5]int
 
 type candidate struct {
-	rel          string
-	id, parent   uint64
-	size         int64
-	flags        uint32
-	why, signals int
- oldSID,newSID uint64
- gen int
+	rel            string
+	id, parent     uint64
+	size           int64
+	flags          uint32
+	why, signals   int
+	oldSID, newSID uint64
+	gen            int
 }
 
-var key [32]byte
+
 
 func check(e error) {
 	if e != nil {
@@ -73,7 +73,13 @@ func hit(q string) bool {
 	}
 	return events[vol]
 }
-func maskID(id uint64) int {if repl.Contains(id){return 2};return 0}
+func oldHitSelected(id uint64)bool{return id!=0&&repl.Contains(id)}
+func maskID(id uint64) int {
+	if repl.Contains(id) {
+		return 2
+	}
+	return 0
+}
 func mask(id uint64, q string) int {
 	m := 0
 	if native != nil && native.Contains(id) {
@@ -125,20 +131,28 @@ func walk(a, b *apfs.SnapshotHandle, rel string, old, new bool, parent uint64) {
 		regular++
 		counts[0]++
 		sizes[0] += y.Size
-		reason, gen := 0,0
- var l,rid uint64
- ownerHit:=false
+		reason, gen := 0, 0
+		var l, rid uint64
+		ownerHit := false
 		if !diff && y.Nlink == 1 {
 			equal++
-			reason,l,rid,gen = apfs.AuditPair(left,right,path,y.Ino,a,b)
- frozenGen[gen]++
- if l==0 || rid==0 {missingOwners++}
- if l!=rid {split++}
- oldHit,newHit:=l!=0&&repl.Contains(l),rid!=0&&repl.Contains(rid)
- ownerHit=oldHit||newHit
- if !repl.Contains(y.Ino) {
-  if oldHit {reverseOnly++} else if newHit {futureOnly++}
- }
+			reason, l, rid, gen = apfs.AuditPair(left, right, path, y.Ino, a, b)
+			frozenGen[gen]++
+			if l == 0 || rid == 0 {
+				missingOwners++
+			}
+			if l != rid {
+				split++
+			}
+			oldHit, newHit := l != 0 && repl.Contains(l), rid != 0 && repl.Contains(rid)
+			ownerHit = oldHit || newHit
+			if !repl.Contains(y.Ino) {
+				if oldHit {
+					reverseOnly++
+				} else if newHit {
+					futureOnly++
+				}
+			}
 			reasons[reason]++
 			if reason != 0 {
 				if reason == 1 {
@@ -148,7 +162,7 @@ func walk(a, b *apfs.SnapshotHandle, rel string, old, new bool, parent uint64) {
 				quiet[mask(y.Ino, path)]++
 			}
 		}
-		n, r := native.Contains(y.Ino), repl.Contains(y.Ino)
+		n, r := false, repl.Contains(y.Ino)
 		if diff || reason != 0 || y.Nlink != 1 {
 			counts[1]++
 			sizes[1] += y.Size
@@ -161,14 +175,15 @@ func walk(a, b *apfs.SnapshotHandle, rel string, old, new bool, parent uint64) {
 			counts[3]++
 			sizes[3] += y.Size
 		}
-		if !diff && y.Nlink==1 {
-  inventory(a,b,candidate{rel,y.Ino,parent,y.Size,x.Flags|y.Flags,reason,maskID(y.Ino),l,rid,gen})
- }
- if !diff && y.Nlink == 1 && (reason != 0 || n || r || ownerHit) {
+		if !diff && y.Nlink == 1 {
+			c:=candidate{rel, y.Ino, parent, y.Size, x.Flags | y.Flags, reason, maskID(y.Ino), l, rid, gen}
+ if r || oldHitSelected(l) || sensitive(c) {intervals(a,b,c); inventory(a,b,c)}
+		}
+		if !diff && y.Nlink == 1 && (reason != 0 || n || r || ownerHit) {
 			if len(selected) >= 100000 {
 				panic("candidate budget")
 			}
-			selected = append(selected, candidate{rel, y.Ino, parent, y.Size, x.Flags | y.Flags, reason, mask(y.Ino, path),l,rid,gen})
+			selected = append(selected, candidate{rel, y.Ino, parent, y.Size, x.Flags | y.Flags, reason, mask(y.Ino, path), l, rid, gen})
 			counts[4]++
 			sizes[4] += y.Size
 		}
@@ -230,110 +245,12 @@ func sensitive(c candidate) bool {
 	return false
 }
 
-// Monterey rejects O_NOFOLLOW combined with O_NOFOLLOW_ANY (EINVAL).
-// O_NOFOLLOW_ANY alone covers the full path including the final component.
-func frozen(h *apfs.SnapshotHandle, c candidate) *os.File {
-	p := h.MountPoint + "/" + c.rel
-	fd, e := syscall.Open(p, syscall.O_RDONLY|syscall.O_CLOEXEC|syscall.O_NONBLOCK|0x20000000, 0)
-	if e != nil {
-		openErrors[fmt.Sprint(e)]++
-		return nil
-	}
-	var st syscall.Stat_t
-	if syscall.Fstat(fd, &st) != nil || uint64(st.Dev) != h.DeviceID() || st.Ino != c.id || st.Size != c.size || st.Mode&syscall.S_IFMT != syscall.S_IFREG || st.Nlink != 1 {
-		syscall.Close(fd)
-		return nil
-	}
-	return os.NewFile(uintptr(fd), "frozen")
-}
-
-var bufa, bufb [256 << 10]byte
-var openErrors = map[string]int{}
-var compared int64
-
-func compare(a, b *apfs.SnapshotHandle, c candidate) int {
-	if sensitive(c) {
-		return 2
-	}
-	f := frozen(a, c)
-	if f == nil {
-		return 3
-	}
-	defer f.Close()
-	g := frozen(b, c)
-	if g == nil {
-		return 3
-	}
-	defer g.Close()
-	result := 0
-	for left := c.size; left > 0; {
-		n := min(int64(len(bufa)), left)
-		if _, e := io.ReadFull(f, bufa[:n]); e != nil {
-			return 3
-		}
-		if _, e := io.ReadFull(g, bufb[:n]); e != nil {
-			return 3
-		}
-		if !bytes.Equal(bufa[:n], bufb[:n]) {
-			result = 1
-		}
-		compared += n
-		left -= n
-	}
-	for _, fd := range []*os.File{f, g} {
-		if n, e := fd.Read(bufa[:1]); n != 0 || e != io.EOF {
-			return 3
-		}
-	}
-	return result
-}
-
-type nameKey struct {
-	id   uint64
-	name string
-}
-
-func verify(a, b *apfs.SnapshotHandle) {
-	names := map[nameKey]bool{}
-	check(repl.VisitIndexedNames(func(id uint64, n string) error { names[nameKey{id, n}] = true; return nil }))
-	var stats [6][4]int
-	var coverage [4][8]int
-	var missing, unresolved, disagree, streamOnly int
-	for i, c := range selected {
-		if i%500 == 0 {
-			fmt.Println("checked", i, compared)
-		}
-		outcome := compare(a, b, c)
- if outcome==1 {differentBytes[extent(a,b,c)]++}
- if outcome==0 {equalBytes[extent(a,b,c)]++}
-		stats[c.why][outcome]++
-		coverage[outcome][c.signals]++
-		extra := 0
-		l,r:=c.oldSID,c.newSID
- if l!=0 && repl.Contains(l) {extra|=1}
- if names[nameKey{c.parent, filepath.Base(c.rel)}] || names[nameKey{c.id, ""}] {extra|=2}
- if r!=0 && repl.Contains(r) {extra|=4}
- if l!=0 && l==r {extra|=8}
- if plan[i] {extra|=16}
- if l==0 || r==0 {extra|=32;unresolved++}
- if r!=0 && repl.CheckIndexedStream(c.id,r)!=nil {disagree++}
- if l!=0 && plan[i]!=(c.signals&2!=0 || extra&1!=0) {panic("planner mismatch")}
- if outcome==1 {
-   if !plan[i] {missing++} else if c.signals&2==0 {streamOnly++}
- }
- mac := hmac.New(sha256.New, key[:])
-		fmt.Fprintf(mac, "%d/%s", c.id, c.rel)
-		fmt.Printf("ROW %x %d %d %d %d %d\n", mac.Sum(nil)[:16], c.why, c.signals, outcome, extra,c.gen)
-	}
-	showEvidence()
- fmt.Println("OPEN_ERRORS", openErrors)
-	fmt.Println("RESULT reasons", stats, "outcomes", coverage, "bytes_per_side", compared, "missing", missing, "extra_only", streamOnly, "unknown_owner", unresolved, "disagree", disagree)
-}
+// Metadata-only comparison. The last two legacy time arguments are unused.
 func main() {
 	if len(os.Args) != 7 || os.Geteuid() != 0 {
 		panic("usage: audit name uuid name uuid start stop")
 	}
-	_, e := io.ReadFull(os.Stdin, key[:])
+	_, e := io.ReadFull(os.Stdin, make([]byte,32))
 	check(e)
 	// Check the exact flag combination on a known regular file before doing
 	// any expensive volume work. No live source file is opened for this test.
@@ -355,26 +272,6 @@ func main() {
 			check(b.Cleanup())
 		}
 	}()
-	since, e := strconv.ParseUint(os.Args[5], 10, 64)
-	check(e)
-	stop, e := strconv.ParseUint(os.Args[6], 10, 64)
-	check(e)
-	phase("events", func() {
-		u, e := fsevents.GetVolumeUUID(vol)
-		check(e)
-		fsevents.LabStop = stop
-		f, e := fsevents.ReplayDataVolume(ctx, []string{vol}, since, u)
-		events = fsevents.LabWindow
-		fmt.Println("events", len(events), fsevents.LabRecords, "loss", fsevents.LabLoss, "failed", e != nil)
-		if f != nil {
-			fmt.Println("replay_to_present", len(f.DirtyPaths), f.HistoryDone, f.FullScanRequired, f.HistoryCompactions)
-		}
-	})
-	phase("native", func() {
-		native, e = apfs.CompareNative(ctx, a, b)
-		check(e)
-		fmt.Println("native", native.Count(), native.Added, native.Modified, native.Deleted)
-	})
 	phase("replication", func() {
 		repl, e = apfs.CompareReplication(apfs.WithIndexedReceipts(ctx), a, b)
 		if e != nil {
@@ -382,7 +279,7 @@ func main() {
 			check(e)
 		}
 		check(repl.VisitIndexedIDs(func(uint64) error { return nil }))
-		fmt.Println("replication", repl.Count(), repl.Bytes, repl.Payload, repl.Ranges, "common", apfs.AuditCommon(native, repl))
+		fmt.Println("replication", repl.Count(), repl.Bytes, repl.Payload, repl.Ranges)
 	})
 	phase("walk", func() {
 		walk(a, b, "", true, true, 0)
@@ -391,14 +288,17 @@ func main() {
 	})
 	check(a.ValidateSource(ctx))
 	check(b.ValidateSource(ctx))
-	fmt.Println("owner_scan",missingOwners,"unresolved",split,"sid_switches",reverseOnly,"reverse_only",futureOnly,"new_only","frozen_gen",frozenGen)
- phase("sample_plan",func(){
-  rows:=make([][2]uint64,len(selected))
-  for i,c:=range selected {rows[i]=[2]uint64{c.id,c.oldSID}}
-  plan,e=archiver.AuditPlan(ctx,repl,rows)
-  check(e)
- })
- phase("bytecheck", func() { verify(a, b) })
+	fmt.Println("owner_scan", missingOwners, "unresolved", split, "sid_switches", reverseOnly, "reverse_only", futureOnly, "new_only", "frozen_gen", frozenGen)
+	phase("sample_plan", func() {
+		rows := make([][2]uint64, len(selected))
+		for i, c := range selected {
+			rows[i] = [2]uint64{c.id, c.oldSID}
+		}
+		plan, e = archiver.AuditPlan(ctx, repl, rows)
+		check(e)
+	})
+	for i,c:=range selected {if plan[i]!=(c.signals&2!=0 || oldHitSelected(c.oldSID)){panic("plan mismatch")}}
+ showEvidence()
 	check(a.ValidateSource(ctx))
 	check(b.ValidateSource(ctx))
 	phase("cleanup", func() { check(b.Cleanup()); b = nil; check(a.Cleanup()); a = nil })
