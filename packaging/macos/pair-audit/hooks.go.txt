@@ -1,22 +1,41 @@
 package apfs
 
-func AuditGuard(frozen, live string, id uint64, h *SnapshotHandle) int {
- f,l:=sampleGeneration(frozen),sampleGeneration(live)
- s:=snapshotFile{deviceID:h.deviceID,archiveDeviceID:h.sourceDeviceID,frozen:f,live:l}
- if !s.VetoParentReuse(id){return 0}
- switch {
- case f.inode==0 || l.inode==0:return 1
- case f.device!=h.deviceID || l.device!=h.sourceDeviceID || l.inode!=id || f.inode!=id:return 2
- case l.generation==0:return 3
- case f.generation==0:return 4
- default:return 5
- }
+// Reuse the generation bundled with the same frozen owner lookup.
+func AuditPair(left, right, live string, id uint64, old,h *SnapshotHandle) (int,uint64,uint64,int) {
+ a,l:=sampleOwner(left)
+ b,r:=sampleOwner(right)
+ if a.inode!=id || a.device!=old.deviceID {l=0}
+ if b.inode!=id || b.device!=h.deviceID {r=0}
+ g:=0
+ if a.generation==0 {g|=1}
+ if b.generation==0 {g|=2}
+ if a.generation!=b.generation {g|=4}
+ return auditReason(b,sampleGeneration(live),id,h), l,r,g
 }
-func AuditOwner(path string, id uint64,h *SnapshotHandle)uint64{
- g,s:=sampleOwner(path)
- if g.inode!=id||g.device!=h.deviceID{return 0}
- return s
+func auditReason(f, l generationSample,id uint64,h *SnapshotHandle) int {
+	s := snapshotFile{deviceID: h.deviceID, archiveDeviceID: h.sourceDeviceID, frozen: f, live: l}
+	if !s.VetoParentReuse(id) {
+		return 0
+	}
+	switch {
+	case f.inode == 0 || l.inode == 0:
+		return 1
+	case f.device != h.deviceID || l.device != h.sourceDeviceID || l.inode != id || f.inode != id:
+		return 2
+	case l.generation == 0:
+		return 3
+	case f.generation == 0:
+		return 4
+	default:
+		return 5
+	}
 }
-func AuditCommon(n *NativeChanges,r *ReplicationChanges)int{
- c:=0;for _,id:=range r.ids{if n.Contains(id){c++}};return c
+func AuditCommon(n *NativeChanges, r *ReplicationChanges) int {
+	c := 0
+	for _, id := range r.ids {
+		if n.Contains(id) {
+			c++
+		}
+	}
+	return c
 }
