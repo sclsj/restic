@@ -51,8 +51,7 @@ class RestoreChecks(unittest.TestCase):
                 verifier["verify"](a, b)
 
     def test_empty_attribute_distinct_from_absent(self):
-        self.assertEqual(verifier["_lib"].setxattr(
-            os.fsencode(self.copy / "file"), b"com.example.empty", b"", 0, 0, 1), 0)
+        self.assertEqual(verifier["_lib"].setxattr(os.fsencode(self.copy / "file"), b"com.example.empty", b"", 0, 0, 1), 0)
         self.reset_times(self.copy)
         with self.assertRaisesRegex(AssertionError, "xattrs"):
             verifier["verify"](self.source, self.copy)

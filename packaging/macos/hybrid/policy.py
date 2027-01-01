@@ -98,5 +98,6 @@ def selected(root, path):
         return not (root / "tag/CACHEDIR.TAG").read_bytes().startswith(TAG)
     if name in ("tm", "other/keep"):
         from verify import _xattrs
+
         return TM not in _xattrs(path)
     return True

@@ -66,7 +66,7 @@ func prepareWithPolicy(ctx context.Context, tx *bolt.Tx, root string, parent *da
 		delta = replication
 	}
 	if policy != nil && policy.Hybrid != nil {
-		if delta != nil || !policy.TrackAliases {
+		if delta != nil || !policy.TrackAliases || policy.Hybrid.events == nil || policy.Hybrid.native == nil {
 			return nil, errors.New("conflicting or incomplete hybrid policy")
 		}
 		delta = policy.Hybrid
@@ -143,10 +143,14 @@ func prepareWithPolicy(ctx context.Context, tx *bolt.Tx, root string, parent *da
 	}
 	if policy != nil && policy.Hybrid != nil {
 		err = tx.Bucket(aliasesBucket).ForEach(func(k, v []byte) error {
-			if len(v) != 1 || v[0] != 1 { return errors.New("invalid hard-link watch") }
+			if len(v) != 1 || v[0] != 1 {
+				return errors.New("invalid hard-link watch")
+			}
 			return mark(string(k))
 		})
-		if err != nil { return nil, err }
+		if err != nil {
+			return nil, err
+		}
 	}
 	err = tx.Bucket(watchesBucket).ForEach(func(k, v []byte) error {
 		name := string(k)
@@ -314,7 +318,9 @@ func (p *indexedPass) observe(name string, fi *fs.ExtendedFileInfo, meta fs.File
 	}
 	p.files++
 	if p.policy != nil && p.policy.TrackAliases && fi.Links > 1 {
-		if err := p.put(aliasesBucket, []byte(name), []byte{1}); err != nil { return err }
+		if err := p.put(aliasesBucket, []byte(name), []byte{1}); err != nil {
+			return err
+		}
 	}
 	reader, ok := meta.(interface{ ReplicationStream(uint64) uint64 })
 	if !ok {

@@ -1,4 +1,5 @@
 """Four frozen endpoints for the 81 historical mutation cases and logical reads of transparently compressed files."""
+
 import ctypes
 import hashlib
 import os
@@ -12,18 +13,7 @@ _COVERAGE = "81180257dcda68b0c9b55e849a9a252b1700283f7b8ef5605411f98506769332"
 _IO = "9ab5b7806dbf552ab864671af113d371517dd9fd2cd1443623597a58bf8b68ee"
 _COMPRESSED = 0x20  # Darwin UF_COMPRESSED
 # Both historical jobs saw these specific changes with equal stat fields. Verify the effects independently, and report whether they were silent on this run.
-_WITNESSES = {
-    "AB": {
-        "data": {"fork-data-pair", "mmap-dual"},
-        "xattr": {"fork-data-pair", "fork-detached", "fork-regrow", "fork-shrink"},
-    },
-    "BC": {
-        "data": {"atomic-dirs", "fd-after-move", "fd-unlink", "hardlink-metadata", "link-to-replaced",
-                 "old-alias", "reparent", "symlink-old-target", "tree-clone"},
-        "xattr": {"fork-detached", "fork-regrow"},
-    },
-    "CD": {},
-}
+_WITNESSES = {"AB": {"data": {"fork-data-pair", "mmap-dual"}, "xattr": {"fork-data-pair", "fork-detached", "fork-regrow", "fork-shrink"}}, "BC": {"data": {"atomic-dirs", "fd-after-move", "fd-unlink", "hardlink-metadata", "link-to-replaced", "old-alias", "reparent", "symlink-old-target", "tree-clone"}, "xattr": {"fork-detached", "fork-regrow"}}, "CD": {}}
 
 
 def _checked(path, digest):
@@ -37,18 +27,17 @@ def _phases(path):
     """Keep the original syscall sequences and observation routine, leaving all snapshot ownership and verification with the driver."""
     s = _checked(path, _COVERAGE)
     for old, new in [
-        ('root=Path("src")', 'root=fixture_root'),
-        ('os.link(p,"external")', 'os.link(p,external)'),
-        ('Path("external").write_bytes', 'external.write_bytes'),
-        ('return pins[s["SnapshotUUID"]][1]/str(path.absolute()).lstrip("/")', 'return s/path.relative_to(root)'),
-        ('if phase in ("AB","BC"):assert counts["changed"]>=40,counts',
-         'if phase in ("AB","BC"):assert counts["changed"]>=40,counts\n    return dict(counts)'),
+        ('root=Path("src")', "root=fixture_root"),
+        ('os.link(p,"external")', "os.link(p,external)"),
+        ('Path("external").write_bytes', "external.write_bytes"),
+        ('return pins[s["SnapshotUUID"]][1]/str(path.absolute()).lstrip("/")', "return s/path.relative_to(root)"),
+        ('if phase in ("AB","BC"):assert counts["changed"]>=40,counts', 'if phase in ("AB","BC"):assert counts["changed"]>=40,counts\n    return dict(counts)'),
     ]:
         if s.count(old) != 1:
             raise ValueError(f"missing unique fixture anchor {old}")
         s = s.replace(old, new)
     blocks = []
-    for marker in ('a=snapshot()', 'b=snapshot()\nobserve(a,b,"AB")', 'c=snapshot()\nobserve(b,c,"BC")', 'd=snapshot()'):
+    for marker in ("a=snapshot()", 'b=snapshot()\nobserve(a,b,"AB")', 'c=snapshot()\nobserve(b,c,"BC")', "d=snapshot()"):
         if s.count(marker) != 1:
             raise ValueError(f"missing unique snapshot anchor {marker}")
         before, s = s.split(marker)
@@ -58,12 +47,9 @@ def _phases(path):
 
 def make(src):
     src = Path(src)
-    if not (__debug__ and sys.platform == "darwin" and os.geteuid() == 0
-            and os.getenv("GITHUB_ACTIONS") == "true" and os.getenv("RESTIC_EPHEMERAL_MAC") == "1"
-            and os.getenv("RUNNER_ENVIRONMENT") == "github-hosted"):
+    if not (__debug__ and sys.platform == "darwin" and os.geteuid() == 0 and os.getenv("GITHUB_ACTIONS") == "true" and os.getenv("RESTIC_EPHEMERAL_MAC") == "1" and os.getenv("RUNNER_ENVIRONMENT") == "github-hosted"):
         raise RuntimeError("requires a disposable GitHub-hosted Mac")
-    if (not src.is_absolute() or src.name != "src" or src.parent.resolve(strict=True) != src.parent
-            or src.parent.parent != Path("/private/tmp") or os.path.lexists(src)):
+    if not src.is_absolute() or src.name != "src" or src.parent.resolve(strict=True) != src.parent or src.parent.parent != Path("/private/tmp") or os.path.lexists(src):
         raise ValueError(f"expected an absent synthetic src inside a new /private/tmp job directory, got {src}")
     lab = Path(__file__).resolve().parents[3] / "overnight/packaging/macos/replication"
     runner = Path(os.environ["RUNNER_TEMP"]).resolve(strict=True)
@@ -89,9 +75,7 @@ class _Extended:
         self.outside = src.parent / "extended-outside"
         self.phases = phases
         self.current = -1
-        self.scope = dict(ctypes=ctypes, hashlib=hashlib, libc=ctypes.CDLL(None, use_errno=True),
-                          os=os, Path=Path, subprocess=subprocess, fixture_root=src,
-                          external=self.outside / "external", runner=runner)
+        self.scope = dict(ctypes=ctypes, hashlib=hashlib, libc=ctypes.CDLL(None, use_errno=True), os=os, Path=Path, subprocess=subprocess, fixture_root=src, external=self.outside / "external", runner=runner)
 
     def seed(self):
         if self.current != -1:
@@ -114,8 +98,7 @@ class _Extended:
                 subprocess.run(["/usr/bin/ditto", "--hfsCompression", plain, dest], check=True)
                 assert dest.read_bytes() == payload
             os.link(folder / f"change-{kind}", folder / f"alias-{kind}")
-            self.scope["check"](self.scope["libc"].clonefile(
-                os.fsencode(folder / f"expand-{kind}"), os.fsencode(folder / f"clone-{kind}"), 0))
+            self.scope["check"](self.scope["libc"].clonefile(os.fsencode(folder / f"expand-{kind}"), os.fsencode(folder / f"clone-{kind}"), 0))
 
     def _change_compressed(self, step):
         # UF_COMPRESSED is a storage flag that restic explicitly refuses to synthesize. Expand all selected A files by B so each incremental can undergo strict metadata restore verification.
@@ -181,8 +164,7 @@ class _Extended:
                     assert any(left[p][i] != right[p][i] for p in shared), (label, name, field)
             if any(left[p][:2] != right[p][:2] and left[p][2] == right[p][2] for p in shared):
                 silent.append(name)
-        print("HISTORICAL_EFFECTS", label, "verified", len(names), "still_silent", len(silent),
-              "now_visible", sorted(names.difference(silent)), flush=True)
+        print("HISTORICAL_EFFECTS", label, "verified", len(names), "still_silent", len(silent), "now_visible", sorted(names.difference(silent)), flush=True)
 
     def validate(self, step, old, new):
         """Compare the real frozen sources independently after the caller has run its selectors."""
@@ -193,15 +175,14 @@ class _Extended:
             if not path.is_absolute() or path.name != "src" or not os.statvfs(path).f_flag & os.ST_RDONLY:
                 raise ValueError(f"expected a frozen src directory, got {path}")
         assert old != new and not old.samefile(new)
-        label = "ABCD"[step - 1:step + 1]
+        label = "ABCD"[step - 1 : step + 1]
         counts = self.scope["observe"](old, new, label)
         assert sum(counts.get(k, 0) for k in ("changed", "same", "unsupported")) == 81
         assert self.scope["skips"] <= {"fork-punch"}, self.scope["skips"]
         self._check_witnesses(old, new, label)
         before = self._check_compressed(old, step - 1)
         after = self._check_compressed(new, step)
-        print("EXTENDED_WITNESSES", label, "historical=81", "logical_paths=15",
-              "compressed_before", before, "compressed_after", after, "unsupported", sorted(self.scope["skips"]), flush=True)
+        print("EXTENDED_WITNESSES", label, "historical=81", "logical_paths=15", "compressed_before", before, "compressed_after", after, "unsupported", sorted(self.scope["skips"]), flush=True)
         return counts
 
     def close(self):

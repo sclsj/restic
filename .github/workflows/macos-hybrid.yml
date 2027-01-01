@@ -49,7 +49,7 @@ jobs:
         run: |
           set -euo pipefail
           bash packaging/macos/hybrid/run.sh 2>&1 | tee "$RUNNER_TEMP/bench.log"
-          grep -q '^BENCH {"event": "COMPLETE"' "$RUNNER_TEMP/bench.log"
+          python3 packaging/macos/hybrid/report.py 0 < "$RUNNER_TEMP/bench.log" > "$RUNNER_TEMP/report/receipts.jsonl"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -58,7 +58,7 @@ jobs:
             ${{ runner.temp }}/bench.log
             ${{ runner.temp }}/report/
   profiles:
-    if: github.repository == 'sclsj/restic' && contains(github.event.head_commit.message, '[scale')
+    if: github.repository == 'sclsj/restic' && contains(github.event.head_commit.message, '[scale]')
     runs-on: macos-26
     strategy:
       fail-fast: false

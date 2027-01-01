@@ -34,8 +34,7 @@ def _xattrs(path):
             raise ValueError(f"xattr changed while verifying {path}")
         return buf.raw[:size]
 
-    return {name: read(_lib.getxattr, name)
-            for name in read(_lib.listxattr).split(b"\0") if name}
+    return {name: read(_lib.getxattr, name) for name in read(_lib.listxattr).split(b"\0") if name}
 
 
 def _next_data(file, offset, size):
@@ -57,8 +56,7 @@ def _equal_bytes(a, b, sa, sb):
     with a.open("rb", buffering=0) as left, b.open("rb", buffering=0) as right:
         offset = 0
         while offset < size:
-            # A hole may be materialized as zeros on restore. Skip only ranges
-            # both files report as holes, using positional I/O after lseek.
+            # A hole may be materialized as zeros on restore. Skip only ranges both files report as holes, using positional I/O after lseek.
             if sparse:
                 offset = min(_next_data(left, offset, size), _next_data(right, offset, size))
                 if offset == size:
@@ -104,15 +102,13 @@ def verify(source, restored, selected=None):
             if selected is not None:
                 names = {name for name in names if selected(source, a / name)}
             if names != got:
-                raise AssertionError((rel, "missing", sorted(names - got)[:8],
-                                      "extra", sorted(got - names)[:8]))
+                raise AssertionError((rel, "missing", sorted(names - got)[:8], "extra", sorted(got - names)[:8]))
             return 1 + sum(compare(a / name, b / name) for name in sorted(names))
         if stat.S_ISLNK(sa.st_mode):
             if os.readlink(a) != os.readlink(b):
                 raise AssertionError((rel, "symlink target"))
         elif stat.S_ISREG(sa.st_mode):
-            # Only links within the selection must be recreated. A source
-            # inode can also have aliases outside the synthetic backup tree.
+            # Only links within the selection must be recreated. A source inode can also have aliases outside the synthetic backup tree.
             i, j = (sa.st_dev, sa.st_ino), (sb.st_dev, sb.st_ino)
             if sa.st_nlink > 1 or sb.st_nlink > 1:
                 if links.setdefault(i, j) != j or reverse.setdefault(j, i) != i:
@@ -129,15 +125,10 @@ def verify(source, restored, selected=None):
 def _witnesses():
     # Historical Time Machine names pinned by replication/verify.py.
     def mapped(kinds):
-        return {f"map-{age}-{fd}-{kind}-{off}/data"
-                for age in ("fresh", "hot") for fd in ("detached", "fd")
-                for kind in kinds for off in (0, 32769)}
+        return {f"map-{age}-{fd}-{kind}-{off}/data" for age in ("fresh", "hot") for fd in ("detached", "fd") for kind in kinds for off in (0, 32769)}
 
     silent = mapped(("active", "reader", "readonly")) | {"control-gap/data", "sqlite/db-shm"}
-    names = silent | mapped(("async", "sync", "unmap")) | {
-        "name-atomic/data", "name-swap/data", "name-swap/peer", "random-195/data",
-        "random-224/data", "sqlite/db-wal",
-    }
+    names = silent | mapped(("async", "sync", "unmap")) | {"name-atomic/data", "name-swap/data", "name-swap/peer", "random-195/data", "random-224/data", "sqlite/db-wal"}
     names.update(f"flush-{n}-held/data" for n in ("append", "pwrite", "write", "writev"))
     names.update(f"restored-mtime-{n}/data" for n in ("dup", "pwrite", "stdio", "sync", "write", "writev"))
     names.update(f"sparse-punch-{n}/data" for n in ("0-4096", "0-65536", "16384-16384", "32768-32768", "4096-4096"))
@@ -161,15 +152,13 @@ def check_witnesses(old, new):
             for field in ("st_ino", "st_size", "st_mtime_ns", "st_ctime_ns"):
                 if getattr(sa, field) != getattr(sb, field):
                     raise AssertionError((name, "expected silent mutation", field))
-    # Never open a snapshot's SQLite DB in place. Let SQLite rebuild SHM
-    # from the committed WAL in a private copy, independent of SHM bytes.
+    # Never open a snapshot's SQLite DB in place. Let SQLite rebuild SHM from the committed WAL in a private copy, independent of SHM bytes.
     with tempfile.TemporaryDirectory() as tmp:
         for name in ("db", "db-wal"):
             shutil.copyfile(new / "sqlite" / name, Path(tmp) / name)
         db = sqlite3.connect(Path(tmp) / "db")
         try:
-            if db.execute("pragma integrity_check").fetchall() != [("ok",)] or \
-                    db.execute("select k from t").fetchall() != [(71,)]:
+            if db.execute("pragma integrity_check").fetchall() != [("ok",)] or db.execute("select k from t").fetchall() != [(71,)]:
                 raise AssertionError("missing or damaged committed SQLite transaction")
         finally:
             db.close()

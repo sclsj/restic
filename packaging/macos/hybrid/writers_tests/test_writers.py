@@ -1,4 +1,5 @@
 """Portable contract tests. Never load the native sampler on a developer Mac."""
+
 import errno
 from pathlib import Path
 import sys

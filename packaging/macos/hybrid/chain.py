@@ -36,16 +36,16 @@ def run(d):
             b = d.capture()
             after, t2 = d.sample(fixture)
             frozen = d.pin(b)
-            d.emit("SAMPLED", step=step, seconds=t1+t2, before=len(before), after=len(after))
-            (d.state/"evidence.json").write_text(json.dumps(dict(Old=a[1], New=b[1], Root=str(d.src), Cursor=cursor, Volume=uuid, Before=before, After=after)))
+            d.emit("SAMPLED", step=step, seconds=t1 + t2, before=len(before), after=len(after))
+            (d.state / "evidence.json").write_text(json.dumps(dict(Old=a[1], New=b[1], Root=str(d.src), Cursor=cursor, Volume=uuid, Before=before, After=after)))
             probes = {}
-            for mode in (("hybrid","indexed","forced") if step % 2 else ("indexed","hybrid","forced")):
-                (d.state/mode).rename(d.working)
+            for mode in ("hybrid", "indexed", "forced") if step % 2 else ("indexed", "hybrid", "forced"):
+                (d.state / mode).rename(d.working)
                 row, probes[mode] = d.backup(mode, b, last[mode])
                 d.verify(mode, row, frozen, None)
                 last[mode] = row
-                d.working.rename(d.state/mode)
-                (d.report/(mode+".log")).rename(d.report/f"{step}-{mode}.log")
+                d.working.rename(d.state / mode)
+                (d.report / (mode + ".log")).rename(d.report / f"{step}-{mode}.log")
             counts = fixture.validate(step, previous, frozen)
             assert len({r["tree"] for r in last.values()}) == 1
             d.check_probes(probes)

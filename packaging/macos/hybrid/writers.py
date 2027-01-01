@@ -1,8 +1,6 @@
 """Sample only the fixture process and its declared children on a disposable Mac.
 
-Call cursor(src) before the seed, and sample(pids, src) on both sides of each
-snapshot. Take the union of the observations. A process or mapping can appear
-and disappear between samples. An empty result never certifies clean bytes.
+Call cursor(src) before the seed, and sample(pids, src) on both sides of each snapshot. Take the union of the observations. A process or mapping can appear and disappear between samples. An empty result never certifies clean bytes.
 """
 
 import ctypes as c
@@ -16,15 +14,12 @@ import time
 
 @functools.cache
 def _probe():
-    if (os.environ.get("GITHUB_ACTIONS") != "true" or
-            os.environ.get("RUNNER_ENVIRONMENT") != "github-hosted"):
+    if os.environ.get("GITHUB_ACTIONS") != "true" or os.environ.get("RUNNER_ENVIRONMENT") != "github-hosted":
         raise RuntimeError("writer probe requires a disposable hosted fixture")
     probe = c.CDLL(str(Path(os.environ["RUNNER_TEMP"]) / "writers.dylib"))
     probe.fixture_start.argtypes = [c.c_int]
     probe.fixture_start.restype = c.c_uint64
-    probe.fixture_objects.argtypes = [
-        c.c_int, c.c_uint64, c.c_uint32, c.POINTER(c.c_uint64), c.c_int,
-    ]
+    probe.fixture_objects.argtypes = [c.c_int, c.c_uint64, c.c_uint32, c.POINTER(c.c_uint64), c.c_int]
     probe.fixture_objects.restype = c.c_int
     probe.fixture_anchor.argtypes = [c.c_int32, c.c_char_p]
     probe.fixture_anchor.restype = c.c_uint64
@@ -83,9 +78,7 @@ def cursor(root):
     if not src.is_dir() or not dev or src.parent == src or src.parent.stat().st_dev != dev:
         raise ValueError("require a synthetic directory with a same-device sibling")
     uuid = _uuid(probe, dev)
-    # Separate setup from later edits. This is outside the archive and never
-    # part of the measurement. Keep padding in the disposable VM so deleting
-    # it does not flood the replay window. Do not pad using source files.
+    # Separate setup from later edits. This is outside the archive and never part of the measurement. Keep padding in the disposable VM so deleting it does not flood the replay window. Do not pad using source files.
     noise = Path(tempfile.mkdtemp(prefix="hybrid-events-", dir=src.parent))
     marker = probe.fixture_anchor(dev, os.fsencode(noise / secrets.token_hex(16)))
     if not 1 < marker < 2**64 - 1:

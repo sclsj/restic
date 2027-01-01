@@ -56,9 +56,7 @@ static int descriptors(int pid, struct objects *out) {
 }
 
 static int mappings(int pid, struct objects *out) {
-    // Walk all regions. The private file-only query (22) can report EINVAL
-    // before the end of the map. Even with the ordinary iterator, check the
-    // terminal address against a separate region lookup without vnode paths.
+    // Walk all regions. The private file-only query (22) can report EINVAL before the end of the map. Even with the ordinary iterator, check the terminal address against a separate region lookup without vnode paths.
     uint64_t address = 0;
     for (int i = 0; i < 65536; i++) {
         struct proc_regionwithpathinfo region = {0};
@@ -76,8 +74,7 @@ static int mappings(int pid, struct objects *out) {
         uint64_t next = r->pri_address + r->pri_size;
         if (next <= address || next <= r->pri_address) return -EOVERFLOW;
         address = next;
-        // A writer may have unmapped, leaving only a read-only alias, or
-        // used mprotect. Do not filter on current or maximum permissions.
+        // A writer may have unmapped, leaving only a read-only alias, or used mprotect. Do not filter on current or maximum permissions.
         int err = collect(out, &region.prp_vip.vip_vi.vi_stat);
         if (err) return err;
     }
@@ -133,8 +130,7 @@ static void observe(ConstFSEventStreamRef stream, void *ctx, size_t count, void 
 
 static void barrier(void *ctx) { (void)ctx; }
 
-// The random, exclusive marker is a sibling of the archive selection.
-// Use an observed device event to separate fixture creation from mutations.
+// The random, exclusive marker is a sibling of the archive selection. Use an observed device event to separate fixture creation from mutations.
 uint64_t fixture_anchor(dev_t device, const char *path) {
     const char *name = strrchr(path, '/');
     if (!name || !name[1]) return 0;

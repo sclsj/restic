@@ -23,9 +23,9 @@ class Rolling:
         raw = (folder.parent / "replication/rolling.py").read_bytes()
         assert hashlib.sha256(raw).hexdigest() == "5cb02cbdeeb14f092db8ce395ce79caba6d19a884728f3c1813142e469d905e8"
         source = raw.decode()
-        self.setup = source[source.index('root = Path("src")'):source.index('prev = snapshot()')].replace('root = Path("src")', 'root = src')
-        self.setup += source[source.index("def detached("):source.index("def frozen(")]
-        self.advance = textwrap.dedent(source[source.index("    cycle, stage = divmod"):source.index("    point = snapshot()")])
+        self.setup = source[source.index('root = Path("src")') : source.index("prev = snapshot()")].replace('root = Path("src")', "root = src")
+        self.setup += source[source.index("def detached(") : source.index("def frozen(")]
+        self.advance = textwrap.dedent(source[source.index("    cycle, stage = divmod") : source.index("    point = snapshot()")])
         libc = ctypes.CDLL(None, use_errno=True)
         self.ns = dict(src=src, Path=Path, os=os, ctypes=ctypes, libc=libc, mmap=mmap, sqlite3=sqlite3)
         self.swaps = dict(root=src, source=src.parent, c=ctypes, os=os, lib=libc)
@@ -58,7 +58,7 @@ class Rolling:
         if step <= 3:
             offset, word = self.words[step - 1]
             for i, region in enumerate(self.stress.split):
-                region[offset:offset+4] = word
+                region[offset : offset + 4] = word
                 if i % 4 >= 2:
                     region.flush()
         if step == 4:
@@ -78,7 +78,7 @@ class Rolling:
             data = p.read_bytes()
             assert len(data) == 49152
             for index, (off, word) in enumerate(self.words):
-                assert data[off:off+4] == (word if step > index else b"AAAA")
+                assert data[off : off + 4] == (word if step > index else b"AAAA")
             assert p.samefile(new / "split/twins" / str(i)) == (step < 2 or i % 3 != 0)
             before = old / ("split/mappings/" + str(i) if step == 2 else name)
             if step <= 3:

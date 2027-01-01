@@ -80,6 +80,19 @@ func TestHybridAliasAndEventUnion(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	for _, invalid := range []struct {
+		policy      IndexedPolicy
+		replication *apfs.ReplicationChanges
+	}{
+		{IndexedPolicy{Static: policy.Static, Hybrid: policy.Hybrid}, nil},
+		{IndexedPolicy{Static: policy.Static, TrackAliases: true, Hybrid: &HybridChanges{}}, nil},
+		{policy, &apfs.ReplicationChanges{}},
+	} {
+		if session, err := PrepareIndexedSession(t.Context(), db, root, opts, invalid.replication, invalid.policy); err == nil {
+			session.Close()
+			t.Fatal("accepted conflicting or incomplete policy")
+		}
+	}
 	next, err := PrepareIndexedSession(t.Context(), db, root, opts, nil, policy)
 	if err != nil {
 		t.Fatal(err)

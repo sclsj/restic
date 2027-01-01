@@ -1,8 +1,8 @@
 """Synchronous synthetic writers for the two-endpoint hosted hybrid experiment.
 
-Only the caller creates snapshots or samples this process. No expected paths,
-inode sets, or oracle results are sent to the planner.
+Only the caller creates snapshots or samples this process. No expected paths, inode sets, or oracle results are sent to the planner.
 """
+
 import ctypes as c
 import fcntl
 import hashlib
@@ -18,9 +18,7 @@ from contextlib import ExitStack
 
 def make(kind, src, fixtures):
     src = Path(src)
-    if not (__debug__ and sys.platform == "darwin" and os.geteuid() == 0
-            and os.getenv("GITHUB_ACTIONS") == "true"
-            and os.getenv("RESTIC_EPHEMERAL_MAC") == "1"):
+    if not (__debug__ and sys.platform == "darwin" and os.geteuid() == 0 and os.getenv("GITHUB_ACTIONS") == "true" and os.getenv("RESTIC_EPHEMERAL_MAC") == "1"):
         raise RuntimeError("requires the disposable hosted macOS fixture")
     if src.name != "src" or not src.resolve().is_relative_to("/private/tmp") or os.path.lexists(src):
         raise ValueError(f"need a fresh synthetic src under /private/tmp, got {src}")
@@ -32,34 +30,41 @@ def make(kind, src, fixtures):
 
 
 def _mutation_steps(src, fixture):
-    # Retain the original 7c7a0a6a workload verbatim through its SQL commit.
-    # Replace the four synchronization points *in memory*. Remove the old
-    # probe and path-enumeration code entirely, including OBSERVED_PATHS.
+    # Retain the original 7c7a0a6a workload verbatim through its SQL commit. Replace the four synchronization points *in memory*. Remove the old probe and path-enumeration code entirely, including OBSERVED_PATHS.
     raw = fixture.read_bytes()
     if hashlib.sha256(raw).hexdigest() != "a47426af9bea7850ec6616089c08ed55f0aba9aa34f8401eaa5fb4f32f076550":
         raise ValueError("unexpected mutation fixture; expected 7c7a0a6a")
     original = raw.decode()
-    before = original[:original.index("    def sample():")]
+    before = original[: original.index("    def sample():")]
     before = before.replace("def run(scenario,snapshot,pair,probe,out):", "def run(scenario,src):")
     before = before.replace('    src=Path("src")\n', "")
-    changes = original[original.index("    results={}"):original.index("    ids=sample()")]
-    gap = original[original.index('    with (src/"control-gap"'):original.index("    b=snapshot()")]
-    # Being suspended at a yield keeps all live mappings, descriptors and the
-    # SQLite session in this PID, including across both external samples.
+    changes = original[original.index("    results={}") : original.index("    ids=sample()")]
+    gap = original[original.index('    with (src/"control-gap"') : original.index("    b=snapshot()")]
+    # Being suspended at a yield keeps all live mappings, descriptors and the SQLite session in this PID, including across both external samples.
     prefix, work = before.split("    readers=[]\n")
-    work += '    yield "seed"\n' + changes + '''
+    work += (
+        '    yield "seed"\n'
+        + changes
+        + """
     applied = list(results.values()).count("applied")
     print("MUTATIONS mutation-fuzz-9127 applied", applied, "attempted", len(results), flush=True)
     assert len(results) == 723 and applied >= 722, results
     yield "change"
-''' + gap + '''
+"""
+        + gap
+        + """
     try:
         yield "gap_start"
     finally:
         gap.close()
     yield "gap_end"
-'''
-    body = prefix + "    readers=[]\n    db=None\n    try:\n" + textwrap.indent(work, "    ") + """
+"""
+    )
+    body = (
+        prefix
+        + "    readers=[]\n    db=None\n    try:\n"
+        + textwrap.indent(work, "    ")
+        + """
     finally:
         for m in list(mappings.values()) + readers:
             m.close()
@@ -68,6 +73,7 @@ def _mutation_steps(src, fixture):
         if db is not None:
             db.close()
 """
+    )
     namespace = {}
     exec(compile(body, str(fixture), "exec"), namespace)
     return namespace["run"]("mutation-fuzz-9127", src)
@@ -135,10 +141,9 @@ def _mapping(path):
 class _Stress:
     """Adapt indexed/pressure.py and v3/prepare.py to a single pair of pins.
 
-    Independent cohorts cover both pressure transitions. The second cohort
-    starts A with the first edits already applied. This exercises the second
-    edit shape without claiming a three-snapshot chain.
+    Independent cohorts cover both pressure transitions. The second cohort starts A with the first edits already applied. This exercises the second edit shape without claiming a three-snapshot chain.
     """
+
     def __init__(self, src):
         self.src = src
         self.outside = src.parent / "hybrid-outside"
@@ -275,8 +280,7 @@ class _Stress:
             self.split.append(region)
 
     def _seed_streams(self):
-        # The original replication/split.py and edges.py counterexamples.
-        # These mappings are first created *after* A, unlike the pressure set.
+        # The original replication/split.py and edges.py counterexamples. These mappings are first created *after* A, unlike the pressure set.
         root = self.src / "streams"
         root.mkdir()
         self.targets = []
@@ -325,14 +329,12 @@ class _Stress:
         for item in (self.swap, self.orphan):
             item[111] ^= 11
             item.flush()
-        # Remove a Time Machine exclusion across freezes. The include-all
-        # comparison also checks that the old xattr is actually absent on B.
+        # Remove a Time Machine exclusion across freezes. The independent restore check verifies that the old xattr is absent on B.
         (root / "excluded").write_bytes(b"formerly tagged")
         (root / "hidden-tree").mkdir()
         (root / "hidden-tree" / "child").write_bytes(b"read after exclusion removed")
         for marker in (root / "excluded", root / "hidden-tree"):
-            _call("setxattr", os.fsencode(marker), b"com.apple.metadata:com_apple_backup_excludeItem",
-                  b"excluded", c.c_size_t(8), 0, 0)
+            _call("setxattr", os.fsencode(marker), b"com.apple.metadata:com_apple_backup_excludeItem", b"excluded", c.c_size_t(8), 0, 0)
         for folder in (root / "outgoing", self.outside / "incoming"):
             folder.mkdir()
             (folder / "same").write_bytes(folder.name.encode())
@@ -346,8 +348,7 @@ class _Stress:
         for edge in (1, 2):
             self._pressure(edge, edge)
         root = self.src / "split"
-        # Keep a completely stationary group as well as the aliases whose
-        # sibling path is replaced. Moving the entire set would mask misses.
+        # Keep a completely stationary group as well as the aliases whose sibling path is replaced. Moving the entire set would mask misses.
         for i, region in enumerate(self.split):
             if i % 3 == 0:
                 peer = root / "twins" / str(i)
@@ -410,8 +411,8 @@ class _Stress:
                     assert x.read_bytes() != y.read_bytes(), (edge, p)
             assert (old / "link-out").read_bytes() != (new / "link-out").read_bytes()
             for i, off in enumerate(_HOLES):
-                before = (old / f"sparse-{i}").read_bytes()[off:off + 4096]
-                after = (new / f"sparse-{i}").read_bytes()[off:off + 4096]
+                before = (old / f"sparse-{i}").read_bytes()[off : off + 4096]
+                after = (new / f"sparse-{i}").read_bytes()[off : off + 4096]
                 assert before != after and (after if edge == 1 else before) == bytes(4096)
         for i in range(48):
             name = Path("split") / "mappings" / str(i)
@@ -430,11 +431,8 @@ class _Stress:
         expected = bytearray(_fork(old).read_bytes())
         expected[45057] ^= 255
         assert expected == _fork(new).read_bytes()
-        print("STREAM_WITNESSES mapped=5 forks=65 changed_fork_bytes=1 stat_equal=",
-              all(getattr(old.stat(), k) == getattr(new.stat(), k)
-                  for k in ("st_ino", "st_size", "st_mtime_ns", "st_ctime_ns")), flush=True)
+        print("STREAM_WITNESSES mapped=5 forks=65 changed_fork_bytes=1 stat_equal=", all(getattr(old.stat(), k) == getattr(new.stat(), k) for k in ("st_ino", "st_size", "st_mtime_ns", "st_ctime_ns")), flush=True)
         assert (b / "boundary/two/data").read_bytes()[4095:4097] == b"AB"
         for p in (b / "boundary/gap", _fork(b / "boundary/gap-fork")):
             assert p.read_bytes()[17001:17004] == b"gap", p
-        print("STRESS_WITNESSES pressure_edges=2 data=24 forks=24 outside=2 split=48 "
-              "replaced=16 shrink_or_refill=48 sparse=12 gap=2", flush=True)
+        print("STRESS_WITNESSES pressure_edges=2 data=24 forks=24 outside=2 split=48 " "replaced=16 shrink_or_refill=48 sparse=12 gap=2", flush=True)

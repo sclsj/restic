@@ -79,10 +79,18 @@ func (p *indexedPass) checkIndexedPlan(ctx context.Context) error {
 		return errors.New("indexed postings changed during planning")
 	}
 	if p.policy != nil && p.policy.Hybrid != nil {
-		if err := p.tx.Bucket(aliasesBucket).ForEach(func(k, v []byte) error {
-			if !p.marked[string(k)] { return errors.New("uncovered hybrid hard link") }
+		aliases := p.tx.Bucket(aliasesBucket)
+		if aliases == nil {
+			return errors.New("missing hybrid hard-link index")
+		}
+		if err := aliases.ForEach(func(k, v []byte) error {
+			if len(v) != 1 || v[0] != 1 || !p.marked[string(k)] {
+				return errors.New("uncovered hybrid hard link")
+			}
 			return ctx.Err()
-		}); err != nil { return err }
+		}); err != nil {
+			return err
+		}
 	}
 	seen := 0
 	if err := watches.ForEach(func(k, v []byte) error {
