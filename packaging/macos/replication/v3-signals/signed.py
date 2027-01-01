@@ -90,7 +90,7 @@ def backup(repo,pin=None):
             if line.startswith("indexed ") or "fsevents [" in line or "may have stale" in line:
                 print(line)
     ident=re.search(r"snapshot ([a-f0-9]+) saved",log)[1]
-    row,=[r for r in json.loads(cmd(repo,"snapshots","--json")) if r["id"].startswith(ident)]
+    row,=[r for r in json.loads(cmd("history","snapshots","--json")) if r["id"].startswith(ident)]
     assert row["paths"]==[str(vol)]
     print("PUBLISHED",repo,mode,row["id"],row["tree"],pin[1],"elapsed",round(elapsed,3))
     return row,mode,pin
