@@ -1,0 +1,175 @@
+// Read-only Darwin diagnostics. No archive, raw payload, path or content hash output.
+package main
+import (
+ "bytes"
+ "context"
+ "crypto/hmac"
+ "crypto/sha256"
+ "fmt"
+ "io"
+ "os"
+ "path/filepath"
+ "strconv"
+ "strings"
+ "syscall"
+ "github.com/restic/restic/internal/apfs"
+ "github.com/restic/restic/internal/fsevents"
+)
+const vol=apfs.DefaultDataVolume
+var ctx=context.Background()
+var native *apfs.NativeChanges
+var repl *apfs.ReplicationChanges
+var events=map[string]bool{}
+var seen, skipped, denied, changed, regular, equal, veto, unknown, added, removed int
+var matrix, quiet [8]int
+var reasons [6]int
+var selected []candidate
+var sizes [5]int64
+var counts [5]int
+type candidate struct{rel string; id, parent uint64;size int64; flags uint32;why,signals int}
+var key [32]byte
+func check(e error){if e!=nil{panic("diagnostic failed")}}
+func skip(s string)bool{
+ s=strings.ToLower(s)
+ switch s {case "volumes","home","private/var/vm","private/var/run","private/var/tmp","private/tmp","private/var/folders","private/var/db/dslocal","private/var/keychains","private/etc","private/var/root",".fseventsd",".spotlight-v100",".documentrevisions-v100":return true}
+ name:=filepath.Base(s)
+ for _,n:=range []string{"box","onedrive","cloudstorage","cloud docs","mobile documents","keychain","cache","backup","restic","password","credential","cookies","login data","local storage","session storage",".ssh",".aws",".gnupg",".config",".cache",".local",".codex",".gemini",".git-credentials",".netrc",".docker",".kube",".npmrc"}{if strings.HasPrefix(name,n){return true}}
+ return false
+}
+func hit(q string)bool{
+ for ;q!=vol&&q!="/";q=filepath.Dir(q){if events[q]{return true}}
+ return events[vol]
+}
+func mask(id uint64,q string)int{
+ m:=0;if native!=nil&&native.Contains(id){m|=1};if repl!=nil&&repl.Contains(id){m|=2};if hit(q){m|=4};return m
+}
+func walk(a,b *apfs.SnapshotHandle,rel string,old,new bool,parent uint64){
+ var x,y syscall.Stat_t
+ if rel!=""&&skip(rel){skipped++;return}
+ left,right:=a.MountPoint+"/"+rel,b.MountPoint+"/"+rel
+ if old&&(syscall.Lstat(left,&x)!=nil||uint64(x.Dev)!=a.DeviceID())||new&&(syscall.Lstat(right,&y)!=nil||uint64(y.Dev)!=b.DeviceID()){denied++;return}
+ seen++;if seen%1000000==0{fmt.Println("progress",seen,"veto",veto)}
+ path:=vol+"/"+rel
+ diff:=!old||!new||x.Ino!=y.Ino||x.Mode!=y.Mode||x.Nlink!=y.Nlink||x.Size!=y.Size||x.Mtimespec!=y.Mtimespec||x.Ctimespec!=y.Ctimespec||x.Birthtimespec!=y.Birthtimespec||x.Uid!=y.Uid||x.Gid!=y.Gid||x.Flags!=y.Flags
+ if !old{added++};if !new{removed++}
+ if diff{changed++;m:=0;if old{m|=mask(x.Ino,path)};if new{m|=mask(y.Ino,path)};matrix[m]++}
+ if new&&y.Mode&syscall.S_IFMT==syscall.S_IFREG{
+ regular++
+ counts[0]++;sizes[0]+=y.Size
+ reason:=0
+ if !diff&&y.Nlink==1{
+ equal++;reason=apfs.AuditGuard(right,path,y.Ino,b);reasons[reason]++
+ if reason!=0{if reason==1{unknown++};veto++;quiet[mask(y.Ino,path)]++}
+ }
+ n,r:=native.Contains(y.Ino),repl.Contains(y.Ino)
+ if diff||reason!=0||y.Nlink!=1{counts[1]++;sizes[1]+=y.Size}
+ if diff||reason!=0||n||y.Nlink!=1{counts[2]++;sizes[2]+=y.Size}
+ if r{counts[3]++;sizes[3]+=y.Size}
+ if !diff&&y.Nlink==1&&(reason!=0||n||r){
+ if len(selected)>=100000{panic("candidate budget")}
+ selected=append(selected,candidate{rel,y.Ino,parent,y.Size,x.Flags|y.Flags,reason,mask(y.Ino,path)})
+ counts[4]++;sizes[4]+=y.Size
+ }
+ }
+ ldir:=old&&x.Mode&syscall.S_IFMT==syscall.S_IFDIR;rdir:=new&&y.Mode&syscall.S_IFMT==syscall.S_IFDIR
+ if !ldir&&!rdir{return}
+ var l,r []os.DirEntry;var e error
+ if ldir{l,e=os.ReadDir(left);if e!=nil{denied++;return}}
+ if rdir{r,e=os.ReadDir(right);if e!=nil{denied++;return}}
+ for len(l)>0||len(r)>0{
+  takeL:=len(l)>0&&(len(r)==0||l[0].Name()<=r[0].Name())
+  takeR:=len(r)>0&&(len(l)==0||r[0].Name()<=l[0].Name())
+  var n string;if takeL{n=l[0].Name();l=l[1:]};if takeR{n=r[0].Name();r=r[1:]}
+  walk(a,b,filepath.Join(rel,n),takeL,takeR,y.Ino)
+ }
+}
+func open(n,u string)*apfs.SnapshotHandle{
+ if n==""||u==""{panic("require existing endpoints")}
+ h,e:=apfs.CreateOrResumeSnapshot(ctx,apfs.SnapshotConfig{VolumePath:vol,ExistingName:n,ExistingUUID:u,MountBaseDir:filepath.Join(os.TempDir(),"audit-mounts")});check(e);return h
+}
+func sensitive(c candidate)bool{
+ if c.flags&(0x40000000|0x80)!=0{return true}
+ s:="/"+strings.ToLower(c.rel)
+ for _,n:=range []string{"keychain","credentials","password","secret","oauth","token","login data","cookie","web data","/auth.","/auth/","1password","/wallet","/private key","/ssh/","/secrets","/gpg/","/id_rsa","/id_ed25519",".p12",".pfx",".pem","/.env","/cloudstorage","/mobile documents","/onedrive","/box/","backup","/cache","/caches","/.cache","/rclone","/user data/","/accounts/","/identityservices/"}{if strings.Contains(s,n){return true}}
+ return false
+}
+func frozen(h *apfs.SnapshotHandle,c candidate)*os.File{
+ p:=h.MountPoint+"/"+c.rel
+ fd,e:=syscall.Open(p,syscall.O_RDONLY|syscall.O_CLOEXEC|syscall.O_NONBLOCK|syscall.O_NOFOLLOW|0x20000000,0)
+ if e!=nil{return nil}
+ var st syscall.Stat_t
+ if syscall.Fstat(fd,&st)!=nil||uint64(st.Dev)!=h.DeviceID()||st.Ino!=c.id||st.Size!=c.size||st.Mode&syscall.S_IFMT!=syscall.S_IFREG||st.Nlink!=1{syscall.Close(fd);return nil}
+ return os.NewFile(uintptr(fd),"frozen")
+}
+var bufa,bufb [256<<10]byte
+var compared int64
+func compare(a,b *apfs.SnapshotHandle,c candidate)int{
+ if sensitive(c){return 2}
+ f:=frozen(a,c);if f==nil{return 3};defer f.Close()
+ g:=frozen(b,c);if g==nil{return 3};defer g.Close()
+ result:=0
+ for left:=c.size;left>0;{
+ n:=min(int64(len(bufa)),left)
+ if _,e:=io.ReadFull(f,bufa[:n]);e!=nil{return 3}
+ if _,e:=io.ReadFull(g,bufb[:n]);e!=nil{return 3}
+ if !bytes.Equal(bufa[:n],bufb[:n]){result=1}
+ compared+=n;left-=n
+ }
+ for _,fd:=range []*os.File{f,g}{if n,e:=fd.Read(bufa[:1]);n!=0||e!=io.EOF{return 3}}
+ return result
+}
+type nameKey struct{id uint64;name string}
+func verify(a,b *apfs.SnapshotHandle){
+ names:=map[nameKey]bool{}
+ check(repl.VisitIndexedNames(func(id uint64,n string)error{names[nameKey{id,n}]=true;return nil}))
+ var stats [6][4]int;var coverage [4][8]int;var missing,unresolved,disagree,streamOnly int
+ for i,c:=range selected{
+  if i%500==0{fmt.Println("checked",i,compared)}
+  outcome:=compare(a,b,c)
+  stats[c.why][outcome]++;coverage[outcome][c.signals]++
+  extra:=0
+  if outcome==1 {
+    l:=apfs.AuditOwner(a.MountPoint+"/"+c.rel,c.id,a);r:=apfs.AuditOwner(b.MountPoint+"/"+c.rel,c.id,b)
+    if l==0||r==0{unresolved++}else{
+     if repl.Contains(l)||repl.Contains(r){extra|=1}
+     if repl.CheckIndexedStream(c.id,r)!=nil{disagree++}
+    }
+    if names[nameKey{c.parent,filepath.Base(c.rel)}]||names[nameKey{c.id,""}]{extra|=2}
+    if c.signals&2==0{if extra==0{missing++}else{streamOnly++}}
+  }
+  mac:=hmac.New(sha256.New,key[:]);fmt.Fprintf(mac,"%d/%s",c.id,c.rel)
+  fmt.Printf("ROW %x %d %d %d %d\n",mac.Sum(nil)[:16],c.why,c.signals,outcome,extra)
+ }
+ fmt.Println("RESULT reasons",stats,"outcomes",coverage,"bytes_per_side",compared,"missing",missing,"extra_only",streamOnly,"unknown_owner",unresolved,"disagree",disagree)
+}
+func main(){
+ if len(os.Args)!=7||os.Geteuid()!=0{panic("usage: audit name uuid name uuid start stop")}
+ _,e:=io.ReadFull(os.Stdin,key[:]);check(e)
+ var a,b *apfs.SnapshotHandle
+ phase("mount",func(){a=open(os.Args[1],os.Args[2])})
+ defer func(){if a!=nil{check(a.Cleanup())}}()
+ phase("mount2",func(){b=open(os.Args[3],os.Args[4])})
+ defer func(){if b!=nil{check(b.Cleanup())}}()
+ since,e:=strconv.ParseUint(os.Args[5],10,64);check(e);stop,e:=strconv.ParseUint(os.Args[6],10,64);check(e)
+ phase("events",func(){
+ u,e:=fsevents.GetVolumeUUID(vol);check(e);fsevents.LabStop=stop
+ f,e:=fsevents.ReplayDataVolume(ctx,[]string{vol},since,u)
+ events=fsevents.LabWindow
+ fmt.Println("events",len(events),fsevents.LabRecords,"loss",fsevents.LabLoss,"failed",e!=nil)
+ if f!=nil{fmt.Println("replay_to_present",len(f.DirtyPaths),f.HistoryDone,f.FullScanRequired,f.HistoryCompactions)}
+ })
+ phase("native",func(){native,e=apfs.CompareNative(ctx,a,b);check(e)
+ fmt.Println("native",native.Count(),native.Added,native.Modified,native.Deleted)})
+ phase("replication",func(){repl,e=apfs.CompareReplication(apfs.WithIndexedReceipts(ctx),a,b)
+ if e!=nil{fmt.Println("decoder failure",e);check(e)}
+ check(repl.VisitIndexedIDs(func(uint64)error{return nil}))
+ fmt.Println("replication",repl.Count(),repl.Bytes,repl.Payload,repl.Ranges,"common",apfs.AuditCommon(native,repl))})
+ phase("walk",func(){walk(a,b,"",true,true,0)
+ fmt.Println("metadata","seen",seen,"excluded",skipped,"errors",denied,"changed",changed,"added",added,"removed",removed,"regular",regular,"equal_single",equal,"veto",veto,"unavailable",unknown,"changed_mask",matrix,"veto_mask",quiet)
+ fmt.Println("reasons",reasons,"counts",counts,"logical",sizes)})
+ check(a.ValidateSource(ctx));check(b.ValidateSource(ctx))
+ phase("bytecheck",func(){verify(a,b)})
+ check(a.ValidateSource(ctx));check(b.ValidateSource(ctx))
+ phase("cleanup",func(){check(b.Cleanup());b=nil;check(a.Cleanup());a=nil})
+ fmt.Println("DONE")
+}

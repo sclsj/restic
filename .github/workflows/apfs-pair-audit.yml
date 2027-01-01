@@ -1,0 +1,45 @@
+name: Read-only Monterey snapshot auditor
+on:
+  push:
+    branches: [test/apfs-replication-coverage-20261227]
+    paths: ['.github/workflows/apfs-pair-audit.yml', 'packaging/macos/pair-audit/**']
+permissions:
+  contents: read
+jobs:
+  build:
+    if: github.repository == 'sclsj/restic' && github.ref == 'refs/heads/test/apfs-replication-coverage-20261227'
+    runs-on: macos-15
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Build read-only diagnostics without any endpoint data
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$RUNNER_ENVIRONMENT/$RUNNER_ARCH" = github-hosted/ARM64
+          export MACOSX_DEPLOYMENT_TARGET=12.0 CGO_ENABLED=1 GOARCH=arm64
+          out="$RUNNER_TEMP/pair"
+          mkdir "$out" cmd/auditpair
+          exec > >(tee "$out/build.log") 2>&1
+          # Reuse only the callback instrumentation. No CLI changes.
+          sed '/^Path(.*lab_darwin.go/,$d' packaging/macos/replication/monterey/tools.py | python3 -
+          cp packaging/macos/pair-audit/hooks.go.txt internal/apfs/audit_hooks_darwin.go
+          for f in main monitor; do cp "packaging/macos/pair-audit/$f.go.txt" "cmd/auditpair/$f.go"; done
+          gofmt -w internal/apfs/audit_hooks_darwin.go cmd/auditpair/*.go
+          go build -trimpath -o "$out/auditpair" ./cmd/auditpair
+          cp cmd/auditpair/*.go internal/apfs/audit_hooks_darwin.go "$out/"
+          cd "$out"
+          codesign --force --sign - auditpair
+          codesign -v --strict auditpair
+          shasum -a 256 auditpair *.go | tee SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: auditpair-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/pair/
+          retention-days: 5

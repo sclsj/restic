@@ -1,0 +1,34 @@
+package main
+
+/*
+#include <sys/resource.h>
+#include <unistd.h>
+#include <libproc.h>
+#include <stdint.h>
+static int usage(uint64_t *out) {
+ struct rusage_info_v2 u={0};
+ if(proc_pid_rusage(getpid(),RUSAGE_INFO_V2,(rusage_info_t *)&u))return -1;
+ out[0]=u.ri_resident_size;out[1]=u.ri_diskio_bytesread;out[2]=u.ri_diskio_byteswritten;
+ return 0;
+}
+*/
+import "C"
+import("fmt";"syscall";"time";"runtime")
+type usage struct{rss,read,write,user,sys,peak int64}
+func sample()usage{
+ var u [3]C.uint64_t
+ var r syscall.Rusage
+ if C.usage(&u[0])!=0||syscall.Getrusage(syscall.RUSAGE_SELF,&r)!=nil{panic("missing metrics")}
+ return usage{int64(u[0]),int64(u[1]),int64(u[2]),r.Utime.Nano(),r.Stime.Nano(),r.Maxrss}
+}
+func phase(label string,fn func()){
+ runtime.GC()
+ fmt.Println("BEGIN",label,time.Now().Unix())
+ a:=sample();start:=time.Now()
+ stop:=make(chan struct{});done:=make(chan int64)
+ go func(){tick:=time.NewTicker(20*time.Millisecond);defer tick.Stop();peak:=a.rss
+ for{select{case <-stop:done<-peak;return;case <-tick.C:peak=max(peak,sample().rss)}}}()
+ fn()
+ close(stop);peak:=<-done;b:=sample()
+ fmt.Printf("COST %s wall=%.6f user=%.6f sys=%.6f read=%d write=%d rss0=%d rssmax=%d highwater=%d\n",label,time.Since(start).Seconds(),float64(b.user-a.user)/1e9,float64(b.sys-a.sys)/1e9,b.read-a.read,b.write-a.write,a.rss,max(peak,b.rss),b.peak)
+}
