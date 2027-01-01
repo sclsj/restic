@@ -37,8 +37,10 @@ jobs:
           sw_vers
           volume=/Volumes/ResticMonPair
           test ! -e "$volume" && test ! -L "$volume" || exit 1
-          hdiutil create -size 768m -fs APFS -volname ResticMonPair -type SPARSE source
-          hdiutil attach -nobrowse -owners on source.sparseimage
+          container=$(diskutil info -plist /System/Volumes/Data | plutil -extract APFSContainerReference raw -)
+          [[ "$container" =~ ^disk[0-9]+$ ]]
+          sudo -n diskutil apfs addVolume "$container" APFS ResticMonPair -quota 1g
+          sudo -n diskutil enableOwnership "$volume"
           test "$(diskutil info -plist "$volume" | plutil -extract MountPoint raw -)" = "$volume"
           diskutil info -plist "$volume" | plutil -extract VolumeUUID raw - > portable/volume.txt
           sudo -n launchctl enable system/com.apple.backupd
@@ -67,9 +69,48 @@ jobs:
           runpy.run_path(sys.argv[1])['run']('mutation-fuzz-9127',capture,observe,ctypes.CDLL(str(work/'mapping.dylib')),out)
           capture(); assert len(pairs)==3
           PY
-          hdiutil detach "$volume"
+          # Time Machine excludes disk images. Replicate only our disposable
+          # test volume to a new image, then check the entire UUID chain.
+          test ! -e /Volumes/PairCarrier
+          hdiutil create -size 2g -fs APFS -volname PairCarrier -type SPARSE source
+          hdiutil attach -nobrowse -owners on -plist source.sparseimage > attached.plist
+          python3 -Bu - <<'PY'
+          from pathlib import Path
+          import subprocess as sp,plistlib,json,re
+          src='/Volumes/ResticMonPair'
+          def disk(*args): return plistlib.loads(sp.check_output(['/usr/sbin/diskutil',*args]))
+          def info(p): return disk('info','-plist',p)
+          srcinfo=info(src); assert srcinfo['VolumeUUID']==Path('portable/volume.txt').read_text().strip()
+          assert srcinfo['VolumeName']=='ResticMonPair' and srcinfo['MountPoint']==src
+          assert srcinfo['DeviceNode']!=info('/System/Volumes/Data')['DeviceNode']
+          nodes={x['dev-entry'] for x in plistlib.loads(Path('attached.plist').read_bytes())['system-entities']}
+          carrier=info('/Volumes/PairCarrier'); ref=carrier['APFSContainerReference']
+          assert carrier['DeviceNode'] in nodes and '/dev/'+ref in nodes and ref!=srcinfo['APFSContainerReference']
+          def vols():
+              c,=disk('apfs','list','-plist',ref)['Containers']; assert c['ContainerReference']==ref
+              assert all('/dev/'+x['DeviceIdentifier'] in nodes for x in c['PhysicalStores']) and c['PhysicalStores']
+              return [v['DeviceIdentifier'] for v in c['Volumes'] if v.get('Name')!='PairCarrier']
+          assert vols()==[]
+          pairs=json.loads(Path('portable/pairs.json').read_text()); expected=[]
+          for row in pairs:
+              assert info(src)['VolumeUUID']==srcinfo['VolumeUUID']
+              target='/dev/'+ref; args=[]
+              if expected:
+                  dev,=vols(); target='/dev/'+dev
+                  assert re.fullmatch(ref+r's[0-9]+',dev) and info(target)['APFSContainerReference']==ref
+                  assert info(target)['DeviceNode']==target and target!=srcinfo['DeviceNode']
+                  args=['--fromSnapshot',expected[-1],'--erase']
+              print('copy',row['SnapshotUUID'],target)
+              sp.run(['sudo','-n','/usr/sbin/asr','restore','--source',src,'--target',target,'--useReplication','--noprompt','--toSnapshot',row['SnapshotUUID'],*args],check=True,timeout=300)
+              dev,=vols(); dest=info(dev); print('destination',dev,dest.get('MountPoint'))
+              if not dest.get('MountPoint'): sp.run(['diskutil','mount',dev],check=True)
+              found=disk('apfs','listSnapshots','-plist',dev)['Snapshots']; print('retained',found)
+              expected.append(row['SnapshotUUID']); assert {x['SnapshotUUID'] for x in found}==set(expected)
+          Path('portable/target.txt').write_text(info(dev)['VolumeUUID']+'\n')
+          sp.run(['hdiutil','detach',carrier['DeviceNode']],check=True)
+          PY
           mv source.sparseimage portable/
-          cd portable && shasum -a 256 source.sparseimage pairs.json cases.json volume.txt > SHA256SUMS && cat SHA256SUMS
+          cd portable && shasum -a 256 source.sparseimage pairs.json cases.json volume.txt target.txt > SHA256SUMS && cat SHA256SUMS
       - uses: actions/upload-artifact@v4
         if: always()
         with:
