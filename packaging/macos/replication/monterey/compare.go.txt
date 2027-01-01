@@ -50,7 +50,7 @@ func walk(a,b *apfs.SnapshotHandle,rel string,old,new bool){
  if new&&y.Mode&syscall.S_IFMT==syscall.S_IFREG{
  regular++
  if !diff&&y.Nlink==1{
- equal++;v,u:=apfs.LabGuard(right,path,y.Ino,b.DeviceID());if u{unknown++};if v{veto++;quiet[mask(y.Ino,path)]++}
+ equal++;v,u:=apfs.LabGuard(right,path,y.Ino,b);if u{unknown++};if v{veto++;quiet[mask(y.Ino,path)]++}
  }
  }
  ldir:=old&&x.Mode&syscall.S_IFMT==syscall.S_IFDIR;rdir:=new&&y.Mode&syscall.S_IFMT==syscall.S_IFDIR
@@ -94,14 +94,14 @@ func main(){
  if scope=="metadata"{
  walk(a,b,"",true,true)
  fmt.Println("metadata",time.Since(t),"seen",seen,"excluded",skipped,"errors",denied,"changed",changed,"added",added,"removed",removed,"regular",regular,"equal_single",equal,"veto",veto,"unavailable",unknown,"changed_mask",matrix,"veto_mask",quiet)
- }else if strings.HasPrefix(scope,"/private/tmp/idxmon.")&&filepath.Clean(scope)==scope&&filepath.Base(scope)=="src"&&strings.Count(scope,"/")==5{
+ }else if strings.HasPrefix(scope,"/private/tmp/idxmon.")&&filepath.Clean(scope)==scope&&filepath.Base(scope)=="src"&&strings.Count(scope,"/")==5&&strings.HasSuffix(scope,"/fixture/src"){
   d,e:=apfs.CompareSnapshotViews(ctx,apfs.NewSnapshotFS(fs.NewLocal(),a),apfs.NewSnapshotFS(fs.NewLocal(),b),[]string{scope},false)
   fmt.Println("exact",time.Since(t),len(d),e)
   check(filepath.WalkDir(b.ResolveSnapshotPath(scope),func(p string,ent os.DirEntry,e error)error{
    if e!=nil{return e};if !ent.Type().IsRegular(){return nil}
    rel,e:=filepath.Rel(b.ResolveSnapshotPath(scope),p);check(e)
    var y syscall.Stat_t;check(syscall.Lstat(p,&y))
-   q:=filepath.Join(scope,rel);g,un:=apfs.LabGuard(p,q,y.Ino,b.DeviceID())
+   q:=filepath.Join(scope,rel);g,un:=apfs.LabGuard(p,q,y.Ino,b)
    exact:=false;for _,z:=range d{if q==z.Path||z.MustScanSubDirs&&strings.HasPrefix(q,z.Path+"/"){exact=true;break}}
    fmt.Printf("file %d %d %t %t %t %t\n",y.Ino,mask(y.Ino,vol+q),g,un,exact,events[vol+q])
    return nil
