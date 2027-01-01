@@ -170,13 +170,16 @@ def verify(mode,row,frozen,names):
     options=[]
     for name in names:
         options.extend(["--include",str(src/name)])
+    start=time.monotonic()
     cli("restore",row["id"],"--target",out,"--verify",*options)
     subprocess.run([sys.executable,top/"packaging/macos/replication/bounded-profiles/verify.py",
                     frozen,out/src.relative_to("/"),mode,*names],check=True)
     assert out.parent==state and not out.is_symlink() and not out.is_mount()
     shutil.rmtree(out)
+    restored=time.monotonic()
     cli("check")
-    emit("CHECKED",mode=mode,samples=len(names),tree=row["tree"])
+    emit("CHECKED",mode=mode,samples=len(names),tree=row["tree"],
+         restore_verify_cleanup_s=round(restored-start,3),check_s=round(time.monotonic()-restored,3))
 
 def witnesses(frozen):
     if pilot:
@@ -219,6 +222,7 @@ def run():
         forest=env["seed"](job.guard)
         env["payload"].adapt=None
         print("FOREST",forest,flush=True)
+    assert total=={"pilot":10003,"short":9065282,"long":9268755}[variant]
     emit("GENERATED",initial=initial,total=total)
     cli("init")
     seed,a=published("seed",initial)

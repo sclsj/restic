@@ -9,9 +9,9 @@ permissions:
   contents: read
   actions: read
 env:
-  V3: 03297874225adbeff8622083fed6f9f1489b7e67
+  V3: 439935c86b23545b6b6c056311e01d26e96df69b
   FIXTURES: 7c7a0a6adc796738d3608e971a39f3c2ff2c8358
-  DIGEST: a6a6435d42765894cdb281897612d2e24151c26da19a925431ae42556c8b677f
+  DIGEST: a2fb6eccaabb671b7b1129e7e8fbd0b79309f71a3221aa2977d42d9dfd94429b
 jobs:
   pilot:
     if: github.repository == 'sclsj/restic' && github.ref_name == 'test/apfs-replication-coverage-20261227'
@@ -37,7 +37,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
-          run-id: 52760384298
+          run-id: 53117883148
           name: v3-review-verified
           path: package
       - uses: actions/setup-go@v5
