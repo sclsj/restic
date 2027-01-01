@@ -1,0 +1,56 @@
+name: Stable 3 signal counterexamples
+on:
+  push:
+    branches: [test/apfs-replication-coverage-20261227]
+    paths: ['.github/workflows/apfs-v3-signals.yml','packaging/macos/replication/v3-signals/**']
+permissions:
+  actions: read
+  contents: read
+jobs:
+  probe:
+    if: github.repository == 'sclsj/restic' && github.ref_name == 'test/apfs-replication-coverage-20261227'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-26]
+        arm: [signed, augmented]
+    timeout-minutes: 360
+    runs-on: ${{ matrix.os }}
+    env:
+      ARM: ${{ matrix.arm }}
+      MACOSX_DEPLOYMENT_TARGET: '12.0'
+      CGO_ENABLED: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: ${{ matrix.arm == 'signed' && '439935c86b23545b6b6c056311e01d26e96df69b' || 'a5e10070251f53751896bd7430c9f88ee0123d38' }}
+          path: code
+      - uses: actions/download-artifact@v4
+        if: matrix.arm == 'signed'
+        with:
+          github-token: ${{ github.token }}
+          run-id: 53117883148
+          name: v3-review-verified
+          path: package
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: code/go.mod
+          cache-dependency-path: code/go.sum
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Compare real frozen endpoints and report stale paths
+        run: |
+          set -euo pipefail
+          bash packaging/macos/replication/v3-signals/run.sh 2>&1 | tee "$RUNNER_TEMP/signals.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: signals-${{ matrix.arm }}-${{ matrix.os }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/signals.log
+            ${{ runner.temp }}/changes.patch
