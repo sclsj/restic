@@ -24,8 +24,8 @@ runner=Path(os.environ["RUNNER_TEMP"]).resolve()
 report=runner/"report"
 profiles=top/"fixtures/packaging/macos/profiles"
 variant=sys.argv[1]
-assert variant in ("mutation","stress","workers","short","long")
-small=variant in ("mutation","stress","workers")
+assert variant in ("mutation","stress","workers","extended","short","long")
+small=variant in ("mutation","stress","workers","extended")
 volume=Path("/System/Volumes/Data")
 state=Path("/Volumes/ResticV3Bench")
 info=plistlib.loads(subprocess.check_output(["diskutil","info","-plist",state]))
@@ -218,6 +218,7 @@ def backup(mode,pair,seed=None):
     if mode=="hybrid":
         extra["HYBRID_INPUT"]=str(state/"evidence.json")
     option="--force" if mode=="forced" else "--apfs-indexed-replication"
+    prior={x["id"] for x in records()} if seed else set()
     log=timed(mode,[binary,*args,option,src],extra)
     assert "PINNED_CONTROL "+pair[0]+" "+pair[1] in log
     assert "indexed fallback:" not in log
@@ -230,14 +231,31 @@ def backup(mode,pair,seed=None):
     assert stats,mode
     probes=list(map(int,stats.groups()))
     rows=records()
-    assert len(rows)==(2 if seed else 1)
-    row,=[r for r in rows if not seed or r["id"]!=seed["id"]]
+    assert len(rows)==len(prior)+1
+    row,=[r for r in rows if r["id"] not in prior]
     assert row["paths"]==[str(src)]
     assert row.get("parent")== (seed["id"] if seed and mode!="forced" else None)
     if mode!="forced":
         assert "indexed committed parent="+row["id"]+" tree="+row["tree"]+" source="+pair[0]+" uuid="+pair[1] in log
     emit("PUBLISHED",mode=mode,tree=row["tree"],uuid=pair[1],summary=row["summary"],probes=probes)
     return row,probes
+
+def cold_tree():
+    cold=src/"_cold"
+    cold.mkdir()
+    # The meter sees these names, but the planner never receives a list of quiet paths.
+    for i in range(128):
+        leaf=cold/str(i)
+        leaf.mkdir()
+        for j in range(64):
+            (leaf/str(j)).write_bytes(bytes((i,j)))
+
+def check_probes(probes):
+    full=probes["forced"]
+    assert full[4]>=8192 and full[2]>=128
+    for mode in ("hybrid","indexed"):
+        opens,stats,dirs,entries,observed=probes[mode]
+        assert observed==0 and 0<dirs<full[2] and opens+stats<full[0]+full[1] and entries<full[3],(mode,probes)
 
 def run():
     fixture=None
@@ -247,14 +265,7 @@ def run():
     else:
         env["seed"](job.guard)
         env["payload"].adapt=None
-    cold=src/"_cold"
-    cold.mkdir()
-    # The meter sees these names, but the planner never receives a list of quiet paths.
-    for i in range(128):
-        leaf=cold/str(i)
-        leaf.mkdir()
-        for j in range(64):
-            (leaf/str(j)).write_bytes(bytes((i,j)))
+    cold_tree()
     cli("init")
     start_cursor,store_id=writers.cursor(src)
     a=capture()
@@ -309,14 +320,14 @@ def run():
         assert results["forced"][1]==env["total"]+8192
     assert not errors and len(results)==3 and len(set(results.values()))==1,(errors,results)
     assert seed["tree"]!=results["forced"][0]
-    full=probes["forced"]
-    assert full[4]>=8192 and full[2]>=128
-    for mode in ("hybrid","indexed"):
-        opens,stats,dirs,entries,observed=probes[mode]
-        assert observed==0 and 0<dirs<full[2] and opens+stats<full[0]+full[1] and entries<full[3],(mode,probes)
+    check_probes(probes)
     emit("COMPLETE",a=a[1],b=b[1],results=results,probes=probes)
 try:
-    run()
+    if variant=="extended":
+        import chain
+        chain.run(sys.modules[__name__])
+    else:
+        run()
 finally:
     for fd,m in pins.values():
         os.close(fd)

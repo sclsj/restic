@@ -11,6 +11,9 @@ python3 "$lab/overlay.py" "$RUNNER_TEMP/overlay"
 GOARCH=arm64 CGO_ENABLED=1 MACOSX_DEPLOYMENT_TARGET=12.0 go build -overlay "$RUNNER_TEMP/overlay/overlay.json" -buildvcs=false -trimpath -o "$RUNNER_TEMP/hybrid" ./cmd/restic
 clang -O2 -dynamiclib "$lab/../replication/v3-scale/meter.c" -o "$RUNNER_TEMP/meter.dylib"
 clang -O2 -Wall -Wextra -Werror -dynamiclib "$lab/writers.c" -framework CoreServices -framework CoreFoundation -o "$RUNNER_TEMP/writers.dylib"
+if [[ "$SCENARIO" == extended ]]; then
+    clang -O2 overnight/packaging/macos/replication/io.c -o "$RUNNER_TEMP/darwin-io"
+fi
 state=/Volumes/ResticV3Bench
 test ! -e "$state" && test ! -L "$state" || exit 1
 container=$(diskutil info -plist /System/Volumes/Data | plutil -extract APFSContainerReference raw -)

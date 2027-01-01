@@ -12,7 +12,7 @@ env:
   FIXTURES: 7c7a0a6adc796738d3608e971a39f3c2ff2c8358
 jobs:
   counterexamples:
-    if: github.repository == 'sclsj/restic' && !contains(github.event.head_commit.message, '[scale-only]')
+    if: github.repository == 'sclsj/restic' && contains(github.event.head_commit.message, '[matrix]')
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -32,6 +32,13 @@ jobs:
           path: fixtures
           persist-credentials: false
           sparse-checkout: packaging/macos/profiles
+      - uses: actions/checkout@v4
+        if: env.SCENARIO == 'extended'
+        with:
+          ref: 3d9a6a0b732c6ff1992f70bbb163bb029cbc98d4
+          path: overnight
+          persist-credentials: false
+          sparse-checkout: packaging/macos/replication
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
@@ -61,4 +68,15 @@ jobs:
     timeout-minutes: 360
     env:
       SCENARIO: ${{ matrix.scenario }}
+    steps: *experiment
+  extended:
+    if: github.repository == 'sclsj/restic' && contains(github.event.head_commit.message, '[extended]')
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-26]
+    timeout-minutes: 75
+    env:
+      SCENARIO: extended
     steps: *experiment
