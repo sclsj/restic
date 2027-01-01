@@ -5,24 +5,34 @@ import (
 	"strings"
 )
 
-// HybridHistory adapts a device replay for the native-ID and writer-assisted planner only. Ordinary history mode recursively expands every entry. A directory notification at the selection boundary with no kernel request to descend can instead relist the root and reread its immediate files. The other two signals and the retained history entries cover deeper edits. This is a heuristic, not a certificate of clean descendants.
+// Darwin's kFSEventStreamEventFlagItemInodeMetaMod. This is kept portable for planner tests.
+const flagInodeMetaModBit uint32 = 0x00000400
+
+// HybridHistory adapts device replay for the native-ID and writer-assisted planner only. Ordinary disk history sets MustScanSubDirs on every entry. At the selection boundary we distinguish a pure directory metadata notification from a kernel demand to descend. Relist the root and reread immediate files for that one case. Retain all descendant events. Refuse other boundary events, including compaction and dropped-history flags.
 func HybridHistory(root string, replay *IPCResponse) (index *DirtyPathIndex, direct bool, boundaryFlags uint32, err error) {
 	if replay == nil || !replay.HistoryDone || replay.FullScanRequired || replay.CoverageFailure != "" {
 		return nil, false, 0, errors.New("incomplete hybrid history")
 	}
 	key := func(p string) string {
-		return strings.TrimPrefix(dirtyPathKey(normalizeSnapPath(p)), dataVolumeKey+"/")
+		folded := dirtyPathKey(normalizeSnapPath(p))
+		if strings.HasPrefix(folded, dataVolumeChildPrefix) {
+			return folded[len(dataVolumeKey):]
+		}
+		return folded
 	}
-	selected := strings.TrimPrefix(key(root), "/")
-	if selected == "" || !strings.HasPrefix(root, "/") {
+	selected := key(root)
+	if !strings.HasPrefix(root, "/") || selected == "/" || selected == dataVolumeKey {
 		return nil, false, 0, errors.New("invalid hybrid selection")
 	}
 	index = newDirtyPathIndex(len(replay.DirtyPaths))
 	for _, entry := range replay.DirtyPaths {
-		event := strings.TrimPrefix(key(entry.Path), "/")
-		if event == selected || strings.HasPrefix(selected, event+"/") || event == "" || dirtyPathKey(entry.Path) == dataVolumeKey {
+		event := key(entry.Path)
+		if !strings.HasPrefix(entry.Path, "/") || event == "/" || event == dataVolumeKey {
+			return nil, false, entry.Flags, errors.New("unbounded hybrid event")
+		}
+		if event == selected || strings.HasPrefix(selected, event+"/") {
 			boundaryFlags |= entry.Flags
-			if replay.Mode != string(ModeDiskHistory) || !strings.HasPrefix(entry.Path, "/") || event == "" || dirtyPathKey(entry.Path) == dataVolumeKey || entry.Flags&(flagMustScanBit|flagItemRenamedBit|0x100|0x200) != 0 {
+			if replay.Mode != string(ModeDiskHistory) || entry.Flags != flagItemIsDirBit|flagInodeMetaModBit {
 				return nil, false, boundaryFlags, errors.New("recursive event covers the whole hybrid selection")
 			}
 			direct = true

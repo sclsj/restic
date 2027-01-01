@@ -112,3 +112,19 @@ func TestHybridAliasAndEventUnion(t *testing.T) {
 		t.Fatal("lost alias escaped audit")
 	}
 }
+
+func TestHybridBoundaryKeepsLeafChecks(t *testing.T) {
+	const root = "/private/tmp/selection"
+	replay := &fsevents.IPCResponse{VolumeUUID: "v", CurrentEventID: 99, HistoryDone: true, Mode: string(fsevents.ModeDiskHistory), DirtyPaths: []fsevents.DirtyEntry{
+		{Path: root, MustScanSubDirs: true, Flags: 0x20400},
+		{Path: root + "/nested/write", MustScanSubDirs: true},
+	}}
+	h, err := NewHybridChanges(root, &apfs.NativeChanges{}, []uint64{}, replay)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := &indexedPass{policy: &IndexedPolicy{Hybrid: h}, root: root, parent: &data.Snapshot{}}
+	if p.reuse(root+"/file", &data.Node{Type: data.NodeTypeFile}) || p.reuse(root+"/nested", &data.Node{Type: data.NodeTypeDir}) || !p.reuse(root+"/untouched", &data.Node{Type: data.NodeTypeDir}) {
+		t.Fatal("root metadata event lost a direct file or nested edit, or forced a full walk")
+	}
+}
