@@ -8,7 +8,7 @@ lab="$PWD/packaging/macos/replication/v3-signals"
 root="$PWD"
 cd code
 git diff --exit-code
-if [[ "$ARM" == signed ]]; then
+if [[ "$ARM" == signed || "$ARM" == paired ]]; then
     test "$(git rev-parse HEAD)" = 439935c86b23545b6b6c056311e01d26e96df69b
     (cd ../package; unzip -qo restic-macos12-v3-review.zip
      shasum -a 256 -c SHA256SUMS
@@ -33,13 +33,13 @@ fi
 sudo -n launchctl enable system/com.apple.backupd
 sudo -n launchctl print system/com.apple.backupd >/dev/null || sudo -n launchctl bootstrap system /System/Library/LaunchDaemons/com.apple.backupd.plist
 sudo -n launchctl kickstart system/com.apple.backupd
-sudo -n env HOME=/var/root GITHUB_ACTIONS=true RESTIC_EPHEMERAL_MAC=1 ROOT="$root" RUNNER_TEMP="$RUNNER_TEMP"   "$(command -v python3)" -Bu "$script" 2>&1 | tee "$RUNNER_TEMP/probe.log"
+sudo -n env HOME=/var/root ARM="$ARM" GITHUB_ACTIONS=true RESTIC_EPHEMERAL_MAC=1 ROOT="$root" RUNNER_TEMP="$RUNNER_TEMP"   "$(command -v python3)" -Bu "$script" 2>&1 | tee "$RUNNER_TEMP/probe.log"
 if [[ "$ARM" == augmented ]]; then
     test "$(grep -c '^RESULT .* forced mismatches=0' "$RUNNER_TEMP/probe.log")" = 2
     test "$(grep -c '^RESULT .* writers-replay mismatches=' "$RUNNER_TEMP/probe.log")" = 2
     test "$(grep -c '^WRITER_PLAN .* maps=true ' "$RUNNER_TEMP/probe.log")" = 2
     grep -E '^(BOUNDARY|PUNCH|RESULT|SAMPLE |WRITER_PLAN)' "$RUNNER_TEMP/probe.log" >> "$GITHUB_STEP_SUMMARY"
 else
-    grep -q '^COMPLETE signed' "$RUNNER_TEMP/probe.log"
+    grep -q "^COMPLETE $ARM " "$RUNNER_TEMP/probe.log"
     grep -E '^(RESULT|COMPLETE)' "$RUNNER_TEMP/probe.log" >> "$GITHUB_STEP_SUMMARY"
 fi

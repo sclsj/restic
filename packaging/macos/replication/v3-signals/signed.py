@@ -1,4 +1,4 @@
-"""Use the signed CLI for device history and a pinned forced control for the same immutable source."""
+"""Exercise one signed strategy and pinned controls on the same immutable source."""
 import ctypes as c
 import fcntl
 import json
@@ -18,6 +18,9 @@ import time
 assert __debug__ and sys.platform == "darwin" and os.geteuid()==0
 assert os.environ["GITHUB_ACTIONS"]=="true" and os.environ["RESTIC_EPHEMERAL_MAC"]=="1"
 assert sp.check_output(["sw_vers","-buildVersion"]).strip() in (b"24H241",b"25G342")
+arm=os.environ["ARM"]
+assert arm in ("signed","paired")
+paired=arm=="paired"
 vol=Path("/System/Volumes/Data")
 info=plistlib.loads(sp.check_output(["diskutil","info","-plist",vol]))
 assert info["MountPoint"]==str(vol) and info["FilesystemType"]=="apfs"
@@ -45,8 +48,10 @@ for part in rel.parts:
 for name in ["Volumes","home","private/var/vm","private/var/run","private/var/tmp","private/tmp",".TemporaryItems"]:
     args+=["--exclude",str(vol/name)]
 
-def cmd(repo,*argv,pin=None):
+def cmd(repo,*argv,pin=None,bind=None):
     extra={} if pin is None else dict(PAIR_NAME=pin[0],PAIR_UUID=pin[1])
+    if bind:
+        extra.update(PAIR_RECORD="yes",PAIR_BASE=bind["id"],PAIR_TREE=bind["tree"])
     proc=sp.run([control if pin else signed,"-r",work/repo,"--cache-dir",work/(repo+"-cache"),*argv],
         env=dict(env,**extra),cwd=work,capture_output=True,text=True,timeout=900)
     if proc.returncode:
@@ -61,19 +66,24 @@ def snapshots():
 def backup(repo,pin=None):
     before=snapshots()
     start=time.monotonic()
-    log=cmd(repo,*args,*(["--force"] if pin else ["--use-fsevents"]),vol,pin=pin)
+    options={"oracle":["--force"],"native":["--apfs-native-diff"],"walk":[],
+             "history":["--apfs-indexed-replication" if paired else "--use-fsevents"]}
+    log=cmd(repo,*args,*options[repo],vol,pin=pin)
     elapsed=time.monotonic()-start
     if pin:
         assert "PINNED_CONTROL "+pin[0]+" "+pin[1] in log
-        mode="forced"
+        mode="forced" if repo=="oracle" else repo
+        if mode=="native":
+            assert "apfs [native]: full directory walk" in log and "full read required" not in log
+            print(next(line for line in log.splitlines() if "apfs [native]" in line))
     else:
         name=re.search(r"apfs: created local snapshot (\S+) on ",log)[1]
         uid=snapshots()[name]
         assert uid not in before.values()
         pin=(name,uid)
-        mode=re.search(r"fsevents \[([^\]]+)\]",log)[1]
+        mode=re.search(r"indexed mode=(\w+)",log)[1] if paired else re.search(r"fsevents \[([^\]]+)\]",log)[1]
         for line in log.splitlines():
-            if "fsevents [" in line or "may have stale" in line:
+            if line.startswith("indexed ") or "fsevents [" in line or "may have stale" in line:
                 print(line)
     ident=re.search(r"snapshot ([a-f0-9]+) saved",log)[1]
     row,=[r for r in json.loads(cmd(repo,"snapshots","--json")) if r["id"].startswith(ident)]
@@ -138,11 +148,17 @@ for i in range(6):
 print("BOUNDARY",marker,lower)
 assert 0<marker<lower<(1<<64)-1
 seed,mode,a=backup("history")
-assert mode=="full-scan-fallback"
+assert mode==("seed" if paired else "full-scan-fallback")
 initial=restore("history",seed,"seed")
 assert initial==manifest(src)
-for suffix in ("","-cache"):
-    shutil.copytree(work/("history"+suffix),work/("oracle"+suffix))
+if paired:
+    binding=cmd("history",*args,"--apfs-native-diff","--parent",seed["id"],vol,pin=a,bind=seed)
+    assert "BASELINE_BOUND "+seed["id"]+" "+a[1] in binding
+    assert json.loads(cmd("history","snapshots","--json"))==[seed]
+copies=["oracle","native","walk"] if paired else ["oracle"]
+for name in copies:
+    for suffix in ("","-cache"):
+        shutil.copytree(work/("history"+suffix),work/(name+suffix))
 for f,(offset,length) in zip(targets,holes):
     with f.open("r+b") as fd:
         fcntl.fcntl(fd,99,struct.pack("=IIqq",0,0,offset,length))
@@ -155,7 +171,13 @@ changed.write_bytes(b"B"*65536)
 time.sleep(3)
 row,mode,b=backup("history")
 assert row["parent"]==seed["id"] and a[1]!=b[1]
-oracle,_,_=backup("oracle",b)
+if paired:
+    assert mode=="selective"
+else:
+    assert mode=="disk-history"
+controls={k:backup(k,b)[0] for k in copies}
+oracle=controls["oracle"]
+assert not oracle.get("parent")
 dest=work/"frozen"
 dest.mkdir()
 sp.run(["/sbin/mount_apfs","-s",b[0],"-o","ro,nobrowse",vol,dest],check=True)
@@ -171,15 +193,27 @@ try:
     stale=sorted(k for k in truth if truth[k]!=observed[k])
     assert all(observed[k]==initial[k] for k in stale)
     distinct=sorted(k for k in truth if initial[k]!=truth[k])
+    assert len(distinct)==13
+    misses={}
+    for name in copies[1:]:
+        other=controls[name]
+        assert other["parent"]==seed["id"]
+        received=restore(name,other,"end")
+        assert received.keys()==truth.keys()
+        misses[name]=sorted(k for k in truth if truth[k]!=received[k])
+        print("CONTROL",name,"stale",misses[name],"trees_equal",oracle["tree"]==other["tree"])
     assert not stale or oracle["tree"]!=row["tree"]
     print("RESULT",json.dumps(dict(mode=mode,uuid=b[1],bytes_changed=distinct,stale=stale,
           trees_equal=oracle["tree"]==row["tree"],forced_matches_source=True)))
+    if paired:
+        assert not stale and not any(misses.values())
+        assert all(item["tree"]==oracle["tree"] for item in [row,*controls.values()])
 finally:
     sp.run(["/sbin/umount",dest],check=True)
 for m in mapped:
     m.close()
 held.close()
 db.close()
-for r in ["history","oracle"]:
+for r in ["history",*copies]:
     cmd(r,"check","--read-data")
-print("COMPLETE signed",mode,"stale_paths",len(stale),"diagnostic only")
+print("COMPLETE",arm,mode,"stale_paths",len(stale),"paired verification" if paired else "diagnostic only")

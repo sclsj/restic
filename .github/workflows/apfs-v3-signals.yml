@@ -13,7 +13,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [macos-15, macos-26]
-        arm: [signed, augmented]
+        arm: ${{ fromJSON(contains(github.event.head_commit.message, '[paired]') && '["paired"]' || '["signed","augmented","paired"]') }}
     timeout-minutes: 360
     runs-on: ${{ matrix.os }}
     env:
@@ -27,10 +27,10 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-          ref: ${{ matrix.arm == 'signed' && '439935c86b23545b6b6c056311e01d26e96df69b' || 'a5e10070251f53751896bd7430c9f88ee0123d38' }}
+          ref: ${{ matrix.arm != 'augmented' && '439935c86b23545b6b6c056311e01d26e96df69b' || 'a5e10070251f53751896bd7430c9f88ee0123d38' }}
           path: code
       - uses: actions/download-artifact@v4
-        if: matrix.arm == 'signed'
+        if: matrix.arm != 'augmented'
         with:
           github-token: ${{ github.token }}
           run-id: 53117883148
