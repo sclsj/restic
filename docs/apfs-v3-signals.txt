@@ -1,0 +1,120 @@
+run=53131596593 artifact=signals-augmented-macos-15-1
+ProductVersion:		15.8.3
+BuildVersion:		24H241
+BOUNDARY open 33901859 33944077 past setup True
+PUNCH open 5 closed before both samples
+WRITER_PLAN phase=open maps=false ids=10 names=10 resolve_index_ms=13.415
+WRITER_PLAN phase=open maps=true ids=17 names=18 resolve_index_ms=8.779
+RESULT open forced mismatches=0 names= tree_equal=true
+RESULT open native mismatches=7 names=fresh/data,fresh-closedfd/data,hot/data,hot-fd/data,hot-gap/data,hot-large/data,sql/db-shm tree_equal=false
+RESULT open replay mismatches=18 names=append/data,fresh/data,fresh-closedfd/data,fresh-closedfd-sync/data,fresh-sync/data,hole-0/data,hole-1/data,hole-2/data,hole-3/data,hole-4/data,hot/data,hot-fd/data,hot-fd-sync/data,hot-large/data,hot-sync/data,overwrite/data,sql/db-shm,sql/db-wal tree_equal=false
+RESULT open after-marker mismatches=18 names=append/data,fresh/data,fresh-closedfd/data,fresh-closedfd-sync/data,fresh-sync/data,hole-0/data,hole-1/data,hole-2/data,hole-3/data,hole-4/data,hot/data,hot-fd/data,hot-fd-sync/data,hot-large/data,hot-sync/data,overwrite/data,sql/db-shm,sql/db-wal tree_equal=false
+RESULT open mapped-native mismatches=1 names=hot-gap/data tree_equal=false
+RESULT open walk mismatches=9 names=alias/data,fresh/data,fresh-closedfd/data,hot/data,hot-alias/data,hot-fd/data,hot-gap/data,hot-large/data,sql/db-shm tree_equal=false
+RESULT open fd-replay mismatches=10 names=fresh-closedfd/data,fresh-closedfd-sync/data,hole-0/data,hole-1/data,hole-2/data,hole-3/data,hole-4/data,hot/data,hot-large/data,hot-sync/data tree_equal=false
+RESULT open writers-replay mismatches=5 names=hole-0/data,hole-1/data,hole-2/data,hole-3/data,hole-4/data tree_equal=false
+RESULT open live-gen-native mismatches=0 names= tree_equal=true
+RESULT open extent-native mismatches=0 names= tree_equal=true
+RESULT open maps-events-native mismatches=0 names= tree_equal=true
+BOUNDARY closed 33994285 34041467 past setup True
+PUNCH closed 5 closed before both samples
+WRITER_PLAN phase=closed maps=false ids=0 names=0 resolve_index_ms=9.339
+WRITER_PLAN phase=closed maps=true ids=0 names=0 resolve_index_ms=6.313
+RESULT closed forced mismatches=0 names= tree_equal=true
+RESULT closed native mismatches=0 names= tree_equal=true
+RESULT closed replay mismatches=5 names=hole-0/data,hole-1/data,hole-2/data,hole-3/data,hole-4/data tree_equal=false
+RESULT closed after-marker mismatches=5 names=hole-0/data,hole-1/data,hole-2/data,hole-3/data,hole-4/data tree_equal=false
+RESULT closed mapped-native mismatches=0 names= tree_equal=true
+RESULT closed walk mismatches=0 names= tree_equal=true
+RESULT closed fd-replay mismatches=5 names=hole-0/data,hole-1/data,hole-2/data,hole-3/data,hole-4/data tree_equal=false
+RESULT closed writers-replay mismatches=5 names=hole-0/data,hole-1/data,hole-2/data,hole-3/data,hole-4/data tree_equal=false
+RESULT closed live-gen-native mismatches=0 names= tree_equal=true
+RESULT closed extent-native mismatches=0 names= tree_equal=true
+RESULT closed maps-events-native mismatches=0 names= tree_equal=true
+run=53131596593 artifact=signals-augmented-macos-26-1
+ProductVersion:		26.7.3
+BuildVersion:		25G342
+BOUNDARY open 30735186 30773836 past setup True
+PUNCH open 5 closed before both samples
+WRITER_PLAN phase=open maps=false ids=10 names=10 resolve_index_ms=17.432
+WRITER_PLAN phase=open maps=true ids=17 names=18 resolve_index_ms=17.079
+RESULT open forced mismatches=0 names= tree_equal=true
+RESULT open native mismatches=7 names=fresh/data,fresh-closedfd/data,hot/data,hot-fd/data,hot-gap/data,hot-large/data,sql/db-shm tree_equal=false
+RESULT open replay mismatches=18 names=append/data,fresh/data,fresh-closedfd/data,fresh-closedfd-sync/data,fresh-sync/data,hole-0/data,hole-1/data,hole-2/data,hole-3/data,hole-4/data,hot/data,hot-fd/data,hot-fd-sync/data,hot-large/data,hot-sync/data,overwrite/data,sql/db-shm,sql/db-wal tree_equal=false
+RESULT open after-marker mismatches=18 names=append/data,fresh/data,fresh-closedfd/data,fresh-closedfd-sync/data,fresh-sync/data,hole-0/data,hole-1/data,hole-2/data,hole-3/data,hole-4/data,hot/data,hot-fd/data,hot-fd-sync/data,hot-large/data,hot-sync/data,overwrite/data,sql/db-shm,sql/db-wal tree_equal=false
+RESULT open mapped-native mismatches=1 names=hot-gap/data tree_equal=false
+RESULT open walk mismatches=9 names=alias/data,fresh/data,fresh-closedfd/data,hot/data,hot-alias/data,hot-fd/data,hot-gap/data,hot-large/data,sql/db-shm tree_equal=false
+RESULT open fd-replay mismatches=10 names=fresh-closedfd/data,fresh-closedfd-sync/data,hole-0/data,hole-1/data,hole-2/data,hole-3/data,hole-4/data,hot/data,hot-large/data,hot-sync/data tree_equal=false
+RESULT open writers-replay mismatches=5 names=hole-0/data,hole-1/data,hole-2/data,hole-3/data,hole-4/data tree_equal=false
+RESULT open live-gen-native mismatches=0 names= tree_equal=true
+RESULT open extent-native mismatches=0 names= tree_equal=true
+RESULT open maps-events-native mismatches=0 names= tree_equal=true
+BOUNDARY closed 30834253 30880085 past setup True
+PUNCH closed 5 closed before both samples
+WRITER_PLAN phase=closed maps=false ids=0 names=0 resolve_index_ms=7.355
+WRITER_PLAN phase=closed maps=true ids=0 names=0 resolve_index_ms=7.026
+RESULT closed forced mismatches=0 names= tree_equal=true
+RESULT closed native mismatches=0 names= tree_equal=true
+RESULT closed replay mismatches=5 names=hole-0/data,hole-1/data,hole-2/data,hole-3/data,hole-4/data tree_equal=false
+RESULT closed after-marker mismatches=5 names=hole-0/data,hole-1/data,hole-2/data,hole-3/data,hole-4/data tree_equal=false
+RESULT closed mapped-native mismatches=0 names= tree_equal=true
+RESULT closed walk mismatches=0 names= tree_equal=true
+RESULT closed fd-replay mismatches=5 names=hole-0/data,hole-1/data,hole-2/data,hole-3/data,hole-4/data tree_equal=false
+RESULT closed writers-replay mismatches=5 names=hole-0/data,hole-1/data,hole-2/data,hole-3/data,hole-4/data tree_equal=false
+RESULT closed live-gen-native mismatches=0 names= tree_equal=true
+RESULT closed extent-native mismatches=0 names= tree_equal=true
+RESULT closed maps-events-native mismatches=0 names= tree_equal=true
+run=53131596593 artifact=signals-signed-macos-15-1
+ProductVersion:		15.8.3
+BuildVersion:		24H241
+BOUNDARY 33971947 34016247
+fsevents [full-scan-fallback]: no parent snapshot
+PUBLISHED history full-scan-fallback 297c9af7c9c29412e6d5f47560d4b3a851998a95cca33d7836ddcb60615d809d 0db3d6c7e0bca2bc25ebc7f489727cdcf0ad9b5e1fc6e0b3a797374405873334 897EE9E2-7792-448E-AF98-704761E69EDC elapsed 14.458
+fsevents [disk-history]: certified disk history (10287 dirty entries since cursor 34016247)
+PUBLISHED history disk-history fb9458e399b7c7f4969010a0b34dd7dad0a24b6ba51f714af660f4197dfdcd98 559ade2125f8e233c2323a33fcdb4f6d6a6854e78a8242b49cefbd22dac639bc 8637CB7D-E2B6-4446-9827-89BBC116AF42 elapsed 14.028
+PUBLISHED oracle forced 629b72eca251aebe55deb4595270d6cde264808083d4888c5312ae435910a2c1 b948d64e120b4d02a647ec854ad815743b9dd2832b736e8450c0ad19d661eb65 8637CB7D-E2B6-4446-9827-89BBC116AF42 elapsed 1.299
+RESULT {"mode": "disk-history", "uuid": "8637CB7D-E2B6-4446-9827-89BBC116AF42", "bytes_changed": ["changed/data", "held/data", "hole0/data", "hole1/data", "hole2/data", "hole3/data", "hole4/data", "map0/data", "map1/data", "map2/data", "map3/data", "sqlite/db-shm", "sqlite/db-wal"], "stale": ["held/data", "hole0/data", "hole1/data", "hole2/data", "hole3/data", "hole4/data", "map0/data", "map1/data", "map2/data", "map3/data", "sqlite/db-shm", "sqlite/db-wal"], "trees_equal": false, "forced_matches_source": true}
+COMPLETE signed disk-history stale_paths 12 diagnostic only
+run=53131596593 artifact=signals-signed-macos-26-1
+ProductVersion:		26.7.3
+BuildVersion:		25G342
+BOUNDARY 30811985 30860051
+fsevents [full-scan-fallback]: no parent snapshot
+PUBLISHED history full-scan-fallback c070daefc278dcf25c55cbbca2b7ed0157d6bab6d77b38f4ae4ebccb25f36c65 a4007e17fed3f7d3a19bca45f26c0b79f88b8e773c541bf1ac6af16ad3fd9e95 D4274550-47E8-4555-BF67-E8DB0F94551E elapsed 1.809
+fsevents [disk-history]: certified disk history (8049 dirty entries since cursor 30860051)
+PUBLISHED history disk-history d3da4f3a86145bdccd6259d22e89c87c10bc0c12fe656f2c2399c7a9afb2433e 9bce152e8cf366bc22d2399c811d27fdcead20681456d61cca5a66f8c63d928f 1AD43476-228C-4567-88C5-0287B3077EA7 elapsed 20.147
+PUBLISHED oracle forced 222212c6c005cdcfb64705267178d7fb5a94d6aac6d95b3aeb0f3d37b3299665 934b117b7ecac65629f391fd5f2c388847f7233a65acc812ab9ad86ca1b607ec 1AD43476-228C-4567-88C5-0287B3077EA7 elapsed 0.971
+RESULT {"mode": "disk-history", "uuid": "1AD43476-228C-4567-88C5-0287B3077EA7", "bytes_changed": ["changed/data", "held/data", "hole0/data", "hole1/data", "hole2/data", "hole3/data", "hole4/data", "map0/data", "map1/data", "map2/data", "map3/data", "sqlite/db-shm", "sqlite/db-wal"], "stale": ["held/data", "hole0/data", "hole1/data", "hole2/data", "hole3/data", "hole4/data", "map0/data", "map1/data", "map2/data", "map3/data", "sqlite/db-shm", "sqlite/db-wal"], "trees_equal": false, "forced_matches_source": true}
+COMPLETE signed disk-history stale_paths 12 diagnostic only
+run=53137125094 artifact=signals-paired-macos-15-1
+ProductVersion:		15.8.3
+BuildVersion:		24H241
+BOUNDARY 33983793 34021427
+indexed mode=seed dirs=17 files=15 reused_dirs=0 reused_files=0 watches=0 fork_matches=0 postings=32 plan=39.458417ms archive=59.44875ms install=36.869708ms
+PUBLISHED history seed f25058a85b89a91514dac9e87a5a8d61295a3cfef6118ee6a91c86260074b370 8fa68ec5821e9462913e05ef565cdeeef3b2edd00633672a8ba5186af7bc5032 6FD3D60C-EAFD-42AC-ABC6-E16ECAECAAAC elapsed 12.883
+indexed mode=selective dirs=16 files=13 reused_dirs=1 reused_files=1 watches=1 fork_matches=0 postings=0 plan=36.063282917s archive=182.989333ms install=41.32725ms
+PUBLISHED history selective a4c5523ec5d000c4ca3e64d1ab0d925e28f6785e467c286b07dcf3c21d389903 aaded8842b077fd0a318562a7b12751fc723414d96e2f3927f9d2c85b91968b0 A4699C3A-AC8F-47A6-BCE9-8DB6A5F0857E elapsed 67.529
+PUBLISHED oracle forced 8b62db78b7b4b5159535ecf5864a1d492acad8f14595a6385df22f08dd644a45 aaded8842b077fd0a318562a7b12751fc723414d96e2f3927f9d2c85b91968b0 A4699C3A-AC8F-47A6-BCE9-8DB6A5F0857E elapsed 0.845
+apfs [native]: full directory walk, 1477 changed IDs in 2 pages
+PUBLISHED native native 356b5e93b58a78a6122d1104cb67709b8bfbea3037b662dd915d25f5326ba919 aaded8842b077fd0a318562a7b12751fc723414d96e2f3927f9d2c85b91968b0 A4699C3A-AC8F-47A6-BCE9-8DB6A5F0857E elapsed 43.013
+PUBLISHED walk walk c96c292d1b9e3690c5ccddd732494407dd5796fd7fcb914c8037894feaf5ca3e aaded8842b077fd0a318562a7b12751fc723414d96e2f3927f9d2c85b91968b0 A4699C3A-AC8F-47A6-BCE9-8DB6A5F0857E elapsed 0.975
+CONTROL native stale [] trees_equal True
+CONTROL walk stale [] trees_equal True
+RESULT {"mode": "selective", "uuid": "A4699C3A-AC8F-47A6-BCE9-8DB6A5F0857E", "bytes_changed": ["changed/data", "held/data", "hole0/data", "hole1/data", "hole2/data", "hole3/data", "hole4/data", "map0/data", "map1/data", "map2/data", "map3/data", "sqlite/db-shm", "sqlite/db-wal"], "stale": [], "trees_equal": true, "forced_matches_source": true}
+COMPLETE paired selective stale_paths 0 paired verification
+run=53137125094 artifact=signals-paired-macos-26-1
+ProductVersion:		26.7.3
+BuildVersion:		25G342
+BOUNDARY 30813166 30861426
+indexed mode=seed dirs=17 files=15 reused_dirs=0 reused_files=0 watches=0 fork_matches=0 postings=32 plan=38.711042ms archive=100.430291ms install=45.3465ms
+PUBLISHED history seed a9381414c653060aa8e7de3648e1ccf442896a49d43c10032af5bb881fa7a949 a2f1f44585b4a9d7a88fd3e3964f51dc744e0048e1ad3a50233f238e0f3d224c 3369A0BC-8395-40D1-9858-3C535273BC24 elapsed 17.866
+indexed mode=selective dirs=16 files=13 reused_dirs=1 reused_files=1 watches=1 fork_matches=0 postings=0 plan=37.987871083s archive=334.236209ms install=54.076958ms
+PUBLISHED history selective 76a2eadbb6f95710df5f0033f634adc26b1190f9b8c2e15eb18ebbfa39148055 0ad591282de4e47c9250a1a82e095d8bcebba67eaa9e0cb0f6da569c6e05678b CD644317-1BA1-4DF4-B72C-C4C19A451A69 elapsed 57.027
+PUBLISHED oracle forced 77654a1b9b134c44daac9fe555e24e2f2c0525fc3d83ab1e83707e77468140ef 0ad591282de4e47c9250a1a82e095d8bcebba67eaa9e0cb0f6da569c6e05678b CD644317-1BA1-4DF4-B72C-C4C19A451A69 elapsed 1.211
+apfs [native]: full directory walk, 1847 changed IDs in 2 pages
+PUBLISHED native native ff79cbeae61e4f4e3e07ebdcf7b4598db3d5195abc310718e8a08a2ff946b78f 0ad591282de4e47c9250a1a82e095d8bcebba67eaa9e0cb0f6da569c6e05678b CD644317-1BA1-4DF4-B72C-C4C19A451A69 elapsed 40.945
+PUBLISHED walk walk 46443ea67070c39797c166c7fd9c12ee79f0ca8af6a76c4e006b9ad65df164d3 0ad591282de4e47c9250a1a82e095d8bcebba67eaa9e0cb0f6da569c6e05678b CD644317-1BA1-4DF4-B72C-C4C19A451A69 elapsed 1.01
+CONTROL native stale [] trees_equal True
+CONTROL walk stale [] trees_equal True
+RESULT {"mode": "selective", "uuid": "CD644317-1BA1-4DF4-B72C-C4C19A451A69", "bytes_changed": ["changed/data", "held/data", "hole0/data", "hole1/data", "hole2/data", "hole3/data", "hole4/data", "map0/data", "map1/data", "map2/data", "map3/data", "sqlite/db-shm", "sqlite/db-wal"], "stale": [], "trees_equal": true, "forced_matches_source": true}
+COMPLETE paired selective stale_paths 0 paired verification

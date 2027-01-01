@@ -1,0 +1,106 @@
+job=164527531412 artifact=18398094545
+BuildVersion:		25G342
+SIGNED a2fb6eccaabb671b7b1129e7e8fbd0b79309f71a3221aa2977d42d9dfd94429b
+PROFILE short {'parents': 142, 'grandparents': 76, 'siblings': 176647, 'all_changed': 95, 'in_new': 34, 'new_dirs': 14, 'gone_dirs': 4, 'reached': 177316, 'linked': 49255, 'quiet': 26868} {'added': 52, 'removed': 2, 'replaced': 56, 'grew': 60, 'shrank': 3, 'same': 82, 'ctime': 1} current 9065282 prior 9065232
+indexed committed parent=a791a113d1ce7df2d5eb6ae6eb339f856a920efe525314ab573fa1deade103f0 tree=a011a8c4fa559c2f4780ba544dfd5059c59754c0c79fcedb1dc2fc8c1cc15106 source=com.apple.TimeMachine.2027-01-01-112147.local uuid=F76798C2-DA1D-473F-9A07-8E65C304AC7F image_bytes=2097152
+indexed mode=seed dirs=101 files=10002 reused_dirs=0 reused_files=0 watches=0 fork_matches=0 postings=10104 plan=66.704209ms archive=1.824388458s install=50.476125ms
+apfs tree cache: 105 hits, 0 misses, 4638253 logical metadata bytes served locally
+apfs summary cache: 0 hits, 0 misses (512 MiB combined metadata limit)
+repository upstream reads: 0 load calls, 4 list calls; pack=0 index=0 snapshot=0 other=0 bytes
+snapshot a791a113 saved
+using parent snapshot a791a113
+indexed delta ids=308 stream_bytes=94803521
+indexed committed parent=95ec542f59bc8cde25bbfeed912ae34a5bcf27e5134e4774280d35a25497160f tree=1a71db59b6edba1e1f1849fdc86f95cebc5e5fc51cd8e15fc198616fbe6bc36d source=com.apple.TimeMachine.2027-01-01-112211.local uuid=AD40A20A-4DE7-4205-AA23-5DC4F9887985 image_bytes=2097152
+indexed mode=selective dirs=4 files=4 reused_dirs=97 reused_files=300 watches=0 fork_matches=0 postings=1 plan=43.787192875s archive=542.165792ms install=164.364291ms
+apfs tree cache: 121 hits, 0 misses, 5010942 logical metadata bytes served locally
+apfs summary cache: 0 hits, 97 misses (512 MiB combined metadata limit)
+repository upstream reads: 0 load calls, 4 list calls; pack=0 index=0 snapshot=0 other=0 bytes
+snapshot 95ec542f saved
+SAMPLE_RESTORE indexed 7 bytes=equal links=equal xattrs=equal ACL_flags_times=equal
+using parent snapshot a791a113
+PINNED_CONTROL com.apple.TimeMachine.2027-01-01-112211.local AD40A20A-4DE7-4205-AA23-5DC4F9887985
+apfs [native]: full directory walk, 203 changed IDs in 1 pages
+apfs tree cache: 105 hits, 0 misses, 4638253 logical metadata bytes served locally
+apfs summary cache: 0 hits, 0 misses (512 MiB combined metadata limit)
+repository upstream reads: 0 load calls, 4 list calls; pack=0 index=0 snapshot=0 other=0 bytes
+snapshot 9d95a257 saved
+SAMPLE_RESTORE native 7 bytes=equal links=equal xattrs=equal ACL_flags_times=equal
+using parent snapshot a791a113
+PINNED_CONTROL com.apple.TimeMachine.2027-01-01-112211.local AD40A20A-4DE7-4205-AA23-5DC4F9887985
+snapshot 6f696045 saved
+SAMPLE_RESTORE walk 7 bytes=equal links=equal xattrs=equal ACL_flags_times=equal
+PINNED_CONTROL com.apple.TimeMachine.2027-01-01-112211.local AD40A20A-4DE7-4205-AA23-5DC4F9887985
+snapshot fe65809e saved
+SAMPLE_RESTORE forced 7 bytes=equal links=equal xattrs=equal ACL_flags_times=equal
+job=164529069654 artifact=18407742487
+BuildVersion:		25G342
+SIGNED a2fb6eccaabb671b7b1129e7e8fbd0b79309f71a3221aa2977d42d9dfd94429b
+PROFILE short {'parents': 142, 'grandparents': 76, 'siblings': 176647, 'all_changed': 95, 'in_new': 34, 'new_dirs': 14, 'gone_dirs': 4, 'reached': 177316, 'linked': 49255, 'quiet': 26868} {'added': 52, 'removed': 2, 'replaced': 56, 'grew': 60, 'shrank': 3, 'same': 82, 'ctime': 1} current 9065282 prior 9065232
+indexed committed parent=d60a276116a8b52dd70fa1f94867c40ff4b28a5d83bce878e43c8ac9f516bdfe tree=176aee0aa6cd2a4520ad6be80e2a53850eb500ab19914ae80418b2b0a2cd8679 source=com.apple.TimeMachine.2027-01-01-115256.local uuid=EC384FF6-3C7D-4EBD-A8E0-E2EF07821232 image_bytes=4408377344
+indexed mode=seed dirs=1315247 files=9065232 reused_dirs=0 reused_files=0 watches=0 fork_matches=0 postings=13950519 plan=41.885959ms archive=1h3m28.63204375s install=11.091459083s
+apfs tree cache: 86618 hits, 1228633 misses, 96198374 logical metadata bytes served locally
+apfs summary cache: 0 hits, 0 misses (512 MiB combined metadata limit)
+repository upstream reads: 0 load calls, 4 list calls; pack=0 index=0 snapshot=0 other=0 bytes
+snapshot d60a2761 saved
+VALIDATED_GENERATOR {'budget': 59521576960, 'charged_blocks_bytes': 43451052032, 'random_bytes': 1889754745, 'files': {'empty': 104082, 'dense': 5488702, 'hole_only': 77327, 'sparse': 91764, 'sparse_logical': 2905468804239, 'stripe_allocated': 177385472, 'cloned': 3194683, 'cloned_logical': 224384971340, 'growth_bytes': 3280942, 'chmod': 1}, 'singleton_paths': {'unchanged': 8692815, 'same': 78, 'shrank': 3, 'grew': 60, 'removed': 2, 'replaced': 56, 'ctime': 1, 'added': 52}, 'linked_paths': {'unchanged': 372213, 'same': 4}, 'logical_before': {'unchanged': 3176086692798, 'same': 187537125, 'shrank': 2786499, 'grew': 1847467234, 'removed': 1180, 'replaced': 23719667, 'ctime': 2506752}, 'logical_after': {'unchanged': 3176086692798, 'same': 187537125, 'shrank': 674880, 'grew': 1850748176, 'replaced': 23994821, 'ctime': 2506752, 'added': 96742}, 'pending_edits': 0, 'clone_templates': 2572, 'max_unchanged': 68719476736}
+using parent snapshot d60a2761
+indexed delta ids=67804 stream_bytes=907920338
+indexed committed parent=232f62db25a745dedd85d1a59f836c315d9b8bfe248278d725368280f0cd319d tree=36a51679b3e464428809f2831e6b6c650f0dbab5b20a6ec778dcf6285f617b8e source=com.apple.TimeMachine.2027-01-01-125715.local uuid=65491A7C-A489-4B50-8172-BBF8F0AE63D7 image_bytes=4408377344
+indexed mode=selective dirs=230 files=254 reused_dirs=26723 reused_files=177444 watches=0 fork_matches=0 postings=122 plan=2m32.727260875s archive=2m26.010817833s install=8.606260834s
+apfs tree cache: 184 hits, 1251370 misses, 3879499 logical metadata bytes served locally
+apfs summary cache: 64147 hits, 1250880 misses (512 MiB combined metadata limit)
+repository upstream reads: 0 load calls, 4 list calls; pack=0 index=0 snapshot=0 other=0 bytes
+snapshot 232f62db saved
+SAMPLE_CATEGORIES {'same': 2, 'shrank': 2, 'grew': 2, 'added': 2, 'replaced': 2}
+SAMPLE_RESTORE indexed 18 bytes=equal links=equal xattrs=equal ACL_flags_times=equal
+using parent snapshot d60a2761
+PINNED_CONTROL com.apple.TimeMachine.2027-01-01-125715.local 65491A7C-A489-4B50-8172-BBF8F0AE63D7
+apfs [native]: full directory walk, 34308 changed IDs in 35 pages
+apfs tree cache: 64276 hits, 1250971 misses, 1471013 logical metadata bytes served locally
+apfs summary cache: 0 hits, 0 misses (512 MiB combined metadata limit)
+repository upstream reads: 0 load calls, 4 list calls; pack=0 index=0 snapshot=0 other=0 bytes
+snapshot acbf4e2a saved
+SAMPLE_RESTORE native 18 bytes=equal links=equal xattrs=equal ACL_flags_times=equal
+using parent snapshot d60a2761
+PINNED_CONTROL com.apple.TimeMachine.2027-01-01-125715.local 65491A7C-A489-4B50-8172-BBF8F0AE63D7
+snapshot 67ecbab3 saved
+SAMPLE_RESTORE walk 18 bytes=equal links=equal xattrs=equal ACL_flags_times=equal
+PINNED_CONTROL com.apple.TimeMachine.2027-01-01-125715.local 65491A7C-A489-4B50-8172-BBF8F0AE63D7
+snapshot bec71e38 saved
+SAMPLE_RESTORE forced 18 bytes=equal links=equal xattrs=equal ACL_flags_times=equal
+job=164529069632 artifact=18409381315
+BuildVersion:		25G342
+SIGNED a2fb6eccaabb671b7b1129e7e8fbd0b79309f71a3221aa2977d42d9dfd94429b
+PROFILE long {'parents': 84669, 'grandparents': 23656, 'siblings': 343996, 'all_changed': 305845, 'in_new': 207559, 'new_dirs': 56639, 'gone_dirs': 1825, 'reached': 697003, 'linked': 50126, 'quiet': 48119} {'added': 232340, 'removed': 27517, 'replaced': 52281, 'grew': 821, 'shrank': 127, 'same': 4933, 'ctime': 50958} current 9268755 prior 9063932
+indexed committed parent=44ed12ec537458693924249a05bb767fdbe7625567eb22b970b53f0a4a5dc7f7 tree=20f1ee8c6460b4a97dea9766fdcbfdd186d52d8a510e7acdec9e3962bf8e423e source=com.apple.TimeMachine.2027-01-01-115643.local uuid=A7C42C7A-F1E8-4CD8-9214-9161AC2133E9 image_bytes=4916297728
+indexed mode=seed dirs=1306192 files=9063932 reused_dirs=0 reused_files=0 watches=0 fork_matches=0 postings=15650599 plan=41.427833ms archive=1h17m49.719238167s install=15.947261917s
+apfs tree cache: 84317 hits, 1221879 misses, 96062553 logical metadata bytes served locally
+apfs summary cache: 0 hits, 0 misses (512 MiB combined metadata limit)
+repository upstream reads: 0 load calls, 4 list calls; pack=0 index=0 snapshot=0 other=0 bytes
+snapshot 44ed12ec saved
+VALIDATED_GENERATOR {'budget': 59531624448, 'charged_blocks_bytes': 51959525376, 'random_bytes': 2185983530, 'files': {'empty': 114353, 'dense': 4094809, 'hole_only': 74479, 'sparse': 89047, 'sparse_logical': 2909077998190, 'cloned': 4864411, 'cloned_logical': 231601070749, 'stripe_allocated': 505831424, 'growth_bytes': 1126284312, 'chmod': 25539, 'restored_mtime': 25419}, 'singleton_paths': {'unchanged': 8558415, 'grew': 821, 'replaced': 52281, 'ctime': 50958, 'same': 4933, 'shrank': 127, 'removed': 27517, 'added': 229354}, 'linked_paths': {'unchanged': 368880, 'added': 2986}, 'logical_before': {'unchanged': 3109849680100, 'grew': 41456498789, 'replaced': 7668818565, 'ctime': 1179941698, 'same': 2305005317, 'shrank': 423346619, 'removed': 14011140252}, 'logical_after': {'unchanged': 3109849680100, 'grew': 42582783101, 'replaced': 7570977973, 'ctime': 1179941698, 'same': 2305005317, 'shrank': 235684969, 'added': 14985783967}, 'pending_edits': 0, 'clone_templates': 2576, 'max_unchanged': 68719476736}
+using parent snapshot 44ed12ec
+indexed delta ids=644345 stream_bytes=15352140496
+indexed committed parent=b5e29d5de372831a8df63463fc5bd8c69ec2c09f87312cdc431e442377264ddd tree=c29c23bac6e0156a67f7aa5a5551c53cb72ef618884081af3a19e7f917ce038f source=com.apple.TimeMachine.2027-01-01-132248.local uuid=5D67D03D-5A45-45E4-9E2F-0DC0C32A1BB9 image_bytes=4994809856
+indexed mode=selective dirs=105080 files=341460 reused_dirs=47396 reused_files=367452 watches=0 fork_matches=0 postings=363993 plan=3m44.306220833s archive=5m41.765639s install=11.43360625s
+apfs tree cache: 23461 hits, 1378724 misses, 44979736 logical metadata bytes served locally
+apfs summary cache: 55715 hits, 1200211 misses (512 MiB combined metadata limit)
+repository upstream reads: 0 load calls, 4 list calls; pack=0 index=0 snapshot=0 other=0 bytes
+snapshot b5e29d5d saved
+SAMPLE_CATEGORIES {'added': 2, 'grew': 2, 'replaced': 2, 'ctime': 2, 'same': 2}
+SAMPLE_RESTORE indexed 18 bytes=equal links=equal xattrs=equal ACL_flags_times=equal
+using parent snapshot 44ed12ec
+PINNED_CONTROL com.apple.TimeMachine.2027-01-01-132248.local 5D67D03D-5A45-45E4-9E2F-0DC0C32A1BB9
+apfs [native]: full directory walk, 578671 changed IDs in 579 pages
+apfs tree cache: 72563 hits, 1231808 misses, 45600980 logical metadata bytes served locally
+apfs summary cache: 0 hits, 0 misses (512 MiB combined metadata limit)
+repository upstream reads: 0 load calls, 4 list calls; pack=0 index=0 snapshot=0 other=0 bytes
+snapshot 8d2de069 saved
+SAMPLE_RESTORE native 18 bytes=equal links=equal xattrs=equal ACL_flags_times=equal
+using parent snapshot 44ed12ec
+PINNED_CONTROL com.apple.TimeMachine.2027-01-01-132248.local 5D67D03D-5A45-45E4-9E2F-0DC0C32A1BB9
+snapshot 8d628982 saved
+SAMPLE_RESTORE walk 18 bytes=equal links=equal xattrs=equal ACL_flags_times=equal
+PINNED_CONTROL com.apple.TimeMachine.2027-01-01-132248.local 5D67D03D-5A45-45E4-9E2F-0DC0C32A1BB9
+snapshot 07a936e3 saved
+SAMPLE_RESTORE forced 18 bytes=equal links=equal xattrs=equal ACL_flags_times=equal
