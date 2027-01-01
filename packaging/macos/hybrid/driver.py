@@ -24,8 +24,8 @@ runner=Path(os.environ["RUNNER_TEMP"]).resolve()
 report=runner/"report"
 profiles=top/"fixtures/packaging/macos/profiles"
 variant=sys.argv[1]
-assert variant in ("mutation","stress","workers","extended","short","long")
-small=variant in ("mutation","stress","workers","extended")
+assert variant in ("mutation","stress","workers","extended","rolling","short","long")
+small=variant in ("mutation","stress","workers","extended","rolling")
 volume=Path("/System/Volumes/Data")
 state=Path("/Volumes/ResticV3Bench")
 info=plistlib.loads(subprocess.check_output(["diskutil","info","-plist",state]))
@@ -67,7 +67,7 @@ settings=dict(job.env,RESTIC_EPHEMERAL_MAC="1",RUNNER_ENVIRONMENT="github-hosted
               GOMAXPROCS="4",GOMEMLIMIT="3GiB",TMPDIR=str(state))
 args=["backup","--use-fs-snapshot","--apfs-snapshot-volume",str(volume),"--one-file-system",
       "--resume=false","--no-scan","--apfs-sparse=true","--apfs-clone-dedupe=false",
-      "--exclude-tm-excluded="+str(variant=="stress").lower(),"--exclude-cloud-files=false","--use-fsevents=false",
+      "--exclude-tm-excluded="+str(variant in ("stress","rolling")).lower(),"--exclude-cloud-files=false","--use-fsevents=false",
       "--apfs-snapshot-diff=false","--storage-profile","none","--compression","auto"]
 def emit(event,**fields):
     row=dict(event=event,profile=variant,elapsed=round(time.monotonic()-job.started,3),
@@ -152,6 +152,11 @@ def pin(pair):
     assert m.is_mount() and os.statvfs(m).f_flag & os.ST_RDONLY
     pins[uid]=(os.open(m,os.O_RDONLY),m)
     return m/src.relative_to("/")
+
+def unpin(uid):
+    fd,m=pins.pop(uid)
+    os.close(fd)
+    subprocess.run(["/sbin/umount",m],check=True)
 
 def verify(mode,row,frozen,names):
     out=state/("restore-"+mode)
@@ -323,12 +328,11 @@ def run():
     check_probes(probes)
     emit("COMPLETE",a=a[1],b=b[1],results=results,probes=probes)
 try:
-    if variant=="extended":
+    if variant in ("extended","rolling"):
         import chain
         chain.run(sys.modules[__name__])
     else:
         run()
 finally:
-    for fd,m in pins.values():
-        os.close(fd)
-        subprocess.run(["/sbin/umount",m],check=True)
+    for uid in list(pins):
+        unpin(uid)

@@ -1,14 +1,16 @@
-"""Advance independent repository and cache clones through A→B→C→D."""
+"""Advance independent repository and cache clones through successive snapshot pairs."""
 
 import json
 import shutil
 
 import extended
+import rolling_cases
 import writers
 
 
 def run(d):
-    fixture = extended.make(d.src)
+    fixture = rolling_cases.Rolling(d.src) if d.variant == "rolling" else extended.make(d.src)
+    steps = getattr(fixture, "steps", 3)
     try:
         fixture.seed()
         d.cold_tree()
@@ -23,7 +25,7 @@ def run(d):
         for mode in ("hybrid", "indexed", "forced"):
             shutil.copytree(d.base, d.state / mode, copy_function=d.clone)
             last[mode] = seed
-        for step in range(1, 4):
+        for step in range(1, steps + 1):
             d.emit("TRANSITION", step=step)
             fixture.change(step)
             # This becomes the next delta's start marker. Keep the older boundary for the current delta.
@@ -47,7 +49,8 @@ def run(d):
             assert len({r["tree"] for r in last.values()}) == 1
             d.check_probes(probes)
             d.emit("TRANSITION_VERIFIED", step=step, tree=last["forced"]["tree"], counts=counts, probes=probes)
+            d.unpin(a[1])
             a, previous, cursor = b, frozen, next_cursor
-        d.emit("COMPLETE", transitions=3)
+        d.emit("COMPLETE", transitions=steps)
     finally:
         fixture.close()

@@ -40,8 +40,7 @@ patch("cmd/restic/indexed_backup.go",
             if err==nil {err=prepare(nil)}
         } else if err == nil {
             var changes *apfs.ReplicationChanges'''),
-      ('mode = "rebuild"', 'return zero,nil,fmt.Errorf("benchmark refuses fallback: %w",err)'),
-      ('return zero,nil,fmt.Errorf("benchmark refuses fallback: %w",err)', 'if os.Getenv("RESTIC_EPHEMERAL_MAC")=="1" {return zero,nil,fmt.Errorf("benchmark refuses fallback: %w",err)}; mode="rebuild"'))
+      ('mode = "rebuild"', 'if os.Getenv("RESTIC_EPHEMERAL_MAC")=="1" {return zero,nil,fmt.Errorf("benchmark refuses fallback: %w",err)}; mode="rebuild"'))
 # Count the actual frozen filesystem operations, independent of the planner. This code observes requests only and never changes a return value.
 patch("internal/apfs/snapshot_darwin.go",
       ('"sync"', '"sync"\n "sync/atomic"'),
