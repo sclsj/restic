@@ -1,0 +1,69 @@
+name: Darwin symlink restore verification
+on:
+  push:
+    branches: [test/apfs-replication-coverage-20261227]
+    paths: ['.github/workflows/apfs-link-mode.yml', 'internal/fs/node_link_mode_darwin_test.go', 'internal/fs/node_generic_darwin.go']
+permissions:
+  contents: read
+jobs:
+  restore:
+    if: github.repository == 'sclsj/restic' && github.ref == 'refs/heads/test/apfs-replication-coverage-20261227'
+    strategy:
+      fail-fast: false
+      matrix:
+        host: [macos-15, macos-26]
+    runs-on: ${{ matrix.host }}
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Verify link modes and restore synthetic archives
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$RUNNER_ENVIRONMENT/$RUNNER_ARCH" = github-hosted/ARM64
+          export MACOSX_DEPLOYMENT_TARGET=12.0 CGO_ENABLED=1 GOARCH=arm64
+          out="$RUNNER_TEMP/link-output"
+          mkdir "$out"
+          exec > >(tee "$out/results.log") 2>&1
+          sw_vers
+          go test -count=1 -v ./internal/fs -run '^TestDarwinLinkModeNoFollow$'
+          go build -trimpath -o "$out/restic" ./cmd/restic
+          cd "$out"
+          codesign --force --sign - restic
+          codesign -v --strict restic
+          shasum -a 256 restic | tee SHA256SUMS
+          export RESTIC_PASSWORD=synthetic-only RESTIC_REPOSITORY="$RUNNER_TEMP/repo" RESTIC_CACHE_DIR="$RUNNER_TEMP/cache"
+          src="$RUNNER_TEMP/fixture"
+          mkdir "$src"
+          printf sentinel > "$src/target"
+          chmod 600 "$src/target"
+          ln -s target "$src/real"
+          ln -s missing "$src/dangling"
+          chmod -h 711 "$src/real"
+          chmod -h 755 "$src/dangling"
+          ./restic init
+          ./restic backup --no-scan --use-fs-snapshot=false --use-fsevents=false --resume=false --exclude-tm-excluded=false --prevent-sleep=false "$src"
+          for mask in 077 022; do
+            dst="$RUNNER_TEMP/restore-$mask"
+            (umask "$mask" && ./restic restore latest --target "$dst" --verify)
+            for item in target real dangling; do
+              test "$(stat -f '%p' "$src/$item")" = "$(stat -f '%p' "$dst$src/$item")"
+            done
+            test "$(readlink "$dst$src/real")" = target
+            test "$(readlink "$dst$src/dangling")" = missing
+            cmp "$src/target" "$dst$src/target"
+            echo "RESTORE_OK $mask"
+          done
+          ./restic check --read-data
+          echo PASSED > SUCCESS
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: darwin-link-${{ matrix.host }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/link-output/
+          retention-days: 5

@@ -33,6 +33,19 @@ static int metadata_read(const char *path, unsigned int *flags, long long *birth
     return err;
 }
 
+// Never use chmod on a link. The destination may be dangling, or outside
+// the restore tree. Verify both the link identity and the effective mode.
+static int metadata_link_mode(const char *path, unsigned int mode) {
+    struct stat before, after;
+    if (lstat(path, &before) != 0) return errno;
+    if (!S_ISLNK(before.st_mode)) return EINVAL;
+    if ((before.st_mode & 07777) == mode) return 0;
+    if (lchmod(path, (mode_t)mode) != 0) return errno;
+    if (lstat(path, &after) != 0) return errno;
+    if (!S_ISLNK(after.st_mode) || before.st_dev != after.st_dev || before.st_ino != after.st_ino) return ESTALE;
+    return (after.st_mode & 07777) == mode ? 0 : ENOTSUP;
+}
+
 static int metadata_birth(const char *path, long long sec, long long nsec) {
     struct attrlist attrs = {0};
     attrs.bitmapcount = ATTR_BIT_MAP_COUNT;
@@ -82,6 +95,7 @@ import "C"
 import (
 	"encoding/json"
 	"fmt"
+	"os"
 	"strings"
 	"syscall"
 	"unsafe"
@@ -132,6 +146,23 @@ func nodeRestoreFinalAttributes(node *data.Node, path string) error {
 	if m.BirthNsec < 0 || m.BirthNsec >= 1e9 || strings.ContainsRune(m.ACL, 0) { return fmt.Errorf("invalid Darwin metadata") }
 	cpath := C.CString(path)
 	defer C.free(unsafe.Pointer(cpath))
+	// symlink(2) used the restore process's umask. Apply the archived
+	// Darwin mode before the ACL and any restrictive flags.
+	if node.Type == data.NodeTypeSymlink {
+		mode := C.uint(node.Mode.Perm())
+		if node.Mode&os.ModeSetuid != 0 {
+			mode |= 04000
+		}
+		if node.Mode&os.ModeSetgid != 0 {
+			mode |= 02000
+		}
+		if node.Mode&os.ModeSticky != 0 {
+			mode |= 01000
+		}
+		if e := C.metadata_link_mode(cpath, mode); e != 0 {
+			return fmt.Errorf("restore Darwin symlink mode %q: %w", path, syscall.Errno(e))
+		}
+	}
 	if e := C.metadata_birth(cpath, C.longlong(m.BirthSec), C.longlong(m.BirthNsec)); e != 0 { return fmt.Errorf("restore birthtime %q: %w", path, syscall.Errno(e)) }
 	acl := C.CString(m.ACL)
 	defer C.free(unsafe.Pointer(acl))
