@@ -6,13 +6,13 @@ Use `--apfs-indexed-replication` to select an independent incremental method on 
 
 | Requirement | Supported scope |
 |---|---|
-| System | ARM64 macOS 15.8.3 build 24H241 or 26.7.3 build 25G342, cgo enabled |
+| System | ARM64 with cgo on 15.8.3 build 24H241, 26.7.3 build 25G342, or the [12.6.7 build 21G651 research pilot](apfs-indexed-monterey-lab.md#follow-up-with-a-monterey-origin-snapshot-chain) |
 | Source | A single canonical directory below a dedicated APFS mount under `/Volumes` without nested mounts. For the separate system Data pilot see below |
 | Snapshot service | macOS must be able to create and mount a fresh local snapshot of this volume and read its private replication stream |
 | State | A trusted private cache outside the dedicated volume, with room for the current encrypted index, working database, replacement and normal repository caches |
 | Selection | Ordinary patterns, resolved exclusion files, size limits, Time Machine xattrs, `--exclude-caches`, and simple basename markers with optional regular-file headers |
 
-The build gate is exact. ARM64 Monterey 12.6.7, multiple roots and crossing nested volumes remain unsupported. Real cloud-provider placeholder transitions and unrestricted system-wide archives have not been qualified. Use the existing guarded method for production Data backups. This method requires its own parent handling. Do not combine it with FSEvents, native diff, guarded replication, snapshot diff, resumable WALs, dry runs, `--skip-if-unchanged`, atime collection or flags that relax identity or timestamp checks.
+The build gate is exact. The Monterey pilot covers a synthetic Data subtree and requires the updated branch binary. Multiple roots and crossing nested volumes remain unsupported. Real cloud-provider placeholder transitions and unrestricted system-wide archives have not been qualified. Use the existing guarded method for production Data backups. This method requires its own parent handling. Do not combine it with FSEvents, native diff, guarded replication, snapshot diff, resumable WALs, dry runs, `--skip-if-unchanged`, atime collection or flags that relax identity or timestamp checks.
 
 This method reads a **volume-wide** private APFS stream. It can consume payloads for unrelated and excluded files on that volume. It archives only selected paths from the frozen filesystem. Use this only with authority to process the entire volume, even when the selection is tiny. The stream is neither uploaded nor used as file content. No replica volume or second replication pass is needed.
 
