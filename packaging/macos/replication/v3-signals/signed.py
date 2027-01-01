@@ -52,7 +52,8 @@ def cmd(repo,*argv,pin=None,bind=None):
     extra={} if pin is None else dict(PAIR_NAME=pin[0],PAIR_UUID=pin[1])
     if bind:
         extra.update(PAIR_RECORD="yes",PAIR_BASE=bind["id"],PAIR_TREE=bind["tree"])
-    proc=sp.run([control if pin else signed,"-r",work/repo,"--cache-dir",work/(repo+"-cache"),*argv],
+    active="history" if pin else repo
+    proc=sp.run([control if pin else signed,"-r",work/active,"--cache-dir",work/(active+"-cache"),*argv],
         env=dict(env,**extra),cwd=work,capture_output=True,text=True,timeout=900)
     if proc.returncode:
         print("FAILURE",repo,argv[0],proc.returncode,proc.stderr[-1000:])
@@ -74,8 +75,11 @@ def backup(repo,pin=None):
         assert "PINNED_CONTROL "+pin[0]+" "+pin[1] in log
         mode="forced" if repo=="oracle" else repo
         if mode=="native":
+            for line in log.splitlines():
+                if "apfs [native]" in line or "full read required" in line:
+                    print(line)
             assert "apfs [native]: full directory walk" in log and "full read required" not in log
-            print(next(line for line in log.splitlines() if "apfs [native]" in line))
+
     else:
         name=re.search(r"apfs: created local snapshot (\S+) on ",log)[1]
         uid=snapshots()[name]
@@ -175,7 +179,22 @@ if paired:
     assert mode=="selective"
 else:
     assert mode=="disk-history"
-controls={k:backup(k,b)[0] for k in copies}
+# The absolute cache path is in the authenticated selection. Rotate clones
+# through the original paths while the indexed process is no longer running.
+def pinned_copy(name):
+    saved=work/"published"
+    saved.mkdir()
+    for suffix in ("","-cache"):
+        (work/("history"+suffix)).rename(saved/("history"+suffix))
+        (work/(name+suffix)).rename(work/("history"+suffix))
+    try:
+        return backup(name,b)[0]
+    finally:
+        for suffix in ("","-cache"):
+            (work/("history"+suffix)).rename(work/(name+suffix))
+            (saved/("history"+suffix)).rename(work/("history"+suffix))
+        saved.rmdir()
+controls={k:pinned_copy(k) for k in copies}
 oracle=controls["oracle"]
 assert not oracle.get("parent")
 dest=work/"frozen"
