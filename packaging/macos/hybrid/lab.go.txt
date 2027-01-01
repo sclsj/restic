@@ -1,0 +1,63 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/restic/restic/internal/apfs"
+	"github.com/restic/restic/internal/archiver"
+	"github.com/restic/restic/internal/fsevents"
+)
+
+// This entry point is compiled only by the hosted benchmark overlay. Both input samples must belong to the selected seed and frozen endpoint.
+type hybridEvidence struct {
+	Old, New, Volume, Root string
+	Cursor                 uint64
+	Before, After          []uint64
+}
+
+func (s *indexedCLI) hybridPlan(ctx context.Context, old, cur *apfs.SnapshotHandle, volume string) error {
+	var evidence hybridEvidence
+	raw, err := os.ReadFile(os.Getenv("HYBRID_INPUT"))
+	if err != nil {
+		return err
+	}
+	if err = json.Unmarshal(raw, &evidence); err != nil {
+		return err
+	}
+	if evidence.Old != old.UUID || evidence.New != cur.UUID || evidence.Root != s.root || evidence.Volume != volume || !strings.HasPrefix(s.root, "/private/tmp/measured-") || evidence.Before == nil || evidence.After == nil || evidence.Cursor <= 1 {
+		return errors.New("unbound writer samples or FSEvents baseline")
+	}
+	start := time.Now()
+	replay, err := fsevents.ReplayDataVolume(ctx, []string{apfs.DefaultDataVolume}, evidence.Cursor, volume)
+	if err != nil {
+		return err
+	}
+	if replay == nil || replay.VolumeUUID != volume || replay.CurrentEventID < evidence.Cursor {
+		return errors.New("invalid device replay")
+	}
+	replayed := time.Now()
+	native, err := apfs.CompareNative(ctx, old, cur)
+	if err != nil {
+		return err
+	}
+	queried := time.Now()
+	s.policy.Hybrid, err = archiver.NewHybridChanges(native, unionWriterIDs(evidence.Before, evidence.After), replay)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("HYBRID native_ids=%d before=%d after=%d events=%d replay=%s native=%s compactions=%d\n", native.Count(), len(evidence.Before), len(evidence.After), len(replay.DirtyPaths), replayed.Sub(start), queried.Sub(replayed), replay.HistoryCompactions)
+	return nil
+}
+
+func unionWriterIDs(before, after []uint64) []uint64 {
+	ids := append(before, after...)
+	slices.Sort(ids)
+	return slices.Compact(ids)
+}

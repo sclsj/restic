@@ -1,0 +1,64 @@
+name: Paired selective hybrid and indexed replication
+on:
+  push:
+    branches: [test/macos-hybrid-20270101]
+    paths:
+      - '.github/workflows/macos-hybrid.yml'
+      - 'packaging/macos/hybrid/**'
+      - 'internal/**'
+permissions:
+  contents: read
+env:
+  FIXTURES: 7c7a0a6adc796738d3608e971a39f3c2ff2c8358
+jobs:
+  counterexamples:
+    if: github.repository == 'sclsj/restic' && !contains(github.event.head_commit.message, '[scale-only]')
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-26]
+        scenario: [mutation, stress]
+    timeout-minutes: 55
+    env:
+      SCENARIO: ${{ matrix.scenario }}
+    steps: &experiment
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.FIXTURES }}
+          path: fixtures
+          persist-credentials: false
+          sparse-checkout: packaging/macos/profiles
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Paired backup and independent restore checks
+        run: |
+          set -euo pipefail
+          bash packaging/macos/hybrid/run.sh 2>&1 | tee "$RUNNER_TEMP/bench.log"
+          grep -q '^BENCH {"event": "COMPLETE"' "$RUNNER_TEMP/bench.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: hybrid-${{ matrix.os }}-${{ env.SCENARIO }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/bench.log
+            ${{ runner.temp }}/report/
+  profiles:
+    if: github.repository == 'sclsj/restic' && contains(github.event.head_commit.message, '[scale')
+    runs-on: macos-26
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-26]
+        scenario: [short, long]
+    timeout-minutes: 360
+    env:
+      SCENARIO: ${{ matrix.scenario }}
+    steps: *experiment

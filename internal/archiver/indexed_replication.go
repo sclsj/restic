@@ -28,7 +28,7 @@ type indexedPass struct {
 	checkedForks map[string][32]byte
 	tx *bolt.Tx
 	ranges *indexedRanges
-	delta *apfs.ReplicationChanges
+	delta indexedDelta
 	parent *data.Snapshot
 	root string
 	marked map[string]bool
@@ -40,6 +40,7 @@ type indexedPass struct {
 	batchWrites, batchBytes, flushes int
 }
 
+var aliasesBucket = []byte("hybrid-v1/aliases")
 var postingsBucket = []byte("indexed-v2/postings")
 var watchesBucket = []byte("indexed-v2/watch")
 var indexState = []byte("indexed-v3/state")
@@ -56,12 +57,26 @@ func prepareIndexed(ctx context.Context, tx *bolt.Tx, root string, parent *data.
 	return prepareWithPolicy(ctx, tx, root, parent, delta, nil)
 }
 
-func prepareWithPolicy(ctx context.Context, tx *bolt.Tx, root string, parent *data.Snapshot, delta *apfs.ReplicationChanges, policy *IndexedPolicy) (*indexedPass, error) {
+func prepareWithPolicy(ctx context.Context, tx *bolt.Tx, root string, parent *data.Snapshot, replication *apfs.ReplicationChanges, policy *IndexedPolicy) (*indexedPass, error) {
 	if tx == nil || !tx.Writable() || !path.IsAbs(root) || (policy == nil && path.Dir(root) != "/") || root == "/" || path.Clean(root) != root {
 		return nil, errors.New("invalid index context")
 	}
+	var delta indexedDelta
+	if replication != nil {
+		delta = replication
+	}
+	if policy != nil && policy.Hybrid != nil {
+		if delta != nil || !policy.TrackAliases {
+			return nil, errors.New("conflicting or incomplete hybrid policy")
+		}
+		delta = policy.Hybrid
+	}
 	p := &indexedPass{policy: policy, blockedDirs: make(map[string]bool), checkedForks: make(map[string][32]byte), tx: tx, delta: delta, root: root, parent: parent, marked: map[string]bool{root: true}}
-	for _, b := range [][]byte{postingsBucket, watchesBucket, indexState} {
+	buckets := [][]byte{postingsBucket, watchesBucket, indexState}
+	if policy != nil && policy.TrackAliases {
+		buckets = append(buckets, aliasesBucket)
+	}
+	for _, b := range buckets {
 		if parent == nil {
 			if _, err := tx.CreateBucket(b); err != nil {
 				return nil, err
@@ -126,13 +141,20 @@ func prepareWithPolicy(ctx context.Context, tx *bolt.Tx, root string, parent *da
 	if err != nil {
 		return nil, err
 	}
+	if policy != nil && policy.Hybrid != nil {
+		err = tx.Bucket(aliasesBucket).ForEach(func(k, v []byte) error {
+			if len(v) != 1 || v[0] != 1 { return errors.New("invalid hard-link watch") }
+			return mark(string(k))
+		})
+		if err != nil { return nil, err }
+	}
 	err = tx.Bucket(watchesBucket).ForEach(func(k, v []byte) error {
 		name := string(k)
 		if !indexedName(root, name) || !validWatch(v) {
 			return errors.New("invalid watch")
 		}
 		p.watches++
-		if len(v) == forkReceiptSize && !p.marked[name] && policy != nil && policy.ForkMatches != nil &&
+		if len(v) == forkReceiptSize && !p.marked[name] && policy != nil && policy.Hybrid == nil && policy.ForkMatches != nil &&
 			len(p.checkedForks) < 1000000 && policy.ForkMatches(name, binary.BigEndian.Uint64(v[1:9]), [32]byte(v[9:])) {
 			p.checkedForks[name] = sha256.Sum256(v)
 			return ctx.Err()
@@ -159,6 +181,9 @@ func (p *indexedPass) begin(o Options, targets []string, s SnapshotOptions) erro
 
 func (p *indexedPass) reuse(name string, n *data.Node) bool {
 	if p.rebuilding || p.parent == nil || n == nil || p.blockedDirs[path.Dir(name)] || p.marked[name] || !indexedName(p.root, name) {
+		return false
+	}
+	if p.policy != nil && p.policy.Hybrid != nil && !p.policy.Hybrid.events.ShouldSkipDir(name) {
 		return false
 	}
 	if n.Type == data.NodeTypeDir {
@@ -288,6 +313,9 @@ func (p *indexedPass) observe(name string, fi *fs.ExtendedFileInfo, meta fs.File
 		return p.record(fi.Inode,name,tag,0)
 	}
 	p.files++
+	if p.policy != nil && p.policy.TrackAliases && fi.Links > 1 {
+		if err := p.put(aliasesBucket, []byte(name), []byte{1}); err != nil { return err }
+	}
 	reader, ok := meta.(interface{ ReplicationStream(uint64) uint64 })
 	if !ok {
 		return errors.New("stream identity unavailable")

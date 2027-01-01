@@ -19,9 +19,11 @@ const MaxIndexedFork = 1 << 20
 const forkReceiptSize = 1 + 8 + 32
 
 type IndexedPolicy struct {
-	Static      SelectByNameFunc
-	Markers     []string
-	ForkMatches func(string, uint64, [32]byte) bool
+	Hybrid       *HybridChanges
+	TrackAliases bool
+	Static       SelectByNameFunc
+	Markers      []string
+	ForkMatches  func(string, uint64, [32]byte) bool
 }
 
 func validWatch(v []byte) bool {
@@ -88,7 +90,7 @@ func PrepareIndexedSession(ctx context.Context, db *bolt.DB, root string, opts S
 		return nil, err
 	}
 	parent := opts.ParentSnapshot
-	if delta == nil {
+	if delta == nil && policy.Hybrid == nil {
 		parent = nil
 	}
 	p, err := prepareWithPolicy(ctx, tx, root, parent, delta, &policy)
@@ -96,7 +98,7 @@ func PrepareIndexedSession(ctx context.Context, db *bolt.DB, root string, opts S
 		_ = tx.Rollback()
 		return nil, err
 	}
-	if delta == nil && opts.ParentSnapshot != nil {
+	if parent == nil && opts.ParentSnapshot != nil {
 		p.parent, p.rebuilding = opts.ParentSnapshot, true
 	}
 	s := &IndexedSession{p: p}

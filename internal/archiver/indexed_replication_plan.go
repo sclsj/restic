@@ -78,6 +78,12 @@ func (p *indexedPass) checkIndexedPlan(ctx context.Context) error {
 	if hits != p.planHits {
 		return errors.New("indexed postings changed during planning")
 	}
+	if p.policy != nil && p.policy.Hybrid != nil {
+		if err := p.tx.Bucket(aliasesBucket).ForEach(func(k, v []byte) error {
+			if !p.marked[string(k)] { return errors.New("uncovered hybrid hard link") }
+			return ctx.Err()
+		}); err != nil { return err }
+	}
 	seen := 0
 	if err := watches.ForEach(func(k, v []byte) error {
 		digest, checked := p.checkedForks[string(k)]
