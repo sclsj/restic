@@ -91,3 +91,15 @@ jobs:
     env:
       SCENARIO: rolling
     steps: *experiment
+  controls:
+    if: github.repository == 'sclsj/restic' && contains(github.event.head_commit.message, '[controls]')
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-26]
+        scenario: [negative, sparse]
+    timeout-minutes: 60
+    env:
+      SCENARIO: ${{ matrix.scenario }}
+    steps: *experiment

@@ -1,5 +1,7 @@
 """Paired measurements on a fresh hosted Mac using the same binary and independent APFS clones."""
 import writers
+import negative
+import sparse
 import workers
 import cases
 import verify as oracle
@@ -24,8 +26,8 @@ runner=Path(os.environ["RUNNER_TEMP"]).resolve()
 report=runner/"report"
 profiles=top/"fixtures/packaging/macos/profiles"
 variant=sys.argv[1]
-assert variant in ("mutation","stress","workers","extended","rolling","short","long")
-small=variant in ("mutation","stress","workers","extended","rolling")
+assert variant in ("mutation","stress","workers","negative","sparse","extended","rolling","short","long")
+small=variant in ("mutation","stress","workers","negative","sparse","extended","rolling")
 volume=Path("/System/Volumes/Data")
 state=Path("/Volumes/ResticV3Bench")
 info=plistlib.loads(subprocess.check_output(["diskutil","info","-plist",state]))
@@ -165,7 +167,7 @@ def verify(mode,row,frozen,names):
     for name in names or []:
         options.extend(["--include",str(src/name)])
     start=time.monotonic()
-    cli("restore",row["id"],"--target",out,"--verify",*options)
+    cli("restore",row["id"],"--target",out,"--sparse" if variant=="sparse" else "--verify",*options)
     if small:
         count=oracle.verify(frozen,out/src.relative_to("/"))
     else:
@@ -265,7 +267,12 @@ def check_probes(probes):
 def run():
     fixture=None
     if small:
-        fixture=workers.Workers(src) if variant=="workers" else cases.make(variant,src,profiles)
+        if variant in ("workers", "negative"):
+            fixture=workers.Workers(src)
+        elif variant=="sparse":
+            fixture=sparse.Sparse(src)
+        else:
+            fixture=cases.make(variant,src,profiles)
         fixture.seed()
     else:
         env["seed"](job.guard)
@@ -283,6 +290,8 @@ def run():
     else:
         env["mutate"](check=job.guard)
         print("VALIDATED_GENERATOR",env["validate"](),flush=True)
+    if variant=="negative":
+        partial_before=negative.sample(sys.modules[__name__],fixture)
     before,t1=sample(fixture)
     if small:
         fixture.gap_start()
@@ -290,6 +299,8 @@ def run():
     if small:
         fixture.gap_end()
     after,t2=sample(fixture)
+    if variant=="negative":
+        partial_after=negative.sample(sys.modules[__name__],fixture)
     frozen=pin(b)
     assert a[1]!=b[1]
     emit("SAMPLED",seconds=t1+t2,before=len(before),after=len(after))
@@ -326,6 +337,8 @@ def run():
     assert not errors and len(results)==3 and len(set(results.values()))==1,(errors,results)
     assert seed["tree"]!=results["forced"][0]
     check_probes(probes)
+    if variant=="negative":
+        negative.check(sys.modules[__name__],partial_before,partial_after,b,seed,old,frozen,results["forced"][0])
     emit("COMPLETE",a=a[1],b=b[1],results=results,probes=probes)
 try:
     if variant in ("extended","rolling"):
