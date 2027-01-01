@@ -30,7 +30,7 @@ jobs:
           sed '/^Path(.*lab_darwin.go/,$d' packaging/macos/replication/monterey/tools.py | python3 -
           cp packaging/macos/pair-audit/hooks.go.txt internal/apfs/audit_hooks_darwin.go
           cp packaging/macos/pair-audit/planner.go.txt internal/archiver/audit_planner_darwin.go
-          for f in main monitor; do cp "packaging/macos/pair-audit/$f.go.txt" "cmd/auditpair/$f.go"; done
+          for f in main monitor ext; do cp "packaging/macos/pair-audit/$f.go.txt" "cmd/auditpair/$f.go"; done
           gofmt -w internal/apfs/audit_hooks_darwin.go internal/archiver/audit_planner_darwin.go cmd/auditpair/*.go
           go build -trimpath -o "$out/auditpair" ./cmd/auditpair
           cp cmd/auditpair/*.go internal/apfs/audit_hooks_darwin.go internal/archiver/audit_planner_darwin.go "$out/"

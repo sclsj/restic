@@ -73,6 +73,7 @@ func hit(q string) bool {
 	}
 	return events[vol]
 }
+func maskID(id uint64) int {if repl.Contains(id){return 2};return 0}
 func mask(id uint64, q string) int {
 	m := 0
 	if native != nil && native.Contains(id) {
@@ -160,7 +161,10 @@ func walk(a, b *apfs.SnapshotHandle, rel string, old, new bool, parent uint64) {
 			counts[3]++
 			sizes[3] += y.Size
 		}
-		if !diff && y.Nlink == 1 && (reason != 0 || n || r || ownerHit) {
+		if !diff && y.Nlink==1 {
+  inventory(a,b,candidate{rel,y.Ino,parent,y.Size,x.Flags|y.Flags,reason,maskID(y.Ino),l,rid,gen})
+ }
+ if !diff && y.Nlink == 1 && (reason != 0 || n || r || ownerHit) {
 			if len(selected) >= 100000 {
 				panic("candidate budget")
 			}
@@ -300,6 +304,8 @@ func verify(a, b *apfs.SnapshotHandle) {
 			fmt.Println("checked", i, compared)
 		}
 		outcome := compare(a, b, c)
+ if outcome==1 {differentBytes[extent(a,b,c)]++}
+ if outcome==0 {equalBytes[extent(a,b,c)]++}
 		stats[c.why][outcome]++
 		coverage[outcome][c.signals]++
 		extra := 0
@@ -319,7 +325,8 @@ func verify(a, b *apfs.SnapshotHandle) {
 		fmt.Fprintf(mac, "%d/%s", c.id, c.rel)
 		fmt.Printf("ROW %x %d %d %d %d %d\n", mac.Sum(nil)[:16], c.why, c.signals, outcome, extra,c.gen)
 	}
-	fmt.Println("OPEN_ERRORS", openErrors)
+	showEvidence()
+ fmt.Println("OPEN_ERRORS", openErrors)
 	fmt.Println("RESULT reasons", stats, "outcomes", coverage, "bytes_per_side", compared, "missing", missing, "extra_only", streamOnly, "unknown_owner", unresolved, "disagree", disagree)
 }
 func main() {
