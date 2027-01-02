@@ -126,9 +126,23 @@ func prepareWithPolicy(ctx context.Context, tx *bolt.Tx, root string, parent *da
 	if err != nil {
 		return nil, err
 	}
-	err = tx.Bucket(watchesBucket).ForEach(func(k, v []byte) error {
+	if err := p.planWatches(ctx, mark); err != nil {
+		return nil, err
+	}
+	return p, nil
+}
+
+// Watch leaves already have an exact disk index. Only their ancestors must
+// be in memory to ensure the archiver reaches the parent listing. Stream
+// and changed-name obligations always keep their direct marks.
+func (p *indexedPass) planWatches(ctx context.Context, mark func(string) error) error {
+	policy := p.policy
+	return p.tx.Bucket(watchesBucket).ForEach(func(k, v []byte) error {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		name := string(k)
-		if !indexedName(root, name) || !validWatch(v) {
+		if !indexedName(p.root, name) || !validWatch(v) {
 			return errors.New("invalid watch")
 		}
 		p.watches++
@@ -137,12 +151,33 @@ func prepareWithPolicy(ctx context.Context, tx *bolt.Tx, root string, parent *da
 			p.checkedForks[name] = sha256.Sum256(v)
 			return ctx.Err()
 		}
-		return mark(name)
+		if name == p.root {
+			return mark(name)
+		}
+		return mark(path.Dir(name))
 	})
-	if err != nil {
-		return nil, err
+}
+
+// The working transaction can roll over during traversal. Resolve its
+// current bucket on each lookup and never retain bbolt slices. Watch keys
+// are never deleted during the pass. New watches can only veto more reuse.
+func (p *indexedPass) watchVeto(name string) bool {
+	if p.watches == 0 {
+		return false
 	}
-	return p, nil
+	if p.tx == nil || p.tx.DB() == nil {
+		return true
+	}
+	b := p.tx.Bucket(watchesBucket)
+	if b == nil {
+		return true
+	}
+	v := b.Get([]byte(name))
+	digest, checked := p.checkedForks[name]
+	if checked {
+		return len(v) != forkReceiptSize || !validWatch(v) || digest != sha256.Sum256(v)
+	}
+	return v != nil
 }
 
 func (p *indexedPass) begin(o Options, targets []string, s SnapshotOptions) error {
@@ -158,7 +193,7 @@ func (p *indexedPass) begin(o Options, targets []string, s SnapshotOptions) erro
 }
 
 func (p *indexedPass) reuse(name string, n *data.Node) bool {
-	if p.rebuilding || p.parent == nil || n == nil || p.blockedDirs[path.Dir(name)] || p.marked[name] || !indexedName(p.root, name) {
+	if p.rebuilding || p.parent == nil || n == nil || p.blockedDirs[path.Dir(name)] || p.marked[name] || !indexedName(p.root, name) || p.watchVeto(name) {
 		return false
 	}
 	if n.Type == data.NodeTypeDir {

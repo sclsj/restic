@@ -1,12 +1,14 @@
 package archiver
 
 import (
-	"crypto/sha256"
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/binary"
 	"errors"
 	"path"
+
+	bolt "go.etcd.io/bbolt"
 )
 
 // checkIndexedPlan runs on the authenticated working copy before starting
@@ -78,10 +80,21 @@ func (p *indexedPass) checkIndexedPlan(ctx context.Context) error {
 	if hits != p.planHits {
 		return errors.New("indexed postings changed during planning")
 	}
+	return p.checkWatchCoverage(ctx, watches)
+}
+
+func (p *indexedPass) checkWatchCoverage(ctx context.Context, watches *bolt.Bucket) error {
 	seen := 0
 	if err := watches.ForEach(func(k, v []byte) error {
-		digest, checked := p.checkedForks[string(k)]
-		if !validWatch(v) || (!p.marked[string(k)] && (!checked || len(v) != forkReceiptSize || digest != sha256.Sum256(v))) {
+		name := string(k)
+		if !indexedName(p.root, name) || !validWatch(v) {
+			return errors.New("invalid indexed watch")
+		}
+		if digest, checked := p.checkedForks[name]; checked {
+			if len(v) != forkReceiptSize || digest != sha256.Sum256(v) {
+				return errors.New("changed indexed fork receipt")
+			}
+		} else if !p.marked[name] && (!p.marked[path.Dir(name)] || !p.watchVeto(name)) {
 			return errors.New("uncovered indexed watch")
 		}
 		seen++
