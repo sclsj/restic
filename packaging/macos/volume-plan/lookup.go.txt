@@ -1,0 +1,46 @@
+// Synthetic root IDs let us exercise lookup without pretending to publish a snapshot.
+package archiver
+import (
+ "context"
+ "fmt"
+ "github.com/restic/restic/internal/apfs"
+ "github.com/restic/restic/internal/data"
+ "github.com/restic/restic/internal/restic"
+ bolt "go.etcd.io/bbolt"
+)
+type volumeLoader struct{}
+func (volumeLoader) Connections() uint{return 1}
+func (volumeLoader) LoadUnpacked(context.Context,restic.FileType,restic.ID)([]byte,error){return []byte("{}"),nil}
+type VolumeProbe struct{ p *indexedPass }
+func BeginVolumeProbe(ctx context.Context, db *bolt.DB, root string, policy *IndexedPolicy) (*VolumeProbe,error){
+ tx,e:=db.Begin(true);if e!=nil{return nil,e}
+ p,e:=prepareWithPolicy(ctx,tx,root,nil,nil,policy)
+ if e!=nil{tx.Rollback();return nil,e}
+ return &VolumeProbe{p},nil
+}
+func (v *VolumeProbe) Close(){if v.p.tx!=nil {v.p.tx.Rollback();v.p.tx=nil}}
+func (v *VolumeProbe) Observe(ino,sid uint64,name string,dir,watch bool)error{
+ p:=v.p;kind:=byte(1);if dir {kind=2}
+ var e error
+ if sid!=0 {e=p.regular(ino,name,sid)} else {e=p.record(ino,name,kind,0)}
+ if e==nil&&watch {e=p.watchExcluded(name)}
+ return e
+}
+func (v *VolumeProbe) Seal(ctx context.Context)error{
+ p:=v.p
+ parent,e:=data.LoadSnapshot(ctx,volumeLoader{},restic.ID{1});if e!=nil{return e}
+ parent.Tree=&restic.ID{2}
+ p.parent=parent
+ if e=p.put(indexState,[]byte("complete"),parentTreeID(parent));e!=nil{return e}
+ fmt.Println("postings",p.postings,"flushes",p.flushes)
+ tx:=p.tx;p.tx=nil
+ return tx.Commit()
+}
+func (v *VolumeProbe) Plan(ctx context.Context,db *bolt.DB,delta *apfs.ReplicationChanges) error{
+ tx,e:=db.Begin(true);if e!=nil{return e};defer tx.Rollback()
+ p,e:=prepareWithPolicy(ctx,tx,v.p.root,v.p.parent,delta,v.p.policy)
+ if e!=nil{fmt.Println("plan failed path_budget",e.Error()=="indexed path limit");return e}
+ if e=p.checkIndexedPlan(ctx);e!=nil{return e}
+ fmt.Println("validated planner marks",len(p.marked),"posting hits",p.planHits,"watches",p.watches)
+ return nil
+}

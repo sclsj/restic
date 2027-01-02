@@ -1,0 +1,117 @@
+// A read-only source and an unlinked scratch mapping. No repository or file data.
+package main
+import (
+ "context"
+ "fmt"
+ "os"
+ "path/filepath"
+ "strings"
+ "syscall"
+ "github.com/restic/restic/internal/apfs"
+ "github.com/restic/restic/internal/archiver"
+ "github.com/restic/restic/internal/macos"
+ "golang.org/x/sys/unix"
+)
+var indexedPlatform func(*indexedCLI,string)error
+type indexedCLI struct{
+ dir *os.File
+ src *apfs.SnapshotHandle
+ policy archiver.IndexedPolicy
+ scope,root,volumePath string
+ checkMounts func()error
+ checkTM archiver.RejectByNameFunc
+ excludeTM,excludeCloud bool
+ filterErr error
+}
+const vol=apfs.DefaultDataVolume
+var tmp=os.TempDir()
+var ctx=context.Background()
+func must(e error){if e!=nil{panic("diagnostic failure")}}
+func require(b bool){if !b{panic("precondition failed")}}
+func borrow(n,u string)*apfs.SnapshotHandle{
+ require(strings.HasPrefix(n,"com.apple.TimeMachine.")&&strings.HasSuffix(n,".local")&&filepath.Base(n)==n&&len(u)==36&&filepath.Base(u)==u)
+ base:=filepath.Join(tmp,"audit-mounts")
+ d:=filepath.Join(base,"snap-"+strings.TrimSuffix(strings.TrimPrefix(n,"com.apple.TimeMachine."),".local")+"-"+u)
+ var m unix.Statfs_t;must(unix.Statfs(d,&m))
+ require(unix.ByteSliceToString(m.Mntonname[:])==d&&m.Flags&unix.MNT_RDONLY!=0)
+ h,e:=apfs.CreateOrResumeSnapshot(ctx,apfs.SnapshotConfig{VolumePath:vol,ExistingName:n,ExistingUUID:u,BorrowExisting:true,MountBaseDir:base});must(e);return h
+}
+var visited,excluded,dirs,regular,aliases,reverse,watch,flagged,markers,unknown,denied,xerr,tmerr,attrOnly int
+var logical int64
+func space(){
+ var s unix.Statfs_t;must(unix.Statfs(tmp,&s));require(uint64(s.Bavail)*uint64(s.Bsize)>18<<30)
+}
+func seed(h *apfs.SnapshotHandle,p *archiver.VolumeProbe,rel string) {
+ if rel!="" && skip(rel){excluded++;return}
+ src:=filepath.Join(h.MountPoint,rel);name:=filepath.Join(vol,rel)
+ if macos.IsTimeMachineExcludedByName(name){excluded++;return}
+ var s syscall.Stat_t
+ if syscall.Lstat(src,&s)!=nil||uint64(s.Dev)!=h.DeviceID(){denied++;return}
+ if s.Flags&0x40000000!=0{excluded++;return}
+ n,e:=unix.Lgetxattr(src,macos.TimeMachineExcludeXattr,nil)
+ if e!=nil && e!=unix.ENOATTR{tmerr++}
+ if e==nil&&n>0 {excluded++;return}
+ visited++
+ if visited%100000==0 {space()}
+ if visited%1000000==0 {fmt.Println("progress",visited,"watch",watch,"unknown",unknown,"lookup_errors",tmerr,xerr,denied)}
+ isDir:=s.Mode&syscall.S_IFMT==syscall.S_IFDIR
+ sid:=uint64(0)
+ if s.Mode&syscall.S_IFMT==syscall.S_IFREG {
+  regular++;logical+=s.Size
+  if s.Nlink>1{aliases++}
+  sid=apfs.VolumePlanStream(src,s.Ino,h.DeviceID())
+  if sid==0 {unknown++} else if sid!=s.Ino{reverse++}
+ }
+ count,err:=unix.Llistxattr(src,nil)
+ if err!=nil {xerr++}
+ hasWatch:=s.Flags&0x60!=0 || count>0 || err!=nil
+ if s.Flags&0x60!=0 {flagged++} else if count>0 {attrOnly++}
+ var names []os.DirEntry
+ if isDir {
+  dirs++
+  names,e=os.ReadDir(src)
+  if e!=nil{denied++}
+  for _,entry:=range names{if strings.EqualFold(entry.Name(),"CACHEDIR.TAG"){hasWatch=true;markers++;break}}
+ }
+ if hasWatch{watch++}
+ must(p.Observe(s.Ino,sid,name,isDir,hasWatch))
+ for _,entry:=range names {seed(h,p,filepath.Join(rel,entry.Name()))}
+}
+func main(){
+ require(os.Geteuid()==0&&len(os.Args)==5&&filepath.Dir(tmp)=="/private/var/run"&&strings.HasPrefix(filepath.Base(tmp),"restic-v3-"))
+ var st syscall.Stat_t;must(syscall.Lstat(tmp,&st));require(st.Uid==0 && st.Mode&077==0 && st.Mode&syscall.S_IFMT==syscall.S_IFDIR)
+ space()
+ a,b:=borrow(os.Args[1],os.Args[2]),borrow(os.Args[3],os.Args[4])
+ // Leave all existing mounts intact. Descriptors are released on process exit.
+ s:=&indexedCLI{root:vol,volumePath:vol,src:b,excludeTM:true,excludeCloud:true}
+ trans:=false
+ s.policy.Static=func(name string)bool{
+  switch strings.TrimPrefix(name,vol+"/"){
+  case "Volumes","home","private/var/vm","private/var/run","private/var/tmp","private/tmp",".TemporaryItems":return false
+  }
+  if trans && strings.HasPrefix(name,vol+"/private/var/folders/")&&filepath.Base(name)=="AppTranslocation"{return false}
+  return true
+ }
+ var mounts [512]unix.Statfs_t
+ num,e:=unix.Getfsstat(mounts[:],unix.MNT_NOWAIT);must(e);require(num<len(mounts))
+ for _,trans=range []bool{false,true}{
+  bad,app:=0,0
+  for _,m:=range mounts[:num]{path:=unix.ByteSliceToString(m.Mntonname[:]);if path!=vol&&!s.dataMountAllowed(path){bad++;if strings.Contains(path,"/AppTranslocation/"){app++}}}
+  fmt.Println("mount preflight exclude_translocation",trans,"rejected",bad,"translocation",app)
+ }
+ d:=filepath.Join(tmp,"shadow")
+ if e:=indexedPlatform(s,d);e==nil{fmt.Println("live and frozen root checks passed");defer s.dir.Close()}else{fmt.Println("root gate refused","nested",strings.Contains(e.Error(),"nested Data mount"));return}
+ must(s.checkMounts())
+ work,e:=newIndexedScratch(s.dir);must(e);defer work.close()
+ db,e:=work.openDB();must(e);defer db.Close()
+ p,e:=archiver.BeginVolumeProbe(ctx,db,vol,&s.policy);must(e);defer p.Close()
+ phase("seed_metadata",func(){seed(a,p,"");must(p.Seal(ctx))})
+ f,e:=work.reader.Stat();must(e)
+ fmt.Println("image",f.Size(),"within_cap",f.Size()<=8<<30,"visited",visited,"dirs",dirs,"regular",regular,"logical",logical,"link_names",aliases,"reverse",reverse,"unknown",unknown,"denied",denied,"tmerr",tmerr,"xerr",xerr,"excluded",excluded,"watch",watch,"flagged",flagged,"attribute_only",attrOnly,"markers",markers)
+ must(a.ValidateSource(ctx));must(b.ValidateSource(ctx));space()
+ var delta *apfs.ReplicationChanges
+ phase("replication",func(){delta,e=apfs.CompareReplication(apfs.WithIndexedReceipts(ctx),a,b);must(e);fmt.Println("delta",delta.Count(),delta.Bytes)})
+ phase("plan",func(){must(p.Plan(ctx,db,delta))})
+ must(a.ValidateSource(ctx));must(b.ValidateSource(ctx));must(s.checkMounts())
+ fmt.Println("DONE metadata simulation only")
+}

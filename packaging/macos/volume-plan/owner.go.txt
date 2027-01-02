@@ -1,0 +1,6 @@
+package apfs
+func VolumePlanStream(p string, ino, dev uint64) uint64 {
+ s,id:=sampleOwner(p)
+ if s.inode!=ino||s.device!=dev {return 0}
+ return id
+}
