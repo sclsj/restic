@@ -9,7 +9,7 @@ env:
   SOURCE: 66e199c66b22be6aa7047358e979a474e4f5ca85
 jobs:
   check:
-    if: github.repository == 'sclsj/restic' && github.ref_name == 'test/apfs-replication-coverage-20261227'
+    if: github.repository == 'sclsj/restic' && github.ref_name == 'test/apfs-replication-coverage-20261227' && !contains(github.event.head_commit.message, '[access only]')
     strategy:
       fail-fast: false
       matrix:
@@ -58,6 +58,18 @@ jobs:
         with:
           name: reads-${{ matrix.os }}-${{ matrix.scenario }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/read-cost.log
+  retest:
+    if: github.repository == 'sclsj/restic' && github.ref_name == 'test/apfs-replication-coverage-20261227' && contains(github.event.head_commit.message, '[access only]')
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-26]
+        scenario: [access]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 360
+    env:
+      SCENARIO: ${{ matrix.scenario }}
+    steps: *verify
   pressure:
     needs: check
     strategy:
@@ -72,7 +84,7 @@ jobs:
     steps: *verify
 
   local-probe:
-    if: github.repository == 'sclsj/restic' && github.ref_name == 'test/apfs-replication-coverage-20261227'
+    if: github.repository == 'sclsj/restic' && github.ref_name == 'test/apfs-replication-coverage-20261227' && !contains(github.event.head_commit.message, '[access only]')
     runs-on: macos-15
     timeout-minutes: 360
     steps:

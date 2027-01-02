@@ -25,6 +25,7 @@ p.write_text(s.replace(line,line+"""
 TOGGLE
 go build -o "$work/instrumented" ./cmd/restic''')
 p=src/"process.py"
+edit(p,"if p.is_file() and p.stat().st_size > 65536:",'if p.is_file() and p.stat().st_size > (2097152 if case=="access" else 65536):')
 edit(p,'elif case in ("forks","width"):', '''elif case in ("attributes","pressure","access"):
     import mmap
     groups={"attributes":8, "pressure":256, "access":24}[case]
@@ -42,6 +43,10 @@ edit(p,'elif case in ("forks","width"):', '''elif case in ("attributes","pressur
             set_attr(f,"org.restic.label",b"a"+bytes([j])*71)
             if j%3==0:
                 set_attr(f,"org.restic.second",b"b"*1024)
+    if case=="access":
+        with (src/"d0000/f00").open("r+b") as file:
+            dirty=mmap.mmap(file.fileno(),0,trackfd=False)
+        os.utime(src/"d0000/f00",(1510000000,1510000000))
     if case=="attributes":
         d=src/"d0000"
         set_attr(d/"f02","org.restic.large",b"X"*32768)
@@ -81,6 +86,12 @@ edit(p,'elif case == "forks":','''elif case in ("attributes","pressure","access"
                 assert len(h.read(1))==1
             new=f.stat()
             changes+=old.st_atime_ns!=new.st_atime_ns and old.st_ctime_ns==new.st_ctime_ns
+        dirty[4096:8192]=b"D"*4096
+        dirty.flush()
+        dirty.close()
+        os.rename(src/"d0000/f01",src/"d0000/renamed")
+        set_attr(src/"d0000/f02","org.restic.new",b"side change")
+        os.link(src/"d0000/f03",src/"changed-links")
         print("ACCESS_TOUCH",changes,"of",groups*16,flush=True)
         os.sync()
     warm=backup("selective")
@@ -101,6 +112,9 @@ edit(p,'elif case == "forks":','''elif case in ("attributes","pressure","access"
         def metric(key):
             return int(re.search(r"\\b"+key+r"=(\\d+)",out).group(1))
         print("READ_COST",case,i,style,"attrs",metric("attr_matches"),"refreshed",metric("watch_data_reused"),"saved",metric("watch_bytes"),"access",metric("access_reused"),"access_bytes",metric("access_bytes"),"dirs",metric("dirs"),"files",metric("files"),flush=True)
+        if style=="access":
+            print("ACCESS_RESULT",changes,metric("access_reused"),metric("access_bytes"),flush=True)
+            assert metric("access_reused")<=groups*16-4
         if style=="base":
             assert metric("attr_matches")==metric("watch_data_reused")==metric("access_reused")==0
         if style in ("digest","both"):
