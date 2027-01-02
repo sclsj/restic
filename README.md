@@ -10,6 +10,10 @@ For detailed usage and installation instructions check out the [documentation](h
 
 You can ask questions in our [Discourse forum](https://forum.restic.net).
 
+## macOS fork
+
+Start with the [Stable 3 candidate guide](docs/macos-stable-3.md) for APFS strategy selection, compatibility and recovery.
+
 ## Quick start
 
 Once you've [installed](https://restic.readthedocs.io/en/latest/020_installation.html) restic, start

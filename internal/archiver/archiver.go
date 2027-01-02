@@ -153,6 +153,9 @@ const (
 
 // Options is used to configure the archiver.
 type Options struct {
+	// Package-private research path. A selective pass cannot publish here.
+	indexed *indexedPass
+
 	// ReadConcurrency sets how many files are read in concurrently. If
 	// it's set to zero, at most two files are read in concurrently (which
 	// turned out to be a good default for most situations).
@@ -177,6 +180,8 @@ type Options struct {
 
 	// NativeChanged vetoes parent reuse by object ID. Always visit every directory in this mode.
 	NativeChanged func(inode uint64) bool
+	// ReplicationOwners only vetoes reuse and collects the next baseline.
+	ReplicationOwners *apfs.OwnerIndex
 
 	// ForceReadFiles rebuilds an uncertified baseline without trusting any
 	// parent file stat information, while preserving ancestry and statistics.
@@ -379,6 +384,11 @@ func (arch *Archiver) saveDir(ctx context.Context, snPath string, dir string, me
 		return futureNode{}, err
 	}
 
+	if p := arch.Options.indexed; p != nil && p.policy != nil {
+		if err := p.checkMarkers(arch.FS, snPath, dir); err != nil {
+			return futureNode{}, err
+		}
+	}
 	nodes := make([]futureNode, 0, len(names))
 
 	finder := data.NewTreeFinder(previous)
@@ -568,9 +578,34 @@ func (arch *Archiver) save(ctx context.Context, snPath, target string, previous 
 	}
 	// exclude files by path before running Lstat to reduce number of lstat calls
 	if !explicit && !arch.SelectByName(abstarget) {
+		if p := arch.Options.indexed; p != nil && p.policy != nil && p.policy.Static(abstarget) {
+			return futureNode{}, true, p.watchExcluded(snPath)
+		}
 		debug.Log("%v is excluded by path", target)
 		arch.ExcludedItem(abstarget)
 		return futureNode{}, true, nil
+	}
+
+	if p := arch.Options.indexed; p != nil && !explicit && p.reuse(snPath, previous) {
+		if p.policy != nil {
+			// The replication plan covers the source. Independently check
+			// repository availability exactly as for other subtree skips.
+			switch previous.Type {
+			case data.NodeTypeDir:
+				if previous.Subtree == nil || !arch.accountSkippedSubtree(ctx, *previous.Subtree) {
+					return futureNode{}, false, fmt.Errorf("cannot certify repository subtree %q", snPath)
+				}
+			case data.NodeTypeFile:
+				if !arch.allBlobsPresent(previous) {
+					return futureNode{}, false, fmt.Errorf("cannot certify repository file %q", snPath)
+				}
+				arch.CompleteBlob(previous.Size)
+			}
+			if previous.Type == data.NodeTypeFile || previous.Type == data.NodeTypeDir {
+				arch.trackItem(snPath, previous, previous, ItemStats{}, time.Since(start))
+			}
+		}
+		return newFutureNodeWithResult(futureNodeResult{snPath: snPath, target: target, node: previous}), false, nil
 	}
 
 	meta, err := arch.FS.OpenFile(target, fs.O_NOFOLLOW, true)
@@ -597,9 +632,21 @@ func (arch *Archiver) save(ctx context.Context, snPath, target string, previous 
 		return filterError(filterNotExist(err))
 	}
 	if !explicit && !arch.Select(abstarget, fi, arch.FS) {
+		if p := arch.Options.indexed; p != nil && p.policy != nil && !p.blockedDirs[path.Dir(snPath)] {
+			return futureNode{}, true, p.watchExcluded(snPath)
+		}
 		debug.Log("%v is excluded", target)
 		arch.ExcludedItem(abstarget)
 		return futureNode{}, true, nil
+	}
+
+	if p := arch.Options.indexed; p != nil {
+		if err := p.observe(snPath, fi, meta); err != nil {
+			return futureNode{}, false, err
+		}
+		if fi.Mode.IsDir() && previous != nil && previous.Inode != fi.Inode {
+			previous = nil
+		}
 	}
 
 	switch {
@@ -613,7 +660,12 @@ func (arch *Archiver) save(ctx context.Context, snPath, target string, previous 
 		// in an event-accelerated traversal.
 		index := arch.Options.FSEventsDirtyIndex
 		reuse := previous != nil && !arch.Options.ForceReadFiles
-		if reuse && (arch.Options.NativeChanged != nil || arch.Options.BootstrapParent) {
+		if owners := arch.Options.ReplicationOwners; owners != nil {
+			if owners.Observe(meta, snPath, fi.Inode, uint64(fi.Links)) {
+				reuse = false
+			}
+		}
+		if reuse && (arch.Options.NativeChanged != nil || arch.Options.ReplicationOwners != nil || arch.Options.BootstrapParent) {
 			reuse = index == nil && canReuseParentFile(fi, previous, arch.ChangeIgnoreFlags)
 			if changed := arch.Options.NativeChanged; reuse && changed != nil {
 				reuse = !changed(fi.Inode)
@@ -687,6 +739,9 @@ func (arch *Archiver) save(ctx context.Context, snPath, target string, previous 
 			return filterError(err)
 		}
 
+		if p := arch.Options.indexed; p != nil && p.parent != nil && p.ranges != nil {
+			meta = p.ranges.wrap(arch, target, meta, previous, fi)
+		}
 		closeFile = false
 
 		// Save will close the file, we don't need to do that
@@ -731,7 +786,7 @@ func (arch *Archiver) save(ctx context.Context, snPath, target string, previous 
 		// macOS FSEvents fast-path: if no FSEvents mutations occurred inside this directory
 		// subtree since the parent snapshot's cursor and the previous tree blob exists in the
 		// repo index, reuse previous.Subtree directly without reading or descending on disk.
-		if arch.Options.NativeChanged == nil && !arch.Options.BootstrapParent && !arch.Options.ForceReadFiles && arch.Options.FSEventsDirtyIndex != nil &&
+		if arch.Options.NativeChanged == nil && arch.Options.ReplicationOwners == nil && !arch.Options.BootstrapParent && !arch.Options.ForceReadFiles && arch.Options.FSEventsDirtyIndex != nil &&
 			previous != nil && previous.Type == data.NodeTypeDir && previous.Subtree != nil &&
 			shouldSkipDirCanonical(arch.Options.FSEventsDirtyIndex, abstarget) {
 			if _, ok := arch.Repo.LookupBlobSize(restic.BlobHandle{Type: restic.TreeBlob, ID: *previous.Subtree}); ok && arch.accountSkippedSubtree(ctx, *previous.Subtree) {
@@ -1087,6 +1142,14 @@ func (arch *Archiver) stopWorkers() {
 
 // Snapshot saves several targets and returns a snapshot.
 func (arch *Archiver) Snapshot(ctx context.Context, targets []string, opts SnapshotOptions) (*data.Snapshot, restic.ID, *Summary, error) {
+	if p := arch.Options.indexed; p != nil {
+		if err := p.begin(arch.Options, targets, opts); err != nil {
+			return nil, restic.ID{}, nil, err
+		}
+		if err := p.checkIndexedPlan(ctx); err != nil {
+			return nil, restic.ID{}, nil, err
+		}
+	}
 	arch.checkpointErrors.Store(0)
 	arch.summary = &Summary{
 		BackupStart: opts.BackupStart,
@@ -1198,6 +1261,21 @@ func (arch *Archiver) Snapshot(ctx context.Context, targets []string, opts Snaps
 		DataAddedPacked:     arch.summary.ItemStats.DataSizeInRepo + arch.summary.ItemStats.TreeSizeInRepo,
 		TotalFilesProcessed: arch.summary.Files.New + arch.summary.Files.Changed + arch.summary.Files.Unchanged,
 		TotalBytesProcessed: arch.summary.ProcessedBytes,
+	}
+
+	if p := arch.Options.indexed; p != nil {
+		if arch.checkpointErrors.Load() != 0 {
+			return nil, restic.ID{}, nil, fmt.Errorf("incomplete indexed traversal")
+		}
+		if err := p.audit(ctx, arch.Repo, opts.ParentSnapshot, sn); err != nil {
+			return nil, restic.ID{}, nil, err
+		}
+		if p.parent != nil {
+			if p.policy == nil {
+				sn.Summary = nil
+			}
+			return sn, restic.ID{}, arch.summary, nil
+		}
 	}
 
 	id, err := data.SaveSnapshot(ctx, arch.Repo, sn)

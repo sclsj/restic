@@ -118,6 +118,15 @@ func IsTimeMachineExcluded(path string) bool {
 // IsTimeMachineExcludedAt separates the logical path policy from xattrs on
 // the actual backing filesystem (which may be a mounted APFS snapshot).
 func IsTimeMachineExcludedAt(path, metadataPath string) bool {
+	if IsTimeMachineExcludedByName(path) {
+		return true
+	}
+	val, err := xattr.LGet(metadataPath, TimeMachineExcludeXattr)
+	return err == nil && len(val) > 0
+}
+
+// IsTimeMachineExcludedByName applies only the logical path policy.
+func IsTimeMachineExcludedByName(path string) bool {
 	base := filepath.Base(path)
 	switch base {
 	case ".Spotlight-V100", ".fseventsd", ".Trashes", ".DocumentRevisions-V100", "MobileBackups":
@@ -127,8 +136,7 @@ func IsTimeMachineExcludedAt(path, metadataPath string) bool {
 	if strings.HasPrefix(clean, "/private/var/vm") || strings.HasPrefix(clean, "/System/Volumes/VM") {
 		return true
 	}
-	val, err := xattr.LGet(metadataPath, TimeMachineExcludeXattr)
-	return err == nil && len(val) > 0
+	return false
 }
 
 // LookupKeychainPassword retrieves the repository password from macOS Keychain via `security`.

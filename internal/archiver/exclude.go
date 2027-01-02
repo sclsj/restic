@@ -195,7 +195,7 @@ func isDirExcludedByFile(dir, tagFilename, header string, fsInst fs.FS, warnf fu
 	buf := make([]byte, len(header))
 	_, err = io.ReadFull(f, buf)
 	// EOF is handled with a dedicated message, otherwise the warning were too cryptic
-	if err == io.EOF {
+	if err == io.EOF || err == io.ErrUnexpectedEOF {
 		warnf("invalid (too short) signature in exclusion tagfile %q\n", tf)
 		return false
 	}

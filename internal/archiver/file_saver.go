@@ -308,9 +308,30 @@ func (s *fileSaver) saveFile(ctx context.Context, chnker restic.Chunker, chunkSt
 	node.Content = []restic.ID{}
 	node.Size = 0
 	var idx int
+	var reader io.Reader = f
+	dense, _ := f.(*indexedDenseFile)
 	for {
+		if dense != nil {
+			id, length, err := dense.take(ctx, int64(node.Size))
+			if err != nil {
+				_ = f.Close()
+				completeError(err)
+				return
+			}
+			if length != 0 {
+				lock.Lock()
+				node.Content = append(node.Content, id)
+				lock.Unlock()
+				node.Size += uint64(length)
+				s.CompleteBlob(uint64(length))
+				chnker.Reset()
+				chunkState.reset()
+				reader = io.NewSectionReader(dense.source, int64(node.Size), dense.b.LogicalSize-int64(node.Size))
+				continue
+			}
+		}
 		buf := s.uploader.BlobBufferPool().Get()
-		chunkData, err := chunkState.readNextChunk(f, chnker, buf.Data)
+		chunkData, err := chunkState.readNextChunk(reader, chnker, buf.Data)
 		if err == io.EOF {
 			buf.Release()
 			break
@@ -326,6 +347,7 @@ func (s *fileSaver) saveFile(ctx context.Context, chnker restic.Chunker, chunkSt
 		buf.Data = chunkData
 		chunkSize := len(buf.Data)
 		node.Size += uint64(chunkSize)
+		if dense != nil { dense.stats.rechunked.Add(uint64(chunkSize)) }
 
 		// test if the context has been cancelled, return the error
 		if ctx.Err() != nil {
@@ -336,9 +358,8 @@ func (s *fileSaver) saveFile(ctx context.Context, chnker restic.Chunker, chunkSt
 		}
 
 		// add a place to store the saveBlob result
-		pos := idx
-
 		lock.Lock()
+		pos := len(node.Content)
 		node.Content = append(node.Content, restic.ID{})
 		lock.Unlock()
 
