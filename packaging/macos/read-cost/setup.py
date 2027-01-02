@@ -159,7 +159,7 @@ sudo -n diskutil enableOwnership "$volume"
             touched+=old.st_atime_ns!=new.st_atime_ns
             changes+=old.''')
     edit(p,'        print("ACCESS_TOUCH",changes,"of",groups*16,flush=True)','''        print("ACCESS_TOUCH",changes,"of",groups*16,"old",fresh,"any_change",touched,flush=True)''')
-    edit(p,'        verify(result)\n        run("check","--read-data",silent=True)','''        verify(result)
-        run("check","--read-data",silent=True)
-        if case=="access" and style=="access":
-            assert metric("access_reused")>0, "no positive reuse, do not credit speed"''')
+    edit(p,'        for folder in ["repo","cache"]:\n            shutil.rmtree(folder+"-old-"+str(i))','''        if case=="access" and style=="access":
+            assert metric("access_reused")>0, "no positive reuse, do not credit speed"
+        for folder in ["repo","cache"]:
+            shutil.rmtree(folder+"-old-"+str(i))''')
