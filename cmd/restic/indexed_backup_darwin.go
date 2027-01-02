@@ -221,6 +221,7 @@ func lockIndexedDarwin(s *indexedCLI, dir string) error {
 	}
 	s.policy.ForkMatches = s.sameFrozenFork
 	s.policy.AttributesMatch = s.sameFrozenAttributes
+	s.policy.AccessMatch = s.accessMatch
 	s.policy.RefreshWatch = true
 	return nil
 }

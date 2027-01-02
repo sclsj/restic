@@ -12,6 +12,7 @@ import (
 // Payload is consumed by the framing/CRC reader. All selected changes are
 // subsequently read through the pinned logical filesystem.
 type indexedCatalog struct {
+	access map[uint64]bool
 	names map[uint64][]string
 	owners map[uint64]uint64
 	backlinks map[uint64]struct{}

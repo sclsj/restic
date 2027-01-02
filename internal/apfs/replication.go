@@ -195,6 +195,7 @@ func decodeReplication(ctx context.Context, r io.Reader, a, b [16]byte) (*Replic
 			if err := p.catalog.observe(buf[:n]); err != nil {
 				return nil, err
 			}
+			p.catalog.noteAccessRecord(buf[:n])
 			if err := p.checked.observe(buf[:n]); err != nil {
 				return nil, err
 			}

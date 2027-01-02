@@ -36,7 +36,9 @@ type indexedPass struct {
 	baseID, baseTree restic.ID
 	planHits int
 	attributeMatches, watchReused int
-	watchBytes uint64
+	watchBytes, accessBytes uint64
+	accessReused int
+	nameMarks map[string]bool
 	started, rebuilding, published bool
 	directories, files, reusedDirs, reusedFiles, audited, watches, postings int
 	batchWrites, batchBytes, flushes int
@@ -115,6 +117,7 @@ func prepareWithPolicy(ctx context.Context, tx *bolt.Tx, root string, parent *da
 					return errors.New("invalid replication component")
 				}
 				name += "/" + child
+				p.nameMarks[name] = true
 			}
 			p.planHits++
 			if err := mark(name); err != nil {
@@ -123,6 +126,7 @@ func prepareWithPolicy(ctx context.Context, tx *bolt.Tx, root string, parent *da
 		}
 		return ctx.Err()
 	}
+	p.nameMarks = make(map[string]bool)
 	err := delta.VisitIndexedIDs(func(id uint64) error { return lookup(id, "") })
 	if err == nil { err = delta.VisitIndexedNames(lookup) }
 	if err != nil {

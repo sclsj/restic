@@ -48,6 +48,36 @@ func TestIndexedRecordContract(t *testing.T) {
 		return item(4, 22, []byte{2,0,'a',0}, append(v, make([]byte, 40)...))
 	}
 	dir := append(number(48), make([]byte, 10)...)
+	one, err := parse(reg(48))
+	if err != nil || !one.SingleOwnerUpdate(48) || one.SingleOwnerUpdate(0) || one.SingleOwnerUpdate(42) {
+		t.Fatal("missing exact owner record", err)
+	}
+	for _, op := range []byte{9, 10, 12} {
+		r := append([]byte{op}, number(48)...)
+		r = append(r, number(0)...)
+		if op == 9 {
+			r = append(le.AppendUint32(r, 4), 1, 2, 3, 4)
+		} else {
+			r = append(r, number(4)...)
+		}
+		for _, records := range [][][]byte{{reg(48), r}, {r, reg(48)}} {
+			c, err := parse(records...)
+			if err != nil || c.SingleOwnerUpdate(48) {
+				t.Fatal("range operation allowed inode shortcut", op, err)
+			}
+		}
+	}
+	for _, records := range [][][]byte{
+		{reg(42)}, {reg(48), reg(48)}, {reg(48), item(3, 48, nil, nil)},
+		{reg(48), item(9, 99, name("x"), dir)}, {item(6, 48, nil, make([]byte, 4)), reg(48)},
+		{reg(48), item(4, 48, []byte{2,0,'a',0}, nil)}, {reg(48), doc(18,0,4,48)},
+		{reg(48), item(12, 77, nil, number(48))},
+	} {
+		c, err := parse(records...)
+		if err != nil || c.SingleOwnerUpdate(48) {
+			t.Fatal("additional binding allowed inode shortcut", err)
+		}
+	}
 	sibling := append(le.AppendUint16(number(99), 2), 'b', 0)
 	got, err := parse(doc(18, 0, 4, 62), doc(18, 1, 5, 0), attr(17,48,78), reg(42), item(9, 99, name("a"), nil), item(9, 99, name("A"), dir),
 		item(5, 48, number(57), sibling), item(12, 58, nil, number(61)))

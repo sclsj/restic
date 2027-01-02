@@ -19,6 +19,7 @@ const MaxIndexedFork = 1 << 20
 const forkReceiptSize = 1 + 8 + 32
 
 type IndexedPolicy struct {
+	AccessMatch func(string, uint64, int64) bool
 	RefreshWatch bool
 	Static      SelectByNameFunc
 	Markers     []string
@@ -111,8 +112,8 @@ func PrepareIndexedSession(ctx context.Context, db *bolt.DB, root string, opts S
 
 func (s *IndexedSession) Stats() string {
 	p := s.p
-	return fmt.Sprintf("dirs=%d files=%d reused_dirs=%d reused_files=%d watches=%d fork_matches=%d postings=%d attr_matches=%d watch_data_reused=%d watch_bytes=%d",
-		p.directories, p.files, p.reusedDirs, p.reusedFiles, p.watches, len(p.checkedForks)-p.attributeMatches, p.postings, p.attributeMatches, p.watchReused, p.watchBytes)
+	return fmt.Sprintf("dirs=%d files=%d reused_dirs=%d reused_files=%d watches=%d fork_matches=%d postings=%d attr_matches=%d watch_data_reused=%d watch_bytes=%d access_reused=%d access_bytes=%d",
+		p.directories, p.files, p.reusedDirs, p.reusedFiles, p.watches, len(p.checkedForks)-p.attributeMatches, p.postings, p.attributeMatches, p.watchReused, p.watchBytes, p.accessReused, p.accessBytes)
 }
 
 func (s *IndexedSession) Archive(ctx context.Context, a *Archiver, targets []string, opts SnapshotOptions) (restic.ID, *Summary, error) {

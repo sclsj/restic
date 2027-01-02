@@ -34,7 +34,7 @@ type indexedCLI struct {
 	repo                          *repository.Repository
 	dir                           *os.File
 	scratch                       *indexedScratch
-	src                           *apfs.SnapshotHandle
+	prior, src                    *apfs.SnapshotHandle
 	policy                        archiver.IndexedPolicy
 	scope, host, root, volumePath string
 	checkMounts                   func() error
@@ -302,6 +302,7 @@ func (s *indexedCLI) run(ctx context.Context, a *archiver.Archiver, targets []st
 				err = validate(ctx)
 			}
 			if err == nil {
+				s.prior = old
 				err = prepare(changes)
 			}
 			if err == nil {

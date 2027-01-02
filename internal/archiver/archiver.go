@@ -653,8 +653,13 @@ func (arch *Archiver) save(ctx context.Context, snPath, target string, previous 
 			if plainWatch(node) {
 				node.Content = previous.Content
 				if node.Equals(*previous) {
-					p.watchReused++
-					p.watchBytes += node.Size
+					if p.marked[snPath] {
+						p.accessReused++
+						p.accessBytes += node.Size
+					} else {
+						p.watchReused++
+						p.watchBytes += node.Size
+					}
 					arch.CompleteBlob(node.Size)
 					arch.trackItem(snPath, previous, node, ItemStats{}, time.Since(start))
 					return newFutureNodeWithResult(futureNodeResult{snPath: snPath, target: target, node: node}), false, nil
