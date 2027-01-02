@@ -1,0 +1,49 @@
+name: APFS read-only record and watch attribution
+on:
+  push:
+    branches: [test/apfs-replication-coverage-20261227]
+    paths: ['.github/workflows/apfs-stream-cost.yml', 'packaging/macos/stream-cost/**']
+permissions:
+  contents: read
+jobs:
+  build:
+    if: github.repository == 'sclsj/restic' && github.ref_name == 'test/apfs-replication-coverage-20261227'
+    runs-on: macos-15
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Compile and check diagnostic only
+        run: |
+          set -euo pipefail
+          test "$RUNNER_ENVIRONMENT/$RUNNER_ARCH" = github-hosted/ARM64
+          export MACOSX_DEPLOYMENT_TARGET=12.0 CGO_ENABLED=1
+          git restore --source=fe6a0b510b3a79d7fcdb686d772521561172c58e --staged --worktree -- cmd internal go.mod go.sum
+          mkdir cmd/streamcost "$RUNNER_TEMP/diagnostic"
+          out="$RUNNER_TEMP/diagnostic"
+          src=packaging/macos
+          cp "$src/stream-cost/main.go.txt" cmd/streamcost/main.go
+          cp "$src/pair-audit/monitor.go.txt" cmd/streamcost/monitor.go
+          cp "$src/volume-plan/owner.go.txt" internal/apfs/lab_owner_darwin.go
+          cp "$src/stream-cost/observer.go.txt" internal/apfs/lab_trace.go
+          sed -i '' '/if err := p.catalog.observe(buf\[:n\]); err != nil {/i\
+                    trace(buf[:n])
+          ' internal/apfs/replication.go
+          grep -F 'trace(buf[:n])' internal/apfs/replication.go
+          gofmt -w cmd/streamcost/*.go internal/apfs/lab_trace.go
+          go build -trimpath -o "$out/streamcost" ./cmd/streamcost
+          cp cmd/streamcost/*.go internal/apfs/{lab_trace,lab_owner_darwin,replication}.go "$out/"
+          cd "$out"
+          codesign --force --sign - streamcost
+          codesign --verify --strict streamcost
+          shasum -a 256 streamcost *.go | tee SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: record-attribution
+          path: ${{ runner.temp }}/diagnostic

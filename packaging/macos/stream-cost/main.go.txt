@@ -1,0 +1,190 @@
+package main
+
+import (
+ "context"
+ "fmt"
+ "github.com/restic/restic/internal/apfs"
+ "github.com/restic/restic/internal/macos"
+ "golang.org/x/sys/unix"
+ "os"
+ "path/filepath"
+ "strings"
+ "syscall"
+)
+const vol=apfs.DefaultDataVolume
+var tmp=os.TempDir()
+var ctx=context.Background()
+var delta *apfs.ReplicationChanges
+type candidate struct{rel string;flags uint32}
+type stat = syscall.Stat_t
+var totals=map[string][2]int64{}
+var seen,anchors int
+var names=map[uint64]map[string]bool{}
+func add(k string,n int64){v:=totals[k];v[0]++;v[1]+=n;totals[k]=v}
+func same(x,y stat) bool {return x.Ino==y.Ino&&x.Mode==y.Mode&&x.Nlink==y.Nlink&&x.Size==y.Size&&x.Mtimespec==y.Mtimespec&&x.Ctimespec==y.Ctimespec&&x.Birthtimespec==y.Birthtimespec&&x.Uid==y.Uid&&x.Gid==y.Gid&&x.Flags==y.Flags}
+func attrs(src string, x stat) string {
+ if x.Flags&32!=0{return "compressed"}
+ if x.Flags&64!=0{return "tracked"}
+ var buf [4096]byte
+ n,e:=unix.Llistxattr(src,buf[:]);if e!=nil{return "attr_error"}
+ if n==0{return "none"}
+ z:=string(buf[:n])
+ if z=="com.apple.ResourceFork\x00"{
+  sz,e:=unix.Lgetxattr(src,"com.apple.ResourceFork",nil); if e==nil&&sz>0&&sz<=1<<20{return "smallfork"};return "fork"
+ }
+ if strings.Contains(z,"com.apple.ResourceFork\x00"){return "mixedfork"}
+ if z=="com.apple.quarantine\x00"{return "quarantine"}
+ if z=="com.apple.provenance\x00"{return "provenance"}
+ if z=="com.apple.FinderInfo\x00"{return "finder"}
+ if strings.Contains(z,"com.apple.decmpfs\x00"){return "decmpfs"}
+ if strings.Count(z,"\x00")==1{return "other_single"}
+ return "multiple"
+}
+func include(p,rel string,x stat)bool{
+ if x.Flags&0x40000000!=0||macos.IsTimeMachineExcludedByName(filepath.Join(vol,rel)){return false}
+ n,e:=unix.Lgetxattr(p,macos.TimeMachineExcludeXattr,nil)
+ if e!=nil&&e!=unix.ENOATTR{add("tm_error",0);return false}
+ return n==0||e==unix.ENOATTR
+}
+var a,b *apfs.SnapshotHandle
+func payload(rel string, y stat) {
+ if y.Mode&syscall.S_IFMT!=syscall.S_IFREG || y.Nlink!=1 || y.Size<=0 || y.Flags&(0x60|0x40000000|0x80)!=0 {return}
+ sid:=apfs.VolumePlanStream(b.MountPoint+"/"+rel,y.Ino,b.DeviceID())
+ if sid==0{add("bad_current_stream",0);return}
+ if !delta.Contains(y.Ino)&&!delta.Contains(sid){return}
+ t:=apfs.TraceIDs[sid]; k:="absent"
+ if t.Written!=0{k="partial"; if !t.Broken&&t.End==uint64(y.Size){k="whole"}}
+ add("payload_"+k,y.Size)
+ if sid==y.Ino {add("direct_"+k,y.Size)}
+}
+func extra(rel string){
+ if skip(rel){return}
+ var y stat
+ r:=b.MountPoint+"/"+rel
+ require(syscall.Lstat(r,&y)==nil&&uint64(y.Dev)==b.DeviceID())
+ payload(rel,y)
+ if y.Mode&syscall.S_IFMT==syscall.S_IFDIR{
+  list,e:=os.ReadDir(r);must(e);for _,f:=range list{extra(filepath.Join(rel,f.Name()))}
+ }
+}
+func walk(rel string,exists,scope bool,parent uint64) {
+ if rel!=""&&skip(rel){return}
+ l,r:=a.MountPoint+"/"+rel,b.MountPoint+"/"+rel
+ var x,y stat
+ require(syscall.Lstat(l,&x)==nil&&uint64(x.Dev)==a.DeviceID())
+ if exists{require(syscall.Lstat(r,&y)==nil&&uint64(y.Dev)==b.DeviceID())}
+ seen++;if seen%100000==0{space()};if seen%1000000==0{fmt.Println("progress",seen,anchors)}
+ scope=scope&&include(l,rel,x)
+ dir,reg:=x.Mode&syscall.S_IFMT==syscall.S_IFDIR,x.Mode&syscall.S_IFMT==syscall.S_IFREG
+ var children []os.DirEntry
+ if dir {var e error;children,e=os.ReadDir(l);must(e)}
+ kind:="none"
+ if scope{
+  add("scope",0);kind=attrs(l,x)
+  if dir {for _,d:=range children {if strings.EqualFold(d.Name(),"CACHEDIR.TAG"){if kind=="none"{kind="marker"};break}}}
+  if kind!="none"{
+   typ:="other";if dir{typ="dir"};if reg{typ="reg"}
+   add("watch_"+typ+"_"+kind,x.Size);add("watch_"+typ,x.Size)
+  }
+ }
+ if exists && (!reg||!same(x,y)){payload(rel,y)}
+ if reg {
+  sid:=apfs.VolumePlanStream(l,x.Ino,a.DeviceID());if sid==0{add("unknown_owner",0);return}
+  t,u:=apfs.TraceIDs[x.Ino],apfs.TraceIDs[sid]
+  hit:=delta.Contains(x.Ino)||delta.Contains(sid)
+  require(hit==(t.Mask|u.Mask!=0))
+  eq:=exists&&same(x,y);if eq&&hit{payload(rel,y)}
+  if eq&&x.Nlink==1&&hit {
+   anchors++
+   right:=apfs.VolumePlanStream(r,y.Ino,b.DeviceID());require(right!=0)
+   at:=x.Atimespec!=y.Atimespec
+   fmt.Println("HIT",anchors,delta.Contains(x.Ino),sensitive(candidate{rel,x.Flags}),sid==right,x.Size,t.Mask,u.Mask,at,x.Ino==sid,scope,kind,u.Written, !u.Broken&&u.End==uint64(x.Size)&&x.Size>0)
+  }
+  if scope&&kind!="none"{
+   k:="quiet"
+   switch{
+    case !eq:k="changed"
+    case hit||names[parent][filepath.Base(rel)]||names[x.Ino][""]:k="marked"
+    case x.Nlink!=1:k="linked"
+    case x.Flags&0x60!=0:k="flag"
+    case kind=="smallfork":k="fork"
+    case kind=="attr_error"||kind=="decmpfs":k="unsupported"
+    case apfs.VolumePlanStream(r,y.Ino,b.DeviceID())!=sid:k="owner"
+   }
+   add("reason_"+k,x.Size)
+   if k=="quiet" { add("quiet_"+kind,x.Size); if x.Size==0{add("quiet_empty",0)};if x.Atimespec!=y.Atimespec{add("quiet_atime",x.Size)} }
+  }
+ }
+ if !dir&&exists&&y.Mode&syscall.S_IFMT==syscall.S_IFDIR {extra(rel);return};if !dir{return}
+ var right []os.DirEntry
+ if exists&&y.Mode&syscall.S_IFMT==syscall.S_IFDIR{var e error; right,e=os.ReadDir(r);must(e)}
+ for _,d:=range children{
+  for len(right)>0&&right[0].Name()<d.Name(){extra(filepath.Join(rel,right[0].Name()));right=right[1:]}
+  match:=len(right)>0&&right[0].Name()==d.Name();walk(filepath.Join(rel,d.Name()),match,scope,x.Ino);if match{right=right[1:]}
+ }; for _,f:=range right{extra(filepath.Join(rel,f.Name()))}
+}
+func main(){
+ require(os.Geteuid()==0&&len(os.Args)==5&&filepath.Dir(tmp)=="/private/var/run"&&strings.HasPrefix(filepath.Base(tmp),"restic-v3-"))
+ var st stat; must(syscall.Lstat(tmp,&st));require(st.Uid==0&&st.Mode&077==0&&st.Mode&syscall.S_IFMT==syscall.S_IFDIR)
+ space()
+ a,b=borrow(os.Args[1],os.Args[2]),borrow(os.Args[3],os.Args[4])
+ phase("stream",func(){var e error;delta,e=apfs.CompareReplication(apfs.WithIndexedReceipts(ctx),a,b);must(e);must(delta.VisitIndexedIDs(func(id uint64)error{require(apfs.TraceIDs[id].Mask!=0);return nil}));require(delta.Count()==len(apfs.TraceIDs))
+ must(delta.VisitIndexedNames(func(id uint64,name string)error{if names[id]==nil{names[id]=map[string]bool{}};names[id][name]=true;return nil}))
+ fmt.Println("STREAM",delta.Count(),delta.Bytes,delta.Payload,delta.Ranges)})
+ phase("audit",func(){walk("",true,true,0)})
+ for k,v:=range totals{fmt.Println("TOTAL",k,v[0],v[1])}
+ must(a.ValidateSource(ctx));must(b.ValidateSource(ctx))
+ fmt.Println("DONE",seen,anchors)
+}
+func must(e error) {
+	if e != nil {
+		panic("diagnostic failure")
+	}
+}
+func require(b bool) {
+	if !b {
+		panic("precondition failed")
+	}
+}
+func borrow(n, u string) *apfs.SnapshotHandle {
+	require(strings.HasPrefix(n, "com.apple.TimeMachine.") && strings.HasSuffix(n, ".local") && filepath.Base(n) == n && len(u) == 36 && filepath.Base(u) == u)
+	base := filepath.Join(tmp, "audit-mounts")
+	d := filepath.Join(base, "snap-"+strings.TrimSuffix(strings.TrimPrefix(n, "com.apple.TimeMachine."), ".local")+"-"+u)
+	var m unix.Statfs_t
+	must(unix.Statfs(d, &m))
+	require(unix.ByteSliceToString(m.Mntonname[:]) == d && m.Flags&unix.MNT_RDONLY != 0)
+	h, e := apfs.CreateOrResumeSnapshot(ctx, apfs.SnapshotConfig{VolumePath: vol, ExistingName: n, ExistingUUID: u, BorrowExisting: true, MountBaseDir: base})
+	must(e)
+	return h
+}
+func space() {
+	var s unix.Statfs_t
+	must(unix.Statfs(tmp, &s))
+	require(uint64(s.Bavail)*uint64(s.Bsize) > 18<<30)
+}
+func skip(s string) bool {
+	s = strings.ToLower(s)
+	switch s {
+	case "volumes", "home", "private/var/vm", "private/var/run", "private/var/tmp", "private/tmp", "private/var/folders", "private/var/db/dslocal", "private/var/keychains", "private/etc", "private/var/root", ".fseventsd", ".spotlight-v100", ".documentrevisions-v100":
+		return true
+	}
+	name := filepath.Base(s)
+	for _, n := range []string{"box", "onedrive", "cloudstorage", "cloud docs", "mobile documents", "keychain", "cache", "backup", "restic", "password", "credential", "cookies", "login data", "local storage", "session storage", ".ssh", ".aws", ".gnupg", ".config", ".cache", ".local", ".codex", ".gemini", ".git-credentials", ".netrc", ".docker", ".kube", ".npmrc"} {
+		if strings.HasPrefix(name, n) {
+			return true
+		}
+	}
+	return false
+}
+func sensitive(c candidate) bool {
+	if c.flags&(0x40000000|0x80) != 0 {
+		return true
+	}
+	s := "/" + strings.ToLower(c.rel)
+	for _, n := range []string{"keychain", "credentials", "password", "secret", "oauth", "token", "login data", "cookie", "web data", "/auth.", "/auth/", "1password", "/wallet", "/private key", "/ssh/", "/secrets", "/gpg/", "/id_rsa", "/id_ed25519", ".p12", ".pfx", ".pem", "/.env", "/cloudstorage", "/mobile documents", "/onedrive", "/box/", "backup", "/cache", "/caches", "/.cache", "/rclone", "/user data/", "/accounts/", "/identityservices/"} {
+		if strings.Contains(s, n) {
+			return true
+		}
+	}
+	return false
+}

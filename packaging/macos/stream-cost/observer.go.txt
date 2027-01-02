@@ -1,0 +1,25 @@
+package apfs
+
+import "encoding/binary"
+
+// Lab-only. Keep aggregate provenance per ID, never retain record bodies.
+type Trace struct { Mask uint32; End uint64; Written uint64; Broken bool }
+var TraceIDs = map[uint64]Trace{}
+func trace(r []byte) {
+ le:=binary.LittleEndian
+ note:=func(id uint64,k uint){ if id==0{return}; t:=TraceIDs[id]; t.Mask |= 1<<k; TraceIDs[id]=t }
+ switch r[0] {
+ case 7,8:
+   start:=3; if r[0]==7 {start=5}
+   k:=le.Uint64(r[start:]); id,kind:=k&((1<<60)-1),uint(k>>60)
+   note(id,kind)
+   if r[0]==8 {note(id,22); return}
+   v:=r[start+int(le.Uint16(r[1:])):]
+   if kind==3 { note(le.Uint64(v[8:]),14) }
+   if kind==9 { note(le.Uint64(v),15) }
+ case 9,10,12:
+   id:=le.Uint64(r[1:]); t:=TraceIDs[id]; t.Mask|=1<<(uint(r[0])+7)
+   if r[0]==9 {off,n:=le.Uint64(r[9:]),uint64(le.Uint32(r[17:])); t.Broken=t.Broken || off!=t.End; t.Written+=n; t.End=off+n } else { t.Broken=true }
+   TraceIDs[id]=t
+ }
+}
