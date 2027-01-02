@@ -137,3 +137,29 @@ if os.environ["SCENARIO"]=="split-map":
     def apply(name,old,new):
         edit(src/name,old,new)
     exec(split,{"edit":apply})
+
+if os.environ["SCENARIO"]=="access":
+    edit(f,'sudo -n diskutil enableOwnership "$volume"','''# Only the just-created, empty scratch volume. No snapshots exist yet.
+test "$volume" = /Volumes/DeltaLabSource
+dev=$(diskutil info -plist "$volume" | plutil -extract DeviceNode raw -)
+scratch=$(diskutil info -plist "$volume" | plutil -extract VolumeUUID raw -)
+[[ "$dev" =~ ^/dev/disk[0-9]+s[0-9]+$ && -n "$scratch" ]]
+test "$(diskutil info -plist "$volume" | plutil -extract APFSContainerReference raw -)" = "$container"
+sudo -n diskutil unmount "$dev"
+sudo -n diskutil mount -mountOptions strictatime "$dev"
+test "$(diskutil info -plist "$volume" | plutil -extract VolumeUUID raw -)" = "$scratch"
+test "$(diskutil info -plist "$volume" | plutil -extract MountPoint raw -)" = "$volume"
+sudo -n diskutil enableOwnership "$volume"
+/sbin/mount | grep -F "$dev on $volume ("''')
+    edit(p,'        changes=0','''        print("MOUNT_FLAGS",hex(os.statvfs(volume).f_flag),flush=True)
+        changes=0
+        fresh=0
+        touched=0''')
+    edit(p,'            changes+=old.', '''            fresh+=old.st_atime_ns==1510000000000000000
+            touched+=old.st_atime_ns!=new.st_atime_ns
+            changes+=old.''')
+    edit(p,'        print("ACCESS_TOUCH",changes,"of",groups*16,flush=True)','''        print("ACCESS_TOUCH",changes,"of",groups*16,"old",fresh,"any_change",touched,flush=True)''')
+    edit(p,'        verify(result)\n        run("check","--read-data",silent=True)','''        verify(result)
+        run("check","--read-data",silent=True)
+        if case=="access" and style=="access":
+            assert metric("access_reused")>0, "no positive reuse, do not credit speed"''')
