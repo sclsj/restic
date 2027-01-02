@@ -6,7 +6,7 @@ on:
 permissions:
   contents: read
 env:
-  SOURCE: 15fc9e349a9c27fcd578909c58a93d94383b536b
+  SOURCE: 66e199c66b22be6aa7047358e979a474e4f5ca85
 jobs:
   check:
     if: github.repository == 'sclsj/restic' && github.ref_name == 'test/apfs-replication-coverage-20261227'
@@ -14,7 +14,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [macos-15, macos-26]
-        scenario: [attributes, mutations, policy, split-map, recovery]
+        scenario: [attributes, mutations, policy, split-map, recovery, forks]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 360
     env:
@@ -64,9 +64,51 @@ jobs:
       fail-fast: false
       matrix:
         os: [macos-15, macos-26]
-        scenario: [pressure]
+        scenario: [pressure, access]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 360
     env:
       SCENARIO: ${{ matrix.scenario }}
     steps: *verify
+
+  local-probe:
+    if: github.repository == 'sclsj/restic' && github.ref_name == 'test/apfs-replication-coverage-20261227'
+    runs-on: macos-15
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Build aggregate timing diagnostic
+        run: |
+          set -euo pipefail
+          git restore --source="$SOURCE" --staged --worktree -- cmd internal go.mod go.sum
+          git diff --exit-code --cached "$SOURCE" -- cmd internal go.mod go.sum
+          export MACOSX_DEPLOYMENT_TARGET=12.0 CGO_ENABLED=1
+          mkdir cmd/streamcost "$RUNNER_TEMP/proof"
+          out="$RUNNER_TEMP/proof"
+          src=packaging/macos
+          cp "$src/stream-cost/main.go.txt" cmd/streamcost/main.go
+          cp "$src/pair-audit/monitor.go.txt" cmd/streamcost/monitor.go
+          cp "$src/volume-plan/owner.go.txt" internal/apfs/lab_owner_darwin.go
+          cp "$src/stream-cost/observer.go.txt" internal/apfs/lab_trace.go
+          cp "$src/read-cost/compare.go.txt" cmd/streamcost/compare.go
+          cp cmd/restic/indexed_{access,attributes}_darwin.go cmd/streamcost/
+          python3 "$src/read-cost/local.py"
+          python3 -c 'from pathlib import Path; p=Path("internal/apfs/replication.go");s=p.read_text();k="p.catalog.noteAccessRecord(buf[:n])";assert s.count(k)==1;p.write_text(s.replace(k,k+";trace(buf[:n])"))'
+          gofmt -w cmd/streamcost/*.go internal/apfs/lab_trace.go
+          go build -trimpath -o "$out/proof" ./cmd/streamcost
+          cp cmd/streamcost/*.go internal/apfs/{lab_trace,lab_owner_darwin,replication}.go "$out/"
+          cd "$out"
+          codesign --force --sign - proof
+          codesign --verify --strict proof
+          shasum -a 256 proof *.go | tee SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: local-proof
+          path: ${{ runner.temp }}/proof

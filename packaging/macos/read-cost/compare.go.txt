@@ -1,0 +1,76 @@
+package main
+
+import (
+ "crypto/sha256"
+ "fmt"
+ "io"
+ "os"
+ "syscall"
+ "github.com/restic/restic/internal/apfs"
+ "github.com/restic/restic/internal/archiver"
+ "github.com/restic/restic/internal/fs"
+)
+type indexedCLI struct{prior,src *apfs.SnapshotHandle}
+type specimen struct{rel string;ino uint64;size int64;digest [32]byte}
+var access,watch []specimen
+var watchN int
+var budget int64
+func consider(rel string,x,y stat,sid uint64,hit bool,kind string,parent uint64,base string){
+ if x.Flags!=0||x.Nlink!=1||x.Size<=0||sensitive(candidate{rel,x.Flags})||names[parent][base]||names[x.Ino][""]{return}
+ q:=specimen{rel:rel,ino:x.Ino,size:x.Size}
+ if hit{
+  if x.Atimespec!=y.Atimespec&&sid==x.Ino&&delta.SingleOwnerUpdate(x.Ino)&&len(access)<65000{access=append(access,q)}
+  return
+ }
+ if kind=="none"||kind=="mixedfork"||kind=="smallfork"||kind=="fork"||kind=="decmpfs"||kind=="attr_error"||x.Size>1<<20{return}
+ watchN++
+ if watchN%128!=0||len(watch)>=12000||budget+x.Size>2<<30{return}
+ src:=apfs.NewSnapshotFS(fs.NewLocal(),a)
+ f,e:=src.OpenFile(vol+"/"+rel,fs.O_NOFOLLOW,true);if e!=nil{add("receipt_open_fail",0);return}
+ defer f.Close()
+ warned:=false
+ n,e:=f.ToNode(false,func(string,...any){warned=true})
+ if warned||e!=nil||n==nil||n.Inode!=x.Ino||n.Links!=1||n.Size!=uint64(x.Size){add("receipt_node_fail",0);return}
+ d,ok:=archiver.WatchAttributeDigest(n.Size,n.ModTime,n.ChangeTime,n.UID,n.GID,n.ExtendedAttributes)
+ if !ok{add("receipt_unsupported",x.Size);return}
+ q.digest=d
+ budget+=q.size
+ watch=append(watch,q)
+}
+var buf=make([]byte,256<<10)
+func readHash(h *apfs.SnapshotHandle,q specimen)([32]byte,bool){
+ fd,e:=syscall.Open(h.MountPoint+"/"+q.rel,syscall.O_RDONLY|syscall.O_NONBLOCK|syscall.O_CLOEXEC|0x20000000,0)
+ if e!=nil{return [32]byte{},false}
+ f:=os.NewFile(uintptr(fd),"frozen");defer f.Close()
+ var x stat
+ if syscall.Fstat(fd,&x)!=nil||x.Ino!=q.ino||x.Size!=q.size||uint64(x.Dev)!=h.DeviceID()||x.Nlink!=1||x.Flags!=0||x.Mode&syscall.S_IFMT!=syscall.S_IFREG{return [32]byte{},false}
+ hash:=sha256.New()
+ n,e:=io.CopyBuffer(hash,io.LimitReader(f,q.size+1),buf)
+ return [32]byte(hash.Sum(nil)),n==q.size&&e==nil
+}
+func bench(tag string,list []specimen){
+ s:=indexedCLI{a,b}
+ var good []specimen
+ phase(tag+"_proof",func(){
+  for _,q:=range list{
+   add(tag+"_considered",q.size)
+   if tag=="access" {
+    if !s.accessMatch(vol+"/"+q.rel,q.ino,q.size){add(tag+"_declined",q.size);continue}
+   }else if !s.sameFrozenAttributes(vol+"/"+q.rel,q.ino,q.digest){add(tag+"_declined",q.size);continue}
+   good=append(good,q);add(tag+"_eligible",q.size)
+  }
+ })
+ hashes:=make([][32]byte,len(good))
+ phase(tag+"_read_hash_B",func(){for i,q:=range good{
+  d,ok:=readHash(b,q);require(ok);hashes[i]=d
+ }})
+ phase(tag+"_independent_A",func(){for i,q:=range good{
+  d,ok:=readHash(a,q);require(ok)
+  if hashes[i]!=d{add(tag+"_MISMATCH",q.size)}else{add(tag+"_checked",q.size)}
+ }})
+ phase(tag+"_proof_warm",func(){for _,q:=range good{
+  if tag=="access"{require(s.accessMatch(vol+"/"+q.rel,q.ino,q.size))}else{require(s.sameFrozenAttributes(vol+"/"+q.rel,q.ino,q.digest))}
+ }})
+ fmt.Println("SAMPLE",tag,len(list),len(good),totals[tag+"_MISMATCH"])
+ require(totals[tag+"_MISMATCH"][0]==0)
+}

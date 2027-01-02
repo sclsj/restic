@@ -14,7 +14,9 @@ s=p.read_text()
 line='s.policy.RefreshWatch = true'
 assert s.count(line)==1
 p.write_text(s.replace(line,line+"""
+    if os.Getenv("COST_MODE") != "access" && os.Getenv("COST_MODE") != "both" { s.policy.AccessMatch=nil }
     switch os.Getenv("COST_MODE") {
+    case "access": s.policy.RefreshWatch=false; s.policy.AttributesMatch=nil
     case "base": s.policy.RefreshWatch=false; s.policy.AttributesMatch=nil
     case "refresh": s.policy.AttributesMatch=nil
     case "digest": s.policy.RefreshWatch=false
@@ -23,15 +25,20 @@ p.write_text(s.replace(line,line+"""
 TOGGLE
 go build -o "$work/instrumented" ./cmd/restic''')
 p=src/"process.py"
-edit(p,'elif case in ("forks","width"):', '''elif case in ("attributes","pressure"):
+edit(p,'elif case in ("forks","width"):', '''elif case in ("attributes","pressure","access"):
     import mmap
-    groups=8 if case=="attributes" else 256
+    groups={"attributes":8, "pressure":256, "access":24}[case]
+    if case=="access":
+        args[args.index("64k")]="2m"
     for i in range(groups):
         d=src/("d%04d"%i)
         d.mkdir()
         for j in range(16):
             f=d/("f%02d"%j)
-            f.write_bytes(hashlib.shake_256(str((i,j)).encode()).digest(49152))
+            f.write_bytes(hashlib.shake_256(str((i,j)).encode()).digest(1048576 if case=="access" else 49152))
+            if case=="access":
+                os.utime(f,(1510000000,1510000000))
+                continue
             set_attr(f,"org.restic.label",b"a"+bytes([j])*71)
             if j%3==0:
                 set_attr(f,"org.restic.second",b"b"*1024)
@@ -45,7 +52,7 @@ edit(p,'elif case in ("forks","width"):', '''elif case in ("attributes","pressur
         with (src/"pinned").open("r+b") as file:
             held=mmap.mmap(file.fileno(),0,trackfd=False)
 elif case in ("forks","width"):''')
-edit(p,'elif case == "forks":','''elif case in ("attributes","pressure"):
+edit(p,'elif case == "forks":','''elif case in ("attributes","pressure","access"):
     for folder in ["repo","cache"]:
         shutil.copytree(folder,folder+"-seed")
     if case=="attributes":
@@ -66,11 +73,23 @@ edit(p,'elif case == "forks":','''elif case in ("attributes","pressure"):
         (src/"d0001").rename(src/"renamed")
         (src/"d0002/.marker").write_bytes(b"SKIP")
         (src/"d0003/f10").write_bytes(b"new value")
+    if case=="access":
+        changes=0
+        for f in sorted(src.glob("d*/f*")):
+            old=f.stat()
+            with f.open("rb") as h:
+                assert len(h.read(1))==1
+            new=f.stat()
+            changes+=old.st_atime_ns!=new.st_atime_ns and old.st_ctime_ns==new.st_ctime_ns
+        print("ACCESS_TOUCH",changes,"of",groups*16,flush=True)
+        os.sync()
     warm=backup("selective")
     verify(warm)
     (_,tree,name,uuid),_=warm
     styles=["base","refresh","digest","both"]
-    if case=="pressure":
+    if case=="access":
+        styles=["base","access","access","base"]
+    elif case=="pressure":
         styles+=list(reversed(styles))
     for i,style in enumerate(styles):
         for folder in ["repo","cache"]:
@@ -81,9 +100,9 @@ edit(p,'elif case == "forks":','''elif case in ("attributes","pressure"):
         out=result[1]
         def metric(key):
             return int(re.search(r"\\b"+key+r"=(\\d+)",out).group(1))
-        print("READ_COST",case,i,style,"attrs",metric("attr_matches"),"refreshed",metric("watch_data_reused"),"saved",metric("watch_bytes"),"dirs",metric("dirs"),"files",metric("files"),flush=True)
+        print("READ_COST",case,i,style,"attrs",metric("attr_matches"),"refreshed",metric("watch_data_reused"),"saved",metric("watch_bytes"),"access",metric("access_reused"),"access_bytes",metric("access_bytes"),"dirs",metric("dirs"),"files",metric("files"),flush=True)
         if style=="base":
-            assert metric("attr_matches")==metric("watch_data_reused")==0
+            assert metric("attr_matches")==metric("watch_data_reused")==metric("access_reused")==0
         if style in ("digest","both"):
             assert metric("attr_matches")>=groups*7
         if style=="refresh":
@@ -97,3 +116,10 @@ edit(p,'elif case == "forks":','''elif case in ("attributes","pressure"):
         held.close()
         verify(backup("selective"))
 elif case == "forks":''')
+# Use the release comparison's split-clone case without its packaging edits.
+if os.environ["SCENARIO"]=="split-map":
+    release=Path("packaging/macos/replication/v3/prepare.py").read_text()
+    split=release[release.index('edit("process.py", \'elif case == "policy":'):]
+    def apply(name,old,new):
+        edit(src/name,old,new)
+    exec(split,{"edit":apply})
