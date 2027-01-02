@@ -1,0 +1,131 @@
+name: Stable 3 clean integration and signed Data-root checks
+on:
+  push:
+    branches: [test/apfs-replication-coverage-20261227]
+    paths: ['.github/workflows/apfs-v3-integration.yml']
+permissions:
+  actions: read
+  contents: read
+env:
+  PRODUCT: 059adc600172cdc6cea9dee6bfa61d60be878fd8
+  BASE: 93aaf3088e1984797d4bf9e8ee6331d33bd308b5
+  RELEASE_SHA: a2fb6eccaabb671b7b1129e7e8fbd0b79309f71a3221aa2977d42d9dfd94429b
+  CGO_ENABLED: '1'
+  MACOSX_DEPLOYMENT_TARGET: '12.0'
+  RESTIC_TEST_FUSE: 'false'
+jobs:
+  product:
+    if: github.repository == 'sclsj/restic' && github.ref_name == 'test/apfs-replication-coverage-20261227'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 360
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-15, macos-26]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          ref: ${{ env.PRODUCT }}
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Verify product, run tests and check race-sensitive code
+        run: |
+          set -euo pipefail
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$(git rev-parse HEAD^)" = "$BASE"
+          git diff --exit-code 439935c86b23545b6b6c056311e01d26e96df69b HEAD -- cmd internal go.mod go.sum
+          git diff --exit-code "$BASE" HEAD -- .github packaging
+          git diff --check "$BASE" HEAD
+          {
+            go test -count=1 -timeout=6h ./cmd/restic ./internal/{apfs,archiver,fs,restorer,fsevents,repository}
+            go test -race -count=1 -timeout=6h -run 'Test(Indexed|Replication|NativeOptions|NativeBaseline|SourceLossBlocksPublication|RepositoryCommitBoundaryFailures)' ./cmd/restic ./internal/{apfs,archiver,repository}
+          } 2>&1 | tee "$RUNNER_TEMP/product.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: product-${{ matrix.os }}
+          path: ${{ runner.temp }}/product.log
+  data:
+    if: github.repository == 'sclsj/restic' && github.ref_name == 'test/apfs-replication-coverage-20261227'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 360
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-26]
+    env:
+      SCENARIO: data-root
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 53117883148
+          name: v3-review-verified
+          path: package
+      - name: Verify original signature, test published trees, restore and compare
+        run: |
+          set -euo pipefail
+          test "$RUNNER_ENVIRONMENT/$RUNNER_ARCH" = github-hosted/ARM64
+          git diff --exit-code "$PRODUCT" HEAD -- cmd internal go.mod go.sum
+          git diff --full-index --binary "$BASE" "$PRODUCT" -- cmd internal go.mod go.sum | cmp - package/indexed-apfs.patch
+          (cd package && unzip -qo restic-macos12-v3-review.zip && shasum -a 256 -c SHA256SUMS && echo "$RELEASE_SHA  restic-macos" | shasum -a 256 -c - && codesign --verify --strict --all-architectures restic-macos && lipo restic-macos -verify_arch arm64 x86_64)
+          bash packaging/macos/test-local-cli.sh "$PWD/package/restic-macos"
+          python3 packaging/macos/replication/v3/prepare.py
+          bash packaging/macos/replication/cli/run.sh 2>&1 | tee "$RUNNER_TEMP/root.log"
+          grep -q '^COMPLETE data-root ' "$RUNNER_TEMP/root.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: root-${{ matrix.os }}
+          path: ${{ runner.temp }}/root.log
+  stage:
+    needs: [product, data]
+    runs-on: macos-15
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: ${{ env.PRODUCT }}
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 53117883148
+          name: v3-review-verified
+          path: package
+      - name: Stage original bytes and operator documentation without tagging or publishing
+        run: |
+          set -euo pipefail
+          mkdir stage
+          cp docs/{indexed-apfs-backup,macos-stable-3,native-apfs-diff,data-volume-incrementals}.md stage/
+          cd package
+          unzip -qo restic-macos12-v3-review.zip
+          shasum -a 256 -c SHA256SUMS
+          echo "$RELEASE_SHA  restic-macos" | shasum -a 256 -c -
+          codesign --verify --strict --all-architectures restic-macos
+          cp restic-macos12-v3-review.zip ../stage/restic-macos12-stable-3-rc.zip
+          cp receipts.txt indexed-apfs.patch ../stage/
+          cd ../stage
+          unzip -qo restic-macos12-stable-3-rc.zip
+          printf 'base=%s\nsource=%s\nqualification=%s\nrun=%s\n' "$BASE" "$PRODUCT" "$GITHUB_SHA" "$GITHUB_RUN_ID" > provenance.txt
+          shasum -a 256 restic-macos *.zip *.md *.txt *.patch > SHA256SUMS
+          shasum -a 256 -c SHA256SUMS
+          rm restic-macos
+      - uses: actions/upload-artifact@v4
+        with:
+          name: stable-3-rc
+          path: stage/
+          if-no-files-found: error
