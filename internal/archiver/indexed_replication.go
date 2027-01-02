@@ -35,6 +35,8 @@ type indexedPass struct {
 	device uint64
 	baseID, baseTree restic.ID
 	planHits int
+	attributeMatches, watchReused int
+	watchBytes uint64
 	started, rebuilding, published bool
 	directories, files, reusedDirs, reusedFiles, audited, watches, postings int
 	batchWrites, batchBytes, flushes int
@@ -146,10 +148,18 @@ func (p *indexedPass) planWatches(ctx context.Context, mark func(string) error) 
 			return errors.New("invalid watch")
 		}
 		p.watches++
-		if len(v) == forkReceiptSize && !p.marked[name] && policy != nil && policy.ForkMatches != nil &&
-			len(p.checkedForks) < 1000000 && policy.ForkMatches(name, binary.BigEndian.Uint64(v[1:9]), [32]byte(v[9:])) {
-			p.checkedForks[name] = sha256.Sum256(v)
-			return ctx.Err()
+		if len(v) == forkReceiptSize && !p.marked[name] && policy != nil && len(p.checkedForks) < 1000000 {
+			check := policy.ForkMatches
+			if v[0] == 3 {
+				check = policy.AttributesMatch
+			}
+			if check != nil && check(name, binary.BigEndian.Uint64(v[1:9]), [32]byte(v[9:])) {
+				p.checkedForks[name] = sha256.Sum256(v)
+				if v[0] == 3 {
+					p.attributeMatches++
+				}
+				return ctx.Err()
+			}
 		}
 		if name == p.root {
 			return mark(name)
@@ -395,6 +405,11 @@ func (p *indexedPass) audit(ctx context.Context, r archiverRepo, previous, next 
 					if fork := n.GetExtendedAttribute("com.apple.ResourceFork"); len(fork) > 0 && len(fork) <= MaxIndexedFork {
 						digest := sha256.Sum256(fork)
 						watch = append(binary.BigEndian.AppendUint64([]byte{2}, n.Inode), digest[:]...)
+					}
+				}
+				if p.policy != nil && p.policy.AttributesMatch != nil && n.Type == data.NodeTypeFile && n.Links == 1 && n.Inode != 0 && n.Error == "" && *md.Flags == 0 {
+					if digest, ok := WatchAttributeDigest(n.Size, n.ModTime, n.ChangeTime, n.UID, n.GID, n.ExtendedAttributes); ok {
+						watch = append(binary.BigEndian.AppendUint64([]byte{3}, n.Inode), digest[:]...)
 					}
 				}
 				if err := p.put(watchesBucket, []byte(name), watch); err != nil {

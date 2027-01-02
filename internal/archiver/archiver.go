@@ -641,8 +641,25 @@ func (arch *Archiver) save(ctx context.Context, snPath, target string, previous 
 	}
 
 	if p := arch.Options.indexed; p != nil {
+		refresh := !explicit && p.refreshCandidate(snPath, previous, fi, meta)
 		if err := p.observe(snPath, fi, meta); err != nil {
 			return futureNode{}, false, err
+		}
+		if refresh && arch.allBlobsPresent(previous) {
+			node, err := arch.nodeFromFileInfo(snPath, target, meta, false)
+			if err != nil {
+				return futureNode{}, false, err
+			}
+			if plainWatch(node) {
+				node.Content = previous.Content
+				if node.Equals(*previous) {
+					p.watchReused++
+					p.watchBytes += node.Size
+					arch.CompleteBlob(node.Size)
+					arch.trackItem(snPath, previous, node, ItemStats{}, time.Since(start))
+					return newFutureNodeWithResult(futureNodeResult{snPath: snPath, target: target, node: node}), false, nil
+				}
+			}
 		}
 		if fi.Mode.IsDir() && previous != nil && previous.Inode != fi.Inode {
 			previous = nil
