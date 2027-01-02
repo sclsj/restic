@@ -1,0 +1,72 @@
+name: Compare indexed content and attribute reads
+on:
+  push:
+    branches: [test/apfs-replication-coverage-20261227]
+    paths: ['.github/workflows/apfs-read-cost.yml', 'packaging/macos/read-cost/**']
+permissions:
+  contents: read
+env:
+  SOURCE: 15fc9e349a9c27fcd578909c58a93d94383b536b
+jobs:
+  check:
+    if: github.repository == 'sclsj/restic' && github.ref_name == 'test/apfs-replication-coverage-20261227'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-26]
+        scenario: [attributes, mutations, policy, split-map, recovery]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 360
+    env:
+      SCENARIO: ${{ matrix.scenario }}
+    steps: &verify
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - uses: actions/checkout@v4
+        if: matrix.scenario == 'mutations'
+        with:
+          ref: 7c7a0a6adc796738d3608e971a39f3c2ff2c8358
+          path: regression-fixture
+          persist-credentials: false
+          sparse-checkout: |
+            packaging/macos/mapping-probe.c
+            packaging/macos/profiles/mutations.py
+          sparse-checkout-cone-mode: false
+      - name: Verify source and compare each publication with a pinned reference and two restores
+        run: |
+          set -euo pipefail
+          {
+            git restore --source="$SOURCE" --staged --worktree -- cmd internal go.mod go.sum
+            git diff --exit-code --cached "$SOURCE" -- cmd internal go.mod go.sum
+            python3 packaging/macos/read-cost/setup.py
+            if [[ "$SCENARIO" == attributes ]]; then
+              go test -race -run 'Test(Indexed|Replication|NativeOptions)' -count=1 -timeout=6h ./internal/apfs ./internal/archiver ./cmd/restic
+            fi
+            bash packaging/macos/replication/cli/run.sh
+          } 2>&1 | tee "$RUNNER_TEMP/read-cost.log"
+          grep -q "^COMPLETE $SCENARIO " "$RUNNER_TEMP/read-cost.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: reads-${{ matrix.os }}-${{ matrix.scenario }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/read-cost.log
+  pressure:
+    needs: check
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-26]
+        scenario: [pressure]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 360
+    env:
+      SCENARIO: ${{ matrix.scenario }}
+    steps: *verify
